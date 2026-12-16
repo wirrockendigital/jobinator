@@ -20,10 +20,12 @@
     "@fastify/cookie": "^11.1.6",
     "@fastify/static": "^11.0.0",
     "@fastify/swagger": "^9.10.0",
-    "@modelcontextprotocol/sdk": "^1.32.2",
     "fastify": "^5.12.10",
     "qrcode": "^1.5.4",
-    "read-excel-file": "^9.3.29",
+    "read-excel-file": "^9.3.29"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "zod": "^4.6.7"
   }
 }

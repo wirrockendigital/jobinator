@@ -9,6 +9,21 @@ import { STATUSES } from '../server/entities.js';
 const SERVER = new URL('../mcp/server.mjs', import.meta.url).pathname;
 const read = (rel) => readFileSync(new URL(rel, import.meta.url), 'utf8');
 
+test('MCP server refuses plain http to other hosts and a malformed key, without echoing the key', async (t) => {
+  const tryWith = async (env) => {
+    const client = new Client({ name: 'test', version: '1.0.0' });
+    await client.connect(new StdioClientTransport({ command: process.execPath, args: [SERVER], env, stderr: 'ignore' }));
+    t.after(() => client.close());
+    return client.callTool({ name: 'list_applications', arguments: {} });
+  };
+  const http = await tryWith({ JOBINATOR_URL: 'http://example.com', JOBINATOR_API_KEY: 'jbn_fiktiv' });
+  assert.ok(http.isError);
+  assert.match(http.content[0].text, /must be https/);
+  const broken = await tryWith({ JOBINATOR_URL: 'http://127.0.0.1:9', JOBINATOR_API_KEY: 'jbn_fiktiv\nZWEITE' });
+  assert.ok(broken.isError);
+  assert.doesNotMatch(broken.content[0].text, /jbn_fiktiv|ZWEITE/);
+});
+
 test('MCP server works against a running app and cannot send', async (t) => {
   const { app, call } = await signedIn(t);
   const url = await app.listen({ port: 0, host: '127.0.0.1' });
