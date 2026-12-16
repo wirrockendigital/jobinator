@@ -1,0 +1,77 @@
+// Rules for core records, shared by the API, the import and the seed.
+import { ENTITIES, REFS } from './entities.js';
+
+export const today = () => new Date().toLocaleDateString('sv'); // local YYYY-MM-DD
+export const httpError = (statusCode, message) => Object.assign(new Error(message), { statusCode });
+
+const RESTRICT = { companies: [['contacts', 'company_id'], ['jobs', 'company_id'], ['applications', 'company_id']], jobs: [['applications', 'job_id']] };
+const CASCADE = { applications: [['events', 'application_id'], ['tasks', 'application_id'], ['documents', 'application_id']] };
+
+function checkRefs(store, table, row) {
+  for (const [field, target] of Object.entries(REFS)) {
+    if (field in ENTITIES[table].fields && row[field] && !store.get(target, row[field])) throw httpError(400, `unknown ${field}`);
+  }
+  if (table === 'applications' && row.job_id && store.get('jobs', row.job_id).company_id !== row.company_id) {
+    throw httpError(400, 'job belongs to another company');
+  }
+}
+
+const statusEvent = (store, id, from, to) =>
+  store.insert('events', { application_id: id, at: new Date().toISOString(), type: 'status', from_status: from, to_status: to });
+
+export function createRecord(store, table, data) {
+  return store.tx(() => {
+    const row = { ...data };
+    if (table === 'applications') row.status ??= 'new';
+    if (table === 'events') { row.at ??= new Date().toISOString(); row.type ??= 'note'; }
+    if (table === 'tasks') { row.kind ??= 'task'; row.done ??= false; }
+    checkRefs(store, table, row);
+    const created = store.insert(table, row);
+    if (table === 'applications') statusEvent(store, created.id, null, created.status);
+    return created;
+  });
+}
+
+export function updateRecord(store, table, id, patch) {
+  return store.tx(() => {
+    const old = store.get(table, id);
+    if (!old) throw httpError(404, 'not found');
+    const next = { ...patch };
+    checkRefs(store, table, { ...old, ...next });
+    const statusChanged = table === 'applications' && next.status && next.status !== old.status;
+    if (statusChanged && next.status === 'sent' && !old.applied_at && !('applied_at' in next)) next.applied_at = today();
+    const updated = store.update(table, id, next);
+    if (statusChanged) statusEvent(store, id, old.status, next.status);
+    return updated;
+  });
+}
+
+export function deleteRecord(store, table, id) {
+  return store.tx(() => {
+    if (!store.get(table, id)) throw httpError(404, 'not found');
+    for (const [child, field] of RESTRICT[table] ?? []) {
+      if (store.list(child, { [field]: id }).length) throw httpError(409, `still used by ${child}`);
+    }
+    for (const [child, field] of CASCADE[table] ?? []) {
+      for (const row of store.list(child, { [field]: id })) store.remove(child, row.id);
+    }
+    store.remove(table, id);
+  });
+}
+
+export function getSettings(store, modules) {
+  const map = Object.fromEntries(store.list('settings').map((s) => [s.key, s.value]));
+  return {
+    language: map.language ?? 'de',
+    app_url: map.app_url ?? '',
+    modules: Object.fromEntries(modules.map((m) => [m.id, map[`module.${m.id}`] !== '0'])),
+  };
+}
+
+export function setSetting(store, key, value) {
+  store.tx(() => {
+    const row = store.list('settings', { key })[0];
+    if (row) store.update('settings', row.id, { value });
+    else store.insert('settings', { key, value });
+  });
+}
