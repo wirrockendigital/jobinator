@@ -1,0 +1,20 @@
+# Planning notes with personal data stay local
+PLAN-*.md
+ZIEL-*.md
+BRAINSTORM-*.md
+
+# Data, secrets, builds
+data/
+.data/
+*.sqlite
+*.sqlite-*
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+node_modules/
+dist/
+coverage/
+.DS_Store
+*.log
