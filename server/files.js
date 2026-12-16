@@ -7,6 +7,10 @@ import { createTable } from './db.js';
 import { httpError } from './records.js';
 
 const LIMIT = 50 * 1024 * 1024;
+// Only these open in the browser; anything else (HTML, SVG, scripts) is a download, so an uploaded file can never run as the app.
+const INLINE = new Set(['image/jpeg', 'image/png', 'application/pdf']);
+// Photo and signature come only through their own browser-only routes in module stimme.
+const PRIVATE_KINDS = new Set(['photo', 'signature']);
 
 export function createFiles(db, store, dataDir) {
   createTable(db, 'files', ['name', 'mime', 'size', 'sha256', 'kind', 'notes']);
@@ -44,6 +48,7 @@ export function fileRoutes(app, files) {
       schema: { tags, summary: 'Upload a file as the raw request body', querystring: { type: 'object', required: ['name'], properties: { name: { type: 'string', minLength: 1, maxLength: 300 }, kind: { type: 'string', maxLength: 50 } } } },
     }, (request, reply) => {
       if (!Buffer.isBuffer(request.body) || !request.body.length) throw httpError(400, 'empty body');
+      if (PRIVATE_KINDS.has(request.query.kind)) throw httpError(400, 'use the stimme routes for photos and the signature');
       const mime = String(request.headers['content-type'] || 'application/octet-stream').split(';')[0];
       return reply.code(201).send(files.put(request.body, { name: request.query.name, mime, kind: request.query.kind ?? null }));
     });
@@ -53,7 +58,9 @@ export function fileRoutes(app, files) {
   app.get('/api/v1/files/:id', { schema: { tags } }, (request, reply) => {
     const bytes = files.read(request.params.id);
     const { mime, name } = files.meta(request.params.id);
-    return reply.type(mime).header('content-disposition', `inline; filename*=UTF-8''${encodeURIComponent(name)}`).send(bytes);
+    const inline = INLINE.has(mime);
+    return reply.type(inline ? mime : 'application/octet-stream')
+      .header('content-disposition', `${inline ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(name)}`).send(bytes);
   });
   app.delete('/api/v1/files/:id', { schema: { tags } }, (request, reply) => {
     files.remove(request.params.id);

@@ -91,21 +91,26 @@ const litellmReady = (c) => Boolean(c.litellm_url && c.litellm_model);
 /** @returns {Ai} */
 export function createAi({ store, dataDir }) {
   return {
-    async complete({ system = '', prompt, personal = false }) {
+    // personal defaults to true: a caller that forgets the flag cannot leak profile data to a provider not allowed to see it.
+    async complete({ system = '', prompt, personal = true }) {
       const c = config(store, dataDir);
       const de = getSettings(store, []).language === 'de';
+      let refused = null;
       for (const provider of c.order.split(',')) {
         if (provider === 'claude-code' && !(await claudeStatus()).signed_in) continue;
         if (provider === 'litellm' && !litellmReady(c)) continue;
         const claude = provider === 'claude-code';
         if (personal && !(claude ? c.claude_personal : c.litellm_personal)) {
-          const name = claude ? 'Claude Code' : 'LiteLLM';
-          throw httpError(403, de
-            ? `${name} darf keine persönlichen Daten bekommen. Erlaube das unter Einstellungen → KI.`
-            : `${name} may not receive personal data. Allow it under Settings → AI.`);
+          refused ??= claude ? 'Claude Code' : 'LiteLLM';
+          continue;
         }
         const full = system ? `${GUARD}\n\n${system}` : GUARD;
         return claude ? claudeComplete(full, prompt) : litellmComplete(c, full, prompt);
+      }
+      if (refused) {
+        throw httpError(403, de
+          ? `${refused} darf keine persönlichen Daten bekommen. Erlaube das unter Einstellungen → KI.`
+          : `${refused} may not receive personal data. Allow it under Settings → AI.`);
       }
       throw httpError(503, de ? 'Kein KI-Anbieter eingerichtet (Einstellungen → KI).' : 'No AI provider configured (Settings → AI).');
     },
@@ -153,5 +158,5 @@ export function aiRoutes(app, { store, dataDir, ai }) {
     return view();
   });
   app.post('/api/v1/ai/test', { config: human, schema: { tags, summary: 'Send a short test question to the configured provider' } },
-    async () => ({ reply: (await ai.complete({ prompt: 'Reply with one short friendly sentence.' })).slice(0, 500) }));
+    async () => ({ reply: (await ai.complete({ prompt: 'Reply with one short friendly sentence.', personal: false })).slice(0, 500) }));
 }

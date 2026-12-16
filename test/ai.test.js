@@ -74,3 +74,38 @@ test('LiteLLM: configure, test, personal data refused until allowed, key stays s
   assert.equal((await call('PUT', '/api/v1/ai', { litellm_personal: true }, headers)).status, 403, 'API keys cannot change where data goes');
   assert.equal((await app.inject('/api/v1/ai')).statusCode, 401);
 });
+
+test('Claude Code is called without tools, MCP or session, and personal data falls through to an allowed provider', async (t) => {
+  const { mkdtempSync, writeFileSync, rmSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const bin = mkdtempSync(path.join(tmpdir(), 'jobinator-fake-claude-'));
+  t.after(() => rmSync(bin, { recursive: true, force: true }));
+  const argsFile = path.join(bin, 'args');
+  // A stand-in "claude" that records its arguments: the real CLI is never run in tests.
+  writeFileSync(path.join(bin, 'claude'), `#!/bin/sh
+if [ "$1" = auth ]; then echo '{"loggedIn":true}'; exit 0; fi
+printf '%s\\n' "$@" > "${argsFile}"
+while read -r line; do :; done
+echo '{"result":"Hallo von Claude","is_error":false}'
+`, { mode: 0o755 });
+  const saved = process.env.PATH;
+  process.env.PATH = bin;
+  t.after(() => (process.env.PATH = saved));
+
+  const { url, seen } = await stub(t);
+  const { call, dataDir } = await signedIn(t);
+  assert.equal((await call('POST', '/api/v1/ai/test')).body.reply, 'Hallo von Claude');
+  const args = readFileSync(argsFile, 'utf8').split('\n');
+  assert.equal(args[args.indexOf('--tools') + 1], '', 'no tools');
+  for (const flag of ['-p', '--strict-mcp-config', '--no-session-persistence']) assert.ok(args.includes(flag), flag);
+
+  // Claude may not see personal data, LiteLLM may: the request goes to LiteLLM instead of failing.
+  await call('PUT', '/api/v1/ai', { claude_personal: false, litellm_url: url, litellm_model: 'free-model', litellm_personal: true });
+  const { createAi } = await import('../server/ai.js');
+  const { createStore, openDb } = await import('../server/db.js');
+  const db = openDb(dataDir);
+  t.after(() => db.close());
+  const ai = createAi({ store: createStore(db), dataDir });
+  assert.equal(await ai.complete({ prompt: 'CV' }), 'Hallo', 'personal is the default and goes to the allowed provider');
+  assert.equal(seen.length, 1);
+});

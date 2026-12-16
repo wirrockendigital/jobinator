@@ -7,7 +7,7 @@ const profile = ref(null);
 const message = ref('');
 const show = (e) => (message.value = e.message);
 
-onMounted(async () => (profile.value = await api('/stimme/profile').catch(show)));
+onMounted(async () => (profile.value = await api('/stimme/profile').catch((e) => (show(e), null))));
 async function save() {
   try {
     profile.value = await api('/stimme/profile', { method: 'PUT', body: profile.value });

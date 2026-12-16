@@ -180,3 +180,13 @@ test('files: upload, read back, list by kind, soft delete; never without login',
   assert.equal((await call('DELETE', `/api/v1/files/${id}`)).status, 204);
   assert.equal((await app.inject({ url: `/api/v1/files/${id}`, cookies })).statusCode, 404);
 });
+
+test('files: HTML is only a download, photos and signatures cannot come in through the generic upload', async (t) => {
+  const { app, cookies } = await signedIn(t);
+  const up = (url, type) => app.inject({ method: 'POST', url, cookies, payload: Buffer.from('<script>alert(1)</script>'), headers: { 'content-type': type } });
+  const html = (await up('/api/v1/files?name=x.html', 'text/html')).json();
+  const got = await app.inject({ url: `/api/v1/files/${html.id}`, cookies });
+  assert.equal(got.headers['content-type'], 'application/octet-stream');
+  assert.match(got.headers['content-disposition'], /^attachment/);
+  for (const kind of ['photo', 'signature']) assert.equal((await up(`/api/v1/files?name=x.jpg&kind=${kind}`, 'image/jpeg')).statusCode, 400, kind);
+});

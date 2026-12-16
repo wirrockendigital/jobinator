@@ -93,7 +93,7 @@ export function routes(app, ctx) {
       tags,
       body: object({
         ...Object.fromEntries(PROFILE.map((f) => [f, str()])),
-        birth_date: { type: 'string', pattern: '^$|^\\d{4}-\\d{2}-\\d{2}$' },
+        birth_date: { type: 'string', anyOf: [{ const: '' }, { format: 'date' }] },
         roles: { type: 'array', maxItems: 30, items: role },
       }),
     },
