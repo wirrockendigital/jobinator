@@ -1,0 +1,143 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
+import { start, signedIn } from './helpers.js';
+
+const changes = (dataDir, id) => {
+  const db = new DatabaseSync(`${dataDir}/jobinator.sqlite`);
+  const rows = db.prepare('SELECT op, data, device, at FROM changes WHERE entity_id = ? ORDER BY seq').all(id);
+  db.close();
+  return rows.map((r) => ({ ...r, data: JSON.parse(r.data) }));
+};
+const application = async (call, extra) => {
+  const company = (await call('POST', '/api/v1/companies', { name: 'Musterwerk GmbH' })).body;
+  const res = await call('POST', '/api/v1/applications', { company_id: company.id, ...extra });
+  return { company, app: res.body };
+};
+
+test('CRUD writes insert, update and delete to the change log', async (t) => {
+  const { dataDir, call } = await signedIn(t);
+  const samples = { companies: { name: 'Musterwerk GmbH' } };
+  const company = (await call('POST', '/api/v1/companies', samples.companies)).body;
+  const app = (await call('POST', '/api/v1/applications', { company_id: company.id })).body;
+  Object.assign(samples, {
+    contacts: { company_id: company.id, name: 'Erika Musterfrau' },
+    jobs: { company_id: company.id, title: 'Support' },
+    applications: { company_id: company.id },
+    events: { application_id: app.id, text: 'Notiz' },
+    tasks: { title: 'Anrufen', application_id: app.id },
+    documents: { name: 'Lebenslauf.pdf' },
+  });
+  for (const [table, data] of Object.entries(samples)) {
+    const made = await call('POST', `/api/v1/${table}`, data);
+    assert.equal(made.status, 201, table);
+    const { id, created_at, updated_at } = made.body;
+    assert.match(id, /^[0-9a-f-]{36}$/);
+    assert.ok(created_at && updated_at);
+    const field = table === 'events' ? 'text' : table === 'jobs' ? 'title' : ['companies', 'contacts', 'tasks', 'documents'].includes(table) ? (table === 'tasks' ? 'title' : 'name') : 'notes';
+    assert.equal((await call('PATCH', `/api/v1/${table}/${id}`, { [field]: 'Geändert' })).body[field], 'Geändert', table);
+    assert.ok((await call('GET', `/api/v1/${table}`)).body.some((r) => r.id === id));
+    assert.equal((await call('DELETE', `/api/v1/${table}/${id}`)).status, 204, table);
+    assert.equal((await call('GET', `/api/v1/${table}/${id}`)).status, 404);
+    const log = changes(dataDir, id);
+    assert.deepEqual(log.map((c) => c.op), ['insert', 'update', 'delete'], table);
+    assert.deepEqual(log[1].data, { [field]: 'Geändert' });
+    assert.ok(log[0].device && log[0].at);
+  }
+});
+
+test('input is validated and references are checked', async (t) => {
+  const { call } = await signedIn(t);
+  const { company, app } = await application(call);
+  const other = (await call('POST', '/api/v1/companies', { name: 'Demo Digital KG' })).body;
+  const job = (await call('POST', '/api/v1/jobs', { company_id: other.id, title: 'x' })).body;
+  for (const bad of [{ status: 'nonsense' }, { follow_up_at: 'morgen' }, { job_id: job.id }, { company_id: 'missing' }, { import_key: 'x' }]) {
+    assert.equal((await call('PATCH', `/api/v1/applications/${app.id}`, bad)).status, 400, JSON.stringify(bad));
+  }
+  assert.equal((await call('POST', '/api/v1/companies', {})).status, 400);
+  assert.equal((await call('DELETE', `/api/v1/companies/${company.id}`)).status, 409, 'still in use');
+});
+
+test('a status change writes a history event, Wiedervorlage can be set and cleared', async (t) => {
+  const { call } = await signedIn(t);
+  const { app } = await application(call);
+  const changed = await call('PATCH', `/api/v1/applications/${app.id}`, { status: 'sent' });
+  assert.match(changed.body.applied_at, /^\d{4}-\d{2}-\d{2}$/);
+  const events = (await call('GET', `/api/v1/events?application_id=${app.id}`)).body;
+  assert.deepEqual(events.map((e) => [e.type, e.from_status, e.to_status]), [['status', null, 'new'], ['status', 'new', 'sent']]);
+
+  assert.equal((await call('PATCH', `/api/v1/applications/${app.id}`, { follow_up_at: '2000-01-02' })).body.follow_up_at, '2000-01-02');
+  assert.equal((await call('GET', '/api/v1/verwaltung/today')).body.followups.length, 1);
+  assert.equal((await call('GET', '/api/v1/verwaltung/calendar?month=2000-01')).body.length, 1);
+  assert.equal((await call('GET', '/api/v1/verwaltung/evidence')).body.length, 1);
+  assert.deepEqual((await call('GET', '/api/v1/verwaltung/stats')).body, { total: 1, by_status: { sent: 1 } });
+  assert.equal((await call('PATCH', `/api/v1/applications/${app.id}`, { follow_up_at: null })).body.follow_up_at, null);
+  assert.equal((await call('GET', '/api/v1/verwaltung/followups')).body.length, 0);
+});
+
+test('a disabled module answers 404', async (t) => {
+  const { call } = await signedIn(t);
+  assert.deepEqual((await call('GET', '/api/v1/modules')).body, [{ id: 'verwaltung', enabled: true }]);
+  await call('PUT', '/api/v1/modules/verwaltung', { enabled: false });
+  assert.equal((await call('GET', '/api/v1/verwaltung/today')).status, 404);
+  assert.equal((await call('GET', '/api/v1/applications')).status, 200);
+  await call('PUT', '/api/v1/modules/verwaltung', { enabled: true });
+  assert.equal((await call('GET', '/api/v1/verwaltung/today')).status, 200);
+});
+
+test('the OpenAPI document lists the application routes and the send route', async (t) => {
+  const { call } = await signedIn(t);
+  const { paths } = (await call('GET', '/api/openapi.json')).body;
+  const keys = Object.keys(paths);
+  assert.ok(keys.some((k) => /^\/api\/v1\/applications\/?$/.test(k)));
+  assert.ok(paths['/api/v1/applications/{id}'].patch);
+  assert.ok(paths['/api/v1/applications/{id}/send'].post);
+  for (const k of ['/api/v1/settings', '/api/v1/modules/{id}', '/api/v1/verwaltung/import']) assert.ok(paths[k], k);
+});
+
+test('importing the fictional spreadsheet twice adds nothing twice', async (t) => {
+  const { app, cookies, call } = await signedIn(t);
+  const payload = readFileSync(new URL('./fixtures/bewerbungen.xlsx', import.meta.url));
+  const upload = async () => (await app.inject({
+    method: 'POST', url: '/api/v1/verwaltung/import', cookies, payload,
+    headers: { 'content-type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' },
+  })).json();
+  assert.deepEqual(await upload(), { created: 4, duplicates: 0, skipped: [9] });
+  assert.deepEqual(await upload(), { created: 0, duplicates: 4, skipped: [9] });
+
+  const apps = (await call('GET', '/api/v1/applications')).body;
+  assert.deepEqual(apps.map((a) => [a.company_name, a.status, a.applied_at, a.source]), [
+    ['Musterwerk GmbH', 'rejected', '2026-01-05', 'Internet'],
+    ['Beispiel Logistik AG', 'sent', '2026-02-01', 'Initiativ'],
+    ['Musterwerk GmbH', 'new', null, 'Zeitung'],
+    ['Demo Digital KG', 'new', null, null],
+  ]);
+  assert.equal(apps[0].job_title, 'Automatisierung');
+  assert.match(apps[0].notes, /Stelle schon vergeben/);
+  assert.match(apps[0].notes, /Bewerbung: online/);
+  assert.match(apps[0].notes, /Spalte 14: Extra ohne Kopf/);
+  assert.match(apps[1].notes, /Stand: offen/);
+  assert.match(apps[1].notes, /1\. Termin: telefonisch Ende März/);
+  assert.match(apps[3].notes, /Stand: liegt beim Chef/);
+  assert.equal((await call('GET', '/api/v1/companies')).body.length, 3);
+  assert.equal((await call('GET', '/api/v1/contacts')).body.length, 2);
+  assert.deepEqual((await call('GET', '/api/v1/tasks')).body.map((x) => [x.kind, x.due_at]), [['appointment', '2026-01-20']]);
+
+  const bad = await app.inject({ method: 'POST', url: '/api/v1/verwaltung/import', cookies, payload: Buffer.from('nope'), headers: { 'content-type': 'application/octet-stream' } });
+  assert.equal(bad.statusCode, 400);
+});
+
+test('data survives closing and reopening, the demo seed refuses a second run', async (t) => {
+  const { seed } = await import('../server/seed.js');
+  const { openDb, createStore } = await import('../server/db.js');
+  const { app, dataDir } = await start(t);
+  await app.close();
+  const db = openDb(dataDir);
+  assert.equal(seed(createStore(db)), 5);
+  assert.throws(() => seed(createStore(db)), /not seeding/);
+  db.close();
+  const again = openDb(dataDir);
+  assert.equal(createStore(again).list('applications').length, 5);
+  again.close();
+});
