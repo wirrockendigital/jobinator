@@ -1,15 +1,32 @@
-// Copies the database safely while the app runs: npm run backup [-- <folder>]
+// Copies database, uploaded files and key files safely while the app runs: npm run backup [-- <folder>]
 import { DatabaseSync, backup } from 'node:sqlite';
-import { mkdirSync, chmodSync } from 'node:fs';
+import { mkdirSync, chmodSync, existsSync, cpSync, copyFileSync } from 'node:fs';
 import path from 'node:path';
 import { defaultDataDir } from './db.js';
 
 const dataDir = defaultDataDir();
 const target = process.argv[2] || path.join(dataDir, 'backups');
-mkdirSync(target, { recursive: true, mode: 0o700 });
-const file = path.join(target, `jobinator-${new Date().toISOString().replace(/[:.]/g, '-')}.sqlite`);
+const dest = path.join(target, `jobinator-${new Date().toISOString().replace(/[:.]/g, '-')}`);
+mkdirSync(dest, { recursive: true, mode: 0o700 });
+
+const dbFile = path.join(dest, 'jobinator.sqlite');
 const db = new DatabaseSync(path.join(dataDir, 'jobinator.sqlite'));
-await backup(db, file);
-chmodSync(file, 0o600);
-db.close();
-console.log(file);
+try {
+  await backup(db, dbFile);
+} finally {
+  db.close();
+}
+chmodSync(dbFile, 0o600);
+
+const filesDir = path.join(dataDir, 'files');
+if (existsSync(filesDir)) cpSync(filesDir, path.join(dest, 'files'), { recursive: true });
+
+for (const name of ['secret.key', 'ai-litellm-key']) {
+  const src = path.join(dataDir, name);
+  if (!existsSync(src)) continue;
+  const out = path.join(dest, name);
+  copyFileSync(src, out);
+  chmodSync(out, 0o600);
+}
+
+console.log(dest);
