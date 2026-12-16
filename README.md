@@ -2,9 +2,49 @@
 
 Self-hosted job search assistant: find openings, rate them, draft applications, track everything.
 
-**AI drafts it. You send it.** Nothing is ever sent without a human click.
+**AI drafts it. You send it.** Nothing is ever sent without a human click. There is no send function yet.
 
-Status: early development. Not ready for use.
+Status: early development. Stage 1 works: applications, pipeline, table, calendar, follow-ups, evidence list, statistics, spreadsheet import, REST API.
+
+## Run
+
+Needs Node 24.
+
+```sh
+npm install
+npm run build   # web app
+npm start       # http://127.0.0.1:8743
+```
+
+The first start prints a setup code in the log (or set `JOBINATOR_SETUP_CODE`). Setup asks for it, a password and a TOTP code from an authenticator app.
+
+| Variable | Default |
+|---|---|
+| `JOBINATOR_DATA` | macOS: `~/Library/Application Support/Jobinator`, else `./data` |
+| `PORT` | `8743` |
+| `HOST` | `127.0.0.1` |
+
+Do not expose it without HTTPS in front. Once the app address setting starts with `https`, the session cookie is `Secure`.
+
+API: `/api/v1`, with `Authorization: Bearer <key>` (keys are made in Settings). The OpenAPI document is at `/api/openapi.json` (needs login or a key). Sending is refused for API keys.
+
+`npm run seed` adds fictional demo data to an empty database.
+
+## Test
+
+```sh
+npm test
+```
+
+For web development run `npm start` and `npm --prefix web run dev`.
+
+## Import
+
+```sh
+npm run import -- applications.xlsx
+```
+
+or upload the file under Settings → Import. Columns are found by their header names (company is required; e.g. job, date, address, email, contact, phone, source, status, notes); other columns go into the notes. Importing the same file again adds nothing twice; a row edited in the sheet is added as a new application.
 
 ## License
 
