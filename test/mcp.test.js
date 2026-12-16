@@ -1,11 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { signedIn } from './helpers.js';
 import { STATUSES } from '../server/entities.js';
 
 const SERVER = new URL('../mcp/server.mjs', import.meta.url).pathname;
+const read = (rel) => readFileSync(new URL(rel, import.meta.url), 'utf8');
 
 test('MCP server works against a running app and cannot send', async (t) => {
   const { app, call } = await signedIn(t);
@@ -44,4 +46,8 @@ test('MCP server works against a running app and cannot send', async (t) => {
   const direct = await fetch(`${url}/api/v1/applications/${created.id}/send`, { method: 'POST', headers: { authorization: `Bearer ${key}` } });
   assert.equal(direct.status, 403);
   assert.deepEqual(await direct.json(), { error: 'human_only' });
+});
+
+test('the Hydor plugin ships the same server', () => {
+  assert.equal(read('../hydor-plugin/server.mjs'), read('../mcp/server.mjs'), 'copy mcp/server.mjs to hydor-plugin/server.mjs');
 });

@@ -1,0 +1,22 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "jobinator",
+  "version": "1.0.0",
+  "description": "Connects agents to a self-hosted Jobinator: read and keep applications, companies, contacts, jobs, tasks and follow-ups. Nothing can be sent: only a human sends, in the app.",
+  "license": "AGPL-3.0-only",
+  "keywords": ["jobs", "applications", "job search"],
+  "extensions": {
+    "com.naget.agent": {
+      "title": "Jobinator",
+      "category": "work",
+      "icon": "notes",
+      "requires": {
+        "npm": { "@modelcontextprotocol/sdk": "^1.32.2", "zod": "^4.0.0" },
+        "keys": [
+          { "name": "JOBINATOR_API_KEY", "description": "An API key from Jobinator: Settings → API keys. Secret." },
+          { "name": "JOBINATOR_URL", "description": "Setting, not secret: the address of your Jobinator, e.g. http://127.0.0.1:8743 or https://jobs.example.org. Leave it out for http://127.0.0.1:8743.", "optional": true }
+        ]
+      }
+    }
+  }
+}

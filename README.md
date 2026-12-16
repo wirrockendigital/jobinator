@@ -30,6 +30,10 @@ API: `/api/v1`, with `Authorization: Bearer <key>` (keys are made in Settings). 
 
 `npm run seed` adds fictional demo data to an empty database.
 
+## MCP server
+
+`npm run mcp` starts a stdio MCP server for agents (`mcp/server.mjs`). It talks to a running Jobinator over the API: set `JOBINATOR_URL` (default `http://127.0.0.1:8743`) and `JOBINATOR_API_KEY`. It has no send tool. For Hydor there is a plugin in [hydor-plugin/](hydor-plugin/README.md).
+
 ## Test
 
 ```sh
