@@ -9,10 +9,10 @@ FROM node:24-slim
 # Claude Code is built in; each installation signs in once (see README).
 RUN npm install -g --no-audit --no-fund @anthropic-ai/claude-code
 WORKDIR /app
-COPY package*.json ./
+COPY --chown=node:node package*.json ./
 RUN npm ci --omit=dev --no-audit --no-fund
-COPY server/ server/
-COPY --from=web /app/web/dist web/dist
+COPY --chown=node:node server/ server/
+COPY --chown=node:node --from=web /app/web/dist web/dist
 ENV NODE_ENV=production JOBINATOR_DATA=/data HOST=0.0.0.0 PORT=8743 HOME=/data/home
 RUN mkdir -p /data && chown node:node /data
 USER node
