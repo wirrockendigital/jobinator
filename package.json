@@ -13,7 +13,8 @@
     "test": "node --test test/*.test.js",
     "seed": "node server/seed.js",
     "import": "node server/import-cli.js",
-    "backup": "node server/backup.js"
+    "backup": "node server/backup.js",
+    "mcp": "node mcp/server.mjs"
   },
   "dependencies": {
     "@fastify/cookie": "^11.1.6",
@@ -22,5 +23,9 @@
     "fastify": "^5.12.10",
     "qrcode": "^1.5.4",
     "read-excel-file": "^9.3.29"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "zod": "^4.6.7"
   }
 }
