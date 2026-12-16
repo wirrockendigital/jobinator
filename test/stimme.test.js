@@ -1,10 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import { signedIn } from './helpers.js';
-import { profileForAi, placeholders } from '../server/modules/stimme/index.js';
+import { readFileSync, statSync } from 'node:fs';
+import { profileForAi, placeholders, signaturePng } from '../server/modules/stimme/index.js';
 import { createStore, openDb } from '../server/db.js';
+import { createFiles } from '../server/files.js';
 
 const segment = (marker, text) => {
   const head = Buffer.from([0xff, marker, 0, 0]);
@@ -70,19 +71,42 @@ test('photos: metadata removed, default switches; signature set, replaced, remov
   assert.equal((await call('PUT', '/api/v1/stimme/photos/default', { id: set.json().id })).status, 404, 'a signature is no photo');
   assert.equal((await send('PUT', '/api/v1/stimme/signature', jpeg(), 'image/png')).statusCode, 400);
 
-  const key = (await call('POST', '/api/v1/keys', { name: 'Testgerät' })).body.key;
-  const byKey = await app.inject({ method: 'PUT', url: '/api/v1/stimme/signature', payload: PNG, headers: { 'content-type': 'image/png', authorization: `Bearer ${key}` } });
-  assert.equal(byKey.statusCode, 403);
-  assert.equal((await call('DELETE', '/api/v1/stimme/signature')).body.id, null);
+  // encrypted on disk, readable only through the session route and the helper for studio
+  const sigId = set.json().id;
+  const onDisk = readFileSync(path.join(dataDir, 'files', sigId));
+  assert.ok(!onDisk.includes(PNG.subarray(1, 4)) && onDisk.length > PNG.length, 'no PNG on disk');
+  assert.equal(statSync(path.join(dataDir, 'secret.key')).mode & 0o777, 0o600);
+  const image = await app.inject({ url: '/api/v1/stimme/signature/image', cookies });
+  assert.equal(image.headers['content-type'], 'image/png');
+  assert.deepEqual(image.rawPayload, PNG);
+  const db = openDb(dataDir);
+  t.after(() => db.close());
+  const store = createStore(db);
+  assert.deepEqual(signaturePng({ store, files: createFiles(db, store, dataDir), dataDir }), PNG);
+  assert.ok(!JSON.stringify(db.prepare('SELECT * FROM changes').all()).includes(readFileSync(path.join(dataDir, 'secret.key'), 'hex')));
 
-  const db = new DatabaseSync(path.join(dataDir, 'jobinator.sqlite'), { readOnly: true });
+  // API keys (agents, MCP) never get photo or signature, not even through /api/v1/files
+  const key = (await call('POST', '/api/v1/keys', { name: 'Testgerät' })).body.key;
+  const asAgent = (method, url, payload, type = 'application/json') => app.inject({ method, url, payload, headers: { 'content-type': type, authorization: `Bearer ${key}` } });
+  assert.equal((await asAgent('PUT', '/api/v1/stimme/signature', PNG, 'image/png')).statusCode, 403);
+  assert.equal((await asAgent('GET', '/api/v1/stimme/signature/image')).statusCode, 403);
+  assert.equal((await asAgent('GET', `/api/v1/files/${sigId}`)).statusCode, 403);
+  assert.equal((await asAgent('GET', `/api/v1/files/${a.id}`)).statusCode, 403);
+  assert.equal((await asAgent('DELETE', `/api/v1/files/${a.id}`)).statusCode, 403);
+  assert.equal((await asAgent('POST', '/api/v1/stimme/photos', jpeg(), 'image/jpeg')).statusCode, 403);
+  assert.equal((await asAgent('PUT', '/api/v1/stimme/photos/default', { id: a.id })).statusCode, 403);
+  assert.equal((await asAgent('GET', '/api/v1/stimme/photos')).statusCode, 200, 'the list is metadata only');
+  assert.equal((await app.inject({ url: `/api/v1/files/${a.id}`, cookies })).statusCode, 200, 'the browser still sees it');
+
+  assert.equal((await call('DELETE', '/api/v1/stimme/signature')).body.id, null);
+  assert.equal((await app.inject({ url: '/api/v1/stimme/signature/image', cookies })).statusCode, 404);
+
   assert.ok(db.prepare("SELECT COUNT(*) n FROM changes WHERE entity = 'files'").get().n >= 3);
-  db.close();
 });
 
 test('needs a login, is documented, and can be switched off', async (t) => {
   const { app, call } = await signedIn(t);
-  for (const url of ['profile', 'evidence', 'photos', 'signature']) {
+  for (const url of ['profile', 'evidence', 'photos', 'signature', 'signature/image']) {
     assert.equal((await app.inject(`/api/v1/stimme/${url}`)).statusCode, 401, url);
   }
   const paths = Object.keys((await call('GET', '/api/openapi.json')).body.paths);

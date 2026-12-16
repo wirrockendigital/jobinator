@@ -1,7 +1,9 @@
 // "Stimme & Profil": who the user is, what can be proven, photo and signature.
 // Photo and signature are never given to the AI and never placed anywhere automatically.
+// Their bytes are for the browser session only: API keys (agents, MCP) get 403, also on /api/v1/files (see app.js).
 import { createTable } from '../../db.js';
 import { getSettings, setSetting, httpError } from '../../records.js';
+import { createSecrets } from '../../secrets.js';
 
 export const id = 'stimme';
 
@@ -67,7 +69,18 @@ function stripJpeg(bytes) {
 
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 
-export function routes(app, { store, files }) {
+const signatureId = (store, files) => files.meta(store.list('settings', { key: 'stimme.signature' })[0]?.value ?? '')?.id ?? null;
+
+/** The active signature as PNG bytes, or null. It is stored encrypted; studio places it only on a human click. */
+export function signaturePng({ store, files, dataDir }) {
+  const fileId = signatureId(store, files);
+  return fileId ? createSecrets(dataDir).open(files.read(fileId)) : null;
+}
+
+export function routes(app, ctx) {
+  const { store, files, dataDir } = ctx;
+  // Only the person at the browser may change photos and the signature or see the signature, never an API key.
+  const human = { config: { sessionOnly: true } };
   const tags = [id];
   const schema = { tags };
   const object = (properties, required = []) => ({ type: 'object', additionalProperties: false, properties, ...(required.length && { required }) });
@@ -127,31 +140,32 @@ export function routes(app, { store, files }) {
     return photoId;
   };
   app.get('/photos', { schema }, photos);
-  app.post('/photos', upload('Add a cropped photo (raw JPEG body). Metadata is removed.', 'image/jpeg'), (request, reply) => {
+  app.post('/photos', { ...human, ...upload('Add a cropped photo (raw JPEG body). Metadata is removed. Humans only.', 'image/jpeg') }, (request, reply) => {
     if (!Buffer.isBuffer(request.body)) throw httpError(400, 'send a JPEG as the request body');
     files.put(stripJpeg(request.body), { name: 'photo.jpg', mime: 'image/jpeg', kind: 'photo' });
     reply.code(201);
     return photos();
   });
-  app.put('/photos/default', { schema: { tags, body: object({ id: { type: 'string', maxLength: 64 } }, ['id']) } }, (request) => {
+  app.put('/photos/default', { ...human, schema: { tags, body: object({ id: { type: 'string', maxLength: 64 } }, ['id']) } }, (request) => {
     setSetting(store, 'stimme.photo', photo(request.body.id));
     return photos();
   });
-  app.delete('/photos/:id', { schema }, (request) => {
+  app.delete('/photos/:id', { ...human, schema }, (request) => {
     files.remove(photo(request.params.id));
     return photos();
   });
 
-  // Only the person at the browser may set the signature, never an API key.
-  const human = { config: { sessionOnly: true } };
-  const signature = () => {
-    const file = files.meta(setting('stimme.signature') ?? '');
-    return { id: file?.id ?? null };
-  };
+  const signature = () => ({ id: signatureId(store, files) });
   app.get('/signature', { schema }, signature);
-  app.put('/signature', { ...human, ...upload('Set the signature (raw PNG body). Humans only.', 'image/png') }, (request) => {
+  app.get('/signature/image', { ...human, schema: { tags, summary: 'The signature as PNG. Humans only.' } }, (request, reply) => {
+    const png = signaturePng(ctx);
+    if (!png) throw httpError(404, 'not found');
+    return reply.type('image/png').send(png);
+  });
+  app.put('/signature', { ...human, ...upload('Set the signature (raw PNG body), stored encrypted. Humans only.', 'image/png') }, (request) => {
     if (!Buffer.isBuffer(request.body) || !request.body.subarray(0, 8).equals(PNG)) throw httpError(400, 'send a PNG as the request body');
-    setSetting(store, 'stimme.signature', files.put(request.body, { name: 'signature.png', mime: 'image/png', kind: 'signature' }).id);
+    const sealed = createSecrets(dataDir).seal(request.body);
+    setSetting(store, 'stimme.signature', files.put(sealed, { name: 'signature.png.enc', mime: 'application/octet-stream', kind: 'signature', notes: 'aes-256-gcm' }).id);
     return signature();
   });
   app.delete('/signature', { ...human, schema }, () => {

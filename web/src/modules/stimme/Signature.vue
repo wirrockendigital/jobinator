@@ -86,7 +86,7 @@ const remove = () => run(() => api('/stimme/signature', { method: 'DELETE' }));
     <h3>{{ t('signature') }}</h3>
     <p class="mut">{{ t('signatureHint') }}</p>
     <p v-if="current">
-      <img class="paper" :src="`/api/v1/files/${current}`" :alt="t('signature')" />
+      <img class="paper" :src="`/api/v1/stimme/signature/image?v=${current}`" :alt="t('signature')" />
       <button @click="remove">{{ t('delete') }}</button>
     </p>
     <canvas ref="pad" class="paper pad" width="600" height="200" role="img" :aria-label="t('drawHere')"

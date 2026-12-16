@@ -36,7 +36,9 @@ API: `/api/v1`, with `Authorization: Bearer <key>` (keys are made in Settings). 
 
 ## AI
 
-Settings → AI. Providers: your own signed-in Claude Code (`claude -p`, no tools), or any OpenAI-compatible endpoint such as a LiteLLM proxy (URL ending in `/v1`, key, model). Personal data only goes to a provider you allowed. The key is stored in `ai-litellm-key` in the data folder, not in the database (back it up separately).
+Settings → AI. Providers: your own signed-in Claude Code (`claude -p`, no tools), or any OpenAI-compatible endpoint such as a LiteLLM proxy (URL ending in `/v1`, key, model). Personal data only goes to a provider you allowed. The key is stored in `ai-litellm-key` in the data folder, not in the database.
+
+Stimme & Profil: the signature is stored encrypted with `secret.key` from the data folder. Photo and signature are for the browser only: API keys (agents, MCP) get 403. `npm run backup` copies only the database: back up the whole data folder (files, `secret.key`, `ai-litellm-key`).
 
 ## Test
 

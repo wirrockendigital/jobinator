@@ -49,6 +49,10 @@ export async function buildApp({ dataDir = defaultDataDir(), setupCode = process
     request.auth = auth.identify(request);
     if (!request.auth) return reply.code(401).send({ error: 'unauthorized' });
     if (config.sessionOnly && request.auth !== 'session') return reply.code(403).send({ error: 'human_only' });
+    // Photo and signature never leave through an API key (agents, MCP), not even via the generic file routes.
+    if (request.auth !== 'session' && url === '/api/v1/files/:id' && ['photo', 'signature'].includes(files.meta(request.params.id)?.kind)) {
+      return reply.code(403).send({ error: 'human_only' });
+    }
   });
   app.addHook('onSend', async (request, reply) => {
     reply.header('x-content-type-options', 'nosniff').header('x-frame-options', 'DENY').header('referrer-policy', 'no-referrer')
