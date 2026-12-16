@@ -10,6 +10,7 @@ import Settings from './views/Settings.vue';
 const ICONS = {
   today: 'M3 11l9-8 9 8M5 10v10h14V10',
   applications: 'M3 9a2 2 0 012-2h14a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2zM8 7V5a2 2 0 012-2h4a2 2 0 012 2v2M3 13h18',
+  stimme: 'M12 3a3 3 0 013 3v5a3 3 0 01-6 0V6a3 3 0 013-3zM5 11a7 7 0 0014 0M12 18v3',
   settings: 'M4 7h10M18 7h2M4 17h2M10 17h10M16 5a2 2 0 100 4 2 2 0 000-4M8 15a2 2 0 100 4 2 2 0 000-4',
 };
 
@@ -40,7 +41,7 @@ const current = computed(() => {
   if (id === 'application') return { id, area: 'applications', component: Application, arg };
   return views.value.find((v) => v.id === id) ?? views.value[0];
 });
-const areas = computed(() => ['today', 'applications', 'settings']
+const areas = computed(() => ['today', 'applications', 'stimme', 'settings']
   .map((id) => ({ id, views: views.value.filter((v) => v.area === id) }))
   .filter((a) => a.views.length));
 const sub = computed(() => areas.value.find((a) => a.id === current.value.area)?.views ?? []);

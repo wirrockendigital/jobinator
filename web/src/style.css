@@ -42,3 +42,9 @@ code{overflow-wrap:anywhere}
 .logo,.rail a.on::before{display:none}.rail a.bottom{margin-top:0}
 .sub{position:static;width:auto;height:auto;flex-direction:row;overflow-x:auto;padding:8px 10px;border:0;border-bottom:1px solid var(--line)}.sub b{display:none}.sub a{white-space:nowrap}main{padding:14px}}
 @media print{.rail,.sub,.noprint{display:none}body,.card{background:#fff;color:#000;border:0}}
+fieldset.card{margin:0}legend{font-weight:600;float:left;width:100%;margin-bottom:8px}legend+*{clear:both}
+textarea{resize:vertical}label>input[type=range],label>input[type=file]{display:block;width:100%}
+.photos{display:flex;flex-wrap:wrap;gap:8px}.photos figure{margin:0}.photos img{display:block;border-radius:6px;margin-bottom:4px}
+.crop{display:block;width:280px;max-width:100%;border:1px solid var(--line);cursor:move;touch-action:none;margin-bottom:8px}
+.paper{display:block;background:#fff;border:1px solid var(--line);border-radius:8px;max-width:100%}img.paper{max-height:100px;margin-bottom:6px}
+.pad{width:100%;cursor:crosshair;touch-action:none}
