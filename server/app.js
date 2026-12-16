@@ -10,7 +10,7 @@ import { coreRoutes } from './core.js';
 import { getSettings } from './records.js';
 import { modules } from './modules/index.js';
 import { createFiles, fileRoutes } from './files.js';
-import { createAi } from './ai.js';
+import { createAi, aiRoutes } from './ai.js';
 
 const WEB = new URL('../web/dist', import.meta.url).pathname;
 
@@ -21,7 +21,7 @@ export async function buildApp({ dataDir = defaultDataDir(), setupCode = process
   const store = createStore(db);
   const auth = createAuth({ db, store, now });
   const files = createFiles(db, store, dataDir);
-  const ctx = { db, store, modules, files, dataDir, ai: ai ?? createAi({ db, store, dataDir }) };
+  const ctx = { db, store, modules, files, dataDir, ai: ai ?? createAi({ store, dataDir }) };
 
   if (!setupCode) {
     setupCode = randomBytes(8).toString('hex');
@@ -59,6 +59,7 @@ export async function buildApp({ dataDir = defaultDataDir(), setupCode = process
   auth.routes(app, setupCode);
   coreRoutes(app, ctx);
   fileRoutes(app, files);
+  aiRoutes(app, ctx);
   for (const m of modules) {
     await app.register(async (child) => {
       child.addHook('onRequest', async (request, reply) => {

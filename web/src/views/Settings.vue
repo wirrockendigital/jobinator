@@ -2,6 +2,7 @@
 import { reactive, ref, onMounted } from 'vue';
 import { api, session } from '../api.js';
 import { t, fmt, lang } from '../i18n.js';
+import Ai from './Ai.vue';
 
 const emit = defineEmits(['changed']);
 const settings = reactive({ language: 'de', app_url: '' });
@@ -71,6 +72,7 @@ async function logout() {
       <label>{{ t('appUrl') }} <input v-model="settings.app_url" type="url" placeholder="https://jobs.example.org" /></label>
       <button class="p">{{ t('save') }}</button>
     </form>
+    <Ai />
     <section class="card">
       <h3>{{ t('modules') }}</h3>
       <label v-for="m in modules" :key="m.id" class="li check">{{ t(m.id) }} <input type="checkbox" :checked="m.enabled" @change="toggle(m)" /></label>

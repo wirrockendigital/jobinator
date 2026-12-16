@@ -34,6 +34,10 @@ API: `/api/v1`, with `Authorization: Bearer <key>` (keys are made in Settings). 
 
 `npm run mcp` starts a stdio MCP server for agents (`mcp/server.mjs`). It talks to a running Jobinator over the API: set `JOBINATOR_URL` (default `http://127.0.0.1:8743`) and `JOBINATOR_API_KEY`. It has no send tool. For Hydor there is a plugin in [hydor-plugin/](hydor-plugin/README.md).
 
+## AI
+
+Settings → AI. Providers: your own signed-in Claude Code (`claude -p`, no tools), or any OpenAI-compatible endpoint such as a LiteLLM proxy (URL ending in `/v1`, key, model). Personal data only goes to a provider you allowed. The key is stored in `ai-litellm-key` in the data folder, not in the database (back it up separately).
+
 ## Test
 
 ```sh
