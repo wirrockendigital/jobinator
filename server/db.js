@@ -28,8 +28,6 @@ export function openDb(dataDir) {
     CREATE TABLE IF NOT EXISTS changes (seq INTEGER PRIMARY KEY AUTOINCREMENT, entity TEXT NOT NULL, entity_id TEXT NOT NULL, op TEXT NOT NULL, data TEXT NOT NULL, at TEXT NOT NULL, device TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS sessions (token_hash TEXT PRIMARY KEY, expires_at INTEGER NOT NULL);
-    CREATE TABLE IF NOT EXISTS throttle (id INTEGER PRIMARY KEY CHECK (id = 1), failed INTEGER NOT NULL, locked_until INTEGER NOT NULL);
-    INSERT OR IGNORE INTO throttle VALUES (1, 0, 0);
   `);
   db.prepare('INSERT OR IGNORE INTO meta VALUES (?, ?)').run('device', randomUUID());
   for (const [table, { fields }] of Object.entries(ENTITIES)) createTable(db, table, Object.keys(fields));

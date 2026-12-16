@@ -21,16 +21,18 @@ export function createAuth({ db, store, now }) {
   const account = () => store.list('account')[0];
   const setupRequired = () => !account()?.confirmed;
 
-  const checkLock = () => {
-    if (db.prepare('SELECT locked_until FROM throttle').get().locked_until > now()) throw httpError(429, 'locked');
+  // Failed attempts count per client address, so a stranger cannot lock the owner out.
+  // shortcut: kept in memory, a restart forgets them.
+  const throttle = new Map();
+  const checkLock = (ip) => {
+    if ((throttle.get(ip)?.until ?? 0) > now()) throw httpError(429, 'locked');
   };
-  const fail = (message) => {
-    const failed = db.prepare('SELECT failed FROM throttle').get().failed + 1;
-    if (failed >= MAX_FAILED) db.prepare('UPDATE throttle SET failed = 0, locked_until = ?').run(now() + LOCK_MS);
-    else db.prepare('UPDATE throttle SET failed = ?').run(failed);
+  const fail = (ip, message) => {
+    const failed = (throttle.get(ip)?.failed ?? 0) + 1;
+    throttle.set(ip, failed >= MAX_FAILED ? { failed: 0, until: now() + LOCK_MS } : { failed, until: 0 });
     throw httpError(401, message);
   };
-  const succeed = () => db.prepare('UPDATE throttle SET failed = 0, locked_until = 0').run();
+  const succeed = (ip) => throttle.delete(ip);
 
   function startSession(reply) {
     const token = randomBytes(32).toString('base64url');
@@ -66,10 +68,10 @@ export function createAuth({ db, store, now }) {
   function routes(app, setupCode) {
     const open = { config: { public: true } };
     const sessionOnly = { config: { sessionOnly: true } };
-    const checkSetup = (code) => {
+    const checkSetup = (ip, code) => {
       if (!setupRequired()) throw httpError(409, 'already set up');
-      checkLock();
-      if (!same(code, setupCode)) fail('wrong setup code');
+      checkLock(ip);
+      if (!same(code, setupCode)) fail(ip, 'wrong setup code');
     };
 
     app.get('/api/v1/auth/status', open, (request) => ({
@@ -79,7 +81,7 @@ export function createAuth({ db, store, now }) {
     }));
 
     app.post('/api/v1/auth/setup', { ...open, schema: { body: body({ code: str(), password: str(10) }) } }, async (request) => {
-      checkSetup(request.body.code);
+      checkSetup(request.ip, request.body.code);
       const secret = newSecret();
       const data = { password_hash: hashPassword(request.body.password), totp_secret: secret, confirmed: false };
       if (account()) store.update('account', account().id, data);
@@ -88,25 +90,25 @@ export function createAuth({ db, store, now }) {
     });
 
     app.post('/api/v1/auth/setup/confirm', { ...open, schema: { body: body({ code: str(), totp: str() }) } }, (request, reply) => {
-      checkSetup(request.body.code);
+      checkSetup(request.ip, request.body.code);
       const user = account();
       const step = user && verifyTotp(user.totp_secret, request.body.totp, now());
-      if (!step) fail('wrong code');
+      if (!step) fail(request.ip, 'wrong code');
       store.update('account', user.id, { confirmed: true, totp_step: step });
-      succeed();
+      succeed(request.ip);
       startSession(reply);
       return { ok: true };
     });
 
     app.post('/api/v1/auth/login', { ...open, schema: { body: body({ password: str(), totp: str() }) } }, (request, reply) => {
       if (setupRequired()) throw httpError(409, 'setup required');
-      checkLock();
+      checkLock(request.ip);
       const user = account();
       const passwordOk = checkPassword(request.body.password, user.password_hash);
       const step = verifyTotp(user.totp_secret, request.body.totp, now(), Number(user.totp_step));
-      if (!passwordOk || !step) fail('wrong password or code');
+      if (!passwordOk || !step) fail(request.ip, 'wrong password or code');
       store.update('account', user.id, { totp_step: step });
-      succeed();
+      succeed(request.ip);
       startSession(reply);
       return { ok: true };
     });
@@ -119,21 +121,21 @@ export function createAuth({ db, store, now }) {
 
     // Re-enrolling 2FA: the old secret stays valid until the new one is confirmed.
     app.post('/api/v1/auth/totp/enroll', { ...sessionOnly, schema: { body: body({ password: str() }) } }, async (request) => {
-      checkLock();
-      if (!checkPassword(request.body.password, account().password_hash)) fail('wrong password');
+      checkLock(request.ip);
+      if (!checkPassword(request.body.password, account().password_hash)) fail(request.ip, 'wrong password');
       const secret = newSecret();
       store.update('account', account().id, { totp_pending: secret });
       return enrollment(secret);
     });
 
     app.post('/api/v1/auth/totp/confirm', { ...sessionOnly, schema: { body: body({ totp: str() }) } }, (request) => {
-      checkLock();
+      checkLock(request.ip);
       const user = account();
       const step = user.totp_pending && verifyTotp(user.totp_pending, request.body.totp, now());
-      if (!step) fail('wrong code');
+      if (!step) fail(request.ip, 'wrong code');
       store.update('account', user.id, { totp_secret: user.totp_pending, totp_pending: null, totp_step: step });
       db.prepare('DELETE FROM sessions WHERE token_hash != ?').run(sha256(request.cookies[COOKIE]));
-      succeed();
+      succeed(request.ip);
       return { ok: true };
     });
 

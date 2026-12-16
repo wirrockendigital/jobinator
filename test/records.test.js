@@ -76,6 +76,30 @@ test('a status change writes a history event, Wiedervorlage can be set and clear
   assert.equal((await call('GET', '/api/v1/verwaltung/followups')).body.length, 0);
 });
 
+test('status, import, settings and modules land in the change log', async (t) => {
+  const { app, cookies, call, dataDir } = await signedIn(t);
+  const { app: made } = await application(call);
+  await call('PATCH', `/api/v1/applications/${made.id}`, { status: 'sent', follow_up_at: '2000-01-02' });
+  await call('PATCH', '/api/v1/settings', { language: 'en' });
+  await call('PUT', '/api/v1/modules/verwaltung', { enabled: false });
+  await call('PUT', '/api/v1/modules/verwaltung', { enabled: true });
+  await app.inject({
+    method: 'POST', url: '/api/v1/verwaltung/import', cookies,
+    payload: readFileSync(new URL('./fixtures/bewerbungen.xlsx', import.meta.url)),
+    headers: { 'content-type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' },
+  });
+  assert.deepEqual(changes(dataDir, made.id).map((c) => c.data.status).filter(Boolean), ['new', 'sent']);
+  assert.ok(changes(dataDir, made.id).some((c) => c.data.follow_up_at === '2000-01-02'));
+  const db = new DatabaseSync(`${dataDir}/jobinator.sqlite`);
+  const count = (entity) => db.prepare('SELECT count(*) AS n FROM changes WHERE entity = ?').get(entity).n;
+  const settings = db.prepare("SELECT data FROM changes WHERE entity = 'settings'").all().map((r) => r.data).join(' ');
+  const logged = count('applications');
+  db.close();
+  assert.match(settings, /"en"/);
+  assert.match(settings, /verwaltung/);
+  assert.ok(logged >= 6, 'imported applications are logged');
+});
+
 test('a disabled module answers 404', async (t) => {
   const { call } = await signedIn(t);
   assert.deepEqual((await call('GET', '/api/v1/modules')).body, [{ id: 'verwaltung', enabled: true }]);

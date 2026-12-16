@@ -45,6 +45,8 @@ test('five failures lock for 15 minutes', async (t) => {
   const login = (password) => app.inject({ method: 'POST', url: '/api/v1/auth/login', payload: { password, totp: code(secret, clock) } });
   for (let i = 0; i < 5; i++) assert.equal((await login('wrong-password')).statusCode, 401);
   assert.equal((await login(PASSWORD)).statusCode, 429);
+  const other = await app.inject({ method: 'POST', url: '/api/v1/auth/login', remoteAddress: '10.0.0.9', payload: { password: PASSWORD, totp: code(secret, clock) } });
+  assert.notEqual(other.statusCode, 429, 'another address is not locked');
   clock.ms += 15 * 60 * 1000 + 1;
   assert.equal((await login(PASSWORD)).statusCode, 200);
 });

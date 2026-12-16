@@ -24,7 +24,8 @@ export async function buildApp({ dataDir = defaultDataDir(), setupCode = process
     if (auth.setupRequired()) print(`Jobinator setup code: ${setupCode}`);
   }
 
-  const app = Fastify({ ajv: { customOptions: { removeAdditional: false } } });
+  // Behind a reverse proxy (Traefik) set TRUST_PROXY=1 so request.ip is the client, not the proxy.
+  const app = Fastify({ trustProxy: process.env.TRUST_PROXY === '1', ajv: { customOptions: { removeAdditional: false } } });
   app.addHook('onClose', () => db.close());
   app.removeContentTypeParser('text/plain');
   await app.register(cookie);

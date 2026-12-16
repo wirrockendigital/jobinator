@@ -6,6 +6,8 @@ services:
     image: ${JOBINATOR_IMAGE:-jobinator:latest}
     container_name: jobinator
     restart: unless-stopped
+    environment:
+      TRUST_PROXY: "1"
     volumes:
       - ${JOBINATOR_HOST_DATA:-/volume1/docker/jobinator/data}:/data
     networks: [proxy]
