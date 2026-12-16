@@ -54,16 +54,16 @@ const ENTITIES = {
       follow_up_at: date.describe('Wiedervorlage: the day to follow up, YYYY-MM-DD (null clears it)'),
       source: text, applied_at: date.describe('The day a human sent it, YYYY-MM-DD'), notes: text,
     },
-    about: 'a job application (company, job, status in the pipeline, Wiedervorlage = follow_up_at)',
+    about: 'job application (company, job, status in the pipeline, Wiedervorlage = follow_up_at)',
   },
-  company: { path: 'companies', filters: {}, required: { name }, fields: { address: text, website: text, notes: text }, about: 'a company' },
+  company: { path: 'companies', filters: {}, required: { name }, fields: { address: text, website: text, notes: text }, about: 'company' },
   contact: {
     path: 'contacts', filters: { company_id: id.optional() }, required: { company_id: id, name },
-    fields: { email: text, phone: text, role: text, notes: text }, about: 'a contact person at a company',
+    fields: { email: text, phone: text, role: text, notes: text }, about: 'contact person at a company',
   },
   job: {
     path: 'jobs', filters: { company_id: id.optional() }, required: { company_id: id, title: name },
-    fields: { location: text, url: text, notes: text }, about: 'a job opening at a company',
+    fields: { location: text, url: text, notes: text }, about: 'job opening at a company',
   },
   task: {
     path: 'tasks', filters: { application_id: id.optional() }, required: { title: name },
@@ -71,7 +71,7 @@ const ENTITIES = {
       application_id: id.nullable().optional(), kind: z.enum(['task', 'appointment']).optional(),
       due_at: dateTime, done: z.boolean().optional(), notes: text,
     },
-    about: 'a task or appointment, optionally for an application',
+    about: 'task or appointment, optionally for an application',
   },
 };
 
@@ -89,15 +89,14 @@ function createServer() {
     server.registerTool(name, { description, inputSchema, annotations }, async (args) => json(await run(args)));
 
   for (const [one, e] of Object.entries(ENTITIES)) {
-    const many = e.path === 'companies' ? 'companies' : `${one}s`;
-    tool(`list_${many}`, `List ${e.about}s in Jobinator, optionally filtered.`, e.filters, READ,
+    tool(`list_${e.path}`, `List ${e.path} in Jobinator, optionally filtered. Each is one ${e.about}.`, e.filters, READ,
       (args) => api('GET', `/api/v1/${e.path}${query(args)}`));
-    tool(`get_${one}`, `Read one ${e.about} by its id.`, { id }, READ,
+    tool(`get_${one}`, `By its id, read one ${e.about}.`, { id }, READ,
       ({ id }) => api('GET', `/api/v1/${e.path}/${id}`));
-    tool(`create_${one}`, `Create ${e.about}. ${HUMAN}`, { ...e.required, ...e.fields }, WRITE,
+    tool(`create_${one}`, `Create one ${e.about}. ${HUMAN}`, { ...e.required, ...e.fields }, WRITE,
       (args) => api('POST', `/api/v1/${e.path}`, args));
     const optional = Object.fromEntries(Object.entries(e.required).map(([k, v]) => [k, v.optional()]));
-    tool(`update_${one}`, `Change fields of ${e.about}; fields left out stay as they are. ${HUMAN}`, { id, ...optional, ...e.fields }, WRITE,
+    tool(`update_${one}`, `Change fields of one ${e.about}; fields left out stay as they are. ${HUMAN}`, { id, ...optional, ...e.fields }, WRITE,
       ({ id, ...patch }) => api('PATCH', `/api/v1/${e.path}/${id}`, patch));
   }
 
