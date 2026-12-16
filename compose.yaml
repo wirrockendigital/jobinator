@@ -1,0 +1,11 @@
+# Jobinator on this computer: only reachable from here (127.0.0.1).
+services:
+  jobinator:
+    build: .
+    image: jobinator:local
+    container_name: jobinator
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${JOBINATOR_PORT:-8743}:8743"
+    volumes:
+      - "${JOBINATOR_HOST_DATA:-./data}:/data"

@@ -12,7 +12,8 @@
     "build": "npm --prefix web install --no-audit --no-fund && npm --prefix web run build",
     "test": "node --test test/*.test.js",
     "seed": "node server/seed.js",
-    "import": "node server/import-cli.js"
+    "import": "node server/import-cli.js",
+    "backup": "node server/backup.js"
   },
   "dependencies": {
     "@fastify/cookie": "^11.1.6",

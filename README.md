@@ -49,3 +49,6 @@ or upload the file under Settings → Import. Columns are found by their header 
 ## License
 
 AGPL-3.0, see [LICENSE](LICENSE).
+## Run with Docker
+
+See [docs/deploy.md](docs/deploy.md).

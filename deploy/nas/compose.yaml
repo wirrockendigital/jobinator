@@ -1,0 +1,22 @@
+# Stack "02-apps-jobinator" for Dockhand on the NAS, behind the existing Traefik.
+# Not deployed yet. Check TRAEFIK_NETWORK, TRAEFIK_ENTRYPOINT and TRAEFIK_CERTRESOLVER
+# against the running Traefik before the first deploy (see docs/deploy.md).
+services:
+  jobinator:
+    image: ${JOBINATOR_IMAGE:-jobinator:latest}
+    container_name: jobinator
+    restart: unless-stopped
+    volumes:
+      - ${JOBINATOR_HOST_DATA:-/volume1/docker/jobinator/data}:/data
+    networks: [proxy]
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: ${TRAEFIK_NETWORK:-docker-net}
+      traefik.http.routers.jobinator.rule: Host(`${JOBINATOR_DOMAIN:-jobinator.example.org}`)
+      traefik.http.routers.jobinator.entrypoints: ${TRAEFIK_ENTRYPOINT:-websecure}
+      traefik.http.routers.jobinator.tls.certresolver: ${TRAEFIK_CERTRESOLVER:-letsencrypt}
+      traefik.http.services.jobinator.loadbalancer.server.port: "8743"
+networks:
+  proxy:
+    name: ${TRAEFIK_NETWORK:-docker-net}
+    external: true
