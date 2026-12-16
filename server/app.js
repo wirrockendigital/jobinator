@@ -9,15 +9,19 @@ import { createAuth } from './auth.js';
 import { coreRoutes } from './core.js';
 import { getSettings } from './records.js';
 import { modules } from './modules/index.js';
+import { createFiles, fileRoutes } from './files.js';
+import { createAi } from './ai.js';
 
 const WEB = new URL('../web/dist', import.meta.url).pathname;
 
-export async function buildApp({ dataDir = defaultDataDir(), setupCode = process.env.JOBINATOR_SETUP_CODE, now = Date.now, print = console.log } = {}) {
+/** @param {{ ai?: import('./ai.js').Ai }} [options] ai: tests pass a stand-in model. */
+export async function buildApp({ dataDir = defaultDataDir(), setupCode = process.env.JOBINATOR_SETUP_CODE, now = Date.now, print = console.log, ai } = {}) {
   const db = openDb(dataDir);
   for (const m of modules) m.migrate(db);
   const store = createStore(db);
   const auth = createAuth({ db, store, now });
-  const ctx = { db, store, modules };
+  const files = createFiles(db, store, dataDir);
+  const ctx = { db, store, modules, files, dataDir, ai: ai ?? createAi({ db, store, dataDir }) };
 
   if (!setupCode) {
     setupCode = randomBytes(8).toString('hex');
@@ -54,6 +58,7 @@ export async function buildApp({ dataDir = defaultDataDir(), setupCode = process
 
   auth.routes(app, setupCode);
   coreRoutes(app, ctx);
+  fileRoutes(app, files);
   for (const m of modules) {
     await app.register(async (child) => {
       child.addHook('onRequest', async (request, reply) => {

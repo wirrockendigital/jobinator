@@ -165,3 +165,18 @@ test('data survives closing and reopening, the demo seed refuses a second run', 
   assert.equal(createStore(again).list('applications').length, 5);
   again.close();
 });
+
+test('files: upload, read back, list by kind, soft delete; never without login', async (t) => {
+  const { app, cookies, call } = await signedIn(t);
+  const up = await app.inject({ method: 'POST', url: '/api/v1/files?name=Zeugnis%20Muster.pdf&kind=attachment', cookies, payload: Buffer.from('%PDF-1.4 fiktiv'), headers: { 'content-type': 'application/pdf' } });
+  assert.equal(up.statusCode, 201);
+  const { id, size, mime } = up.json();
+  assert.deepEqual([size, mime], [15, 'application/pdf']);
+  const got = await app.inject({ url: `/api/v1/files/${id}`, cookies });
+  assert.equal(got.body, '%PDF-1.4 fiktiv');
+  assert.equal(got.headers['content-type'], 'application/pdf');
+  assert.equal((await app.inject(`/api/v1/files/${id}`)).statusCode, 401);
+  assert.equal((await call('GET', '/api/v1/files?kind=attachment')).body.length, 1);
+  assert.equal((await call('DELETE', `/api/v1/files/${id}`)).status, 204);
+  assert.equal((await app.inject({ url: `/api/v1/files/${id}`, cookies })).statusCode, 404);
+});

@@ -8,13 +8,14 @@ export const PASSWORD = 'fiktives-passwort-1';
 export const CODE = 'test-setup-code';
 
 /** An app on a fresh data folder with a controllable clock, cleaned up after the test. */
-export async function start(t, dataDir) {
+/** @param {{ ai?: import('../server/ai.js').Ai }} [options] */
+export async function start(t, dataDir, { ai } = {}) {
   if (!dataDir) {
     dataDir = mkdtempSync(path.join(tmpdir(), 'jobinator-'));
     t.after(() => rmSync(dataDir, { recursive: true, force: true }));
   }
   const clock = { ms: Date.now() };
-  const app = await buildApp({ dataDir, setupCode: CODE, now: () => clock.ms, print() {} });
+  const app = await buildApp({ dataDir, setupCode: CODE, now: () => clock.ms, print() {}, ai });
   t.after(() => app.close().catch(() => {}));
   return { app, clock, dataDir };
 }
@@ -22,8 +23,8 @@ export async function start(t, dataDir) {
 export const code = (secret, clock) => totp(secret, stepAt(clock.ms));
 
 /** Set the account up; returns the TOTP secret, the session cookie and a request function. */
-export async function signedIn(t) {
-  const ctx = await start(t);
+export async function signedIn(t, options) {
+  const ctx = await start(t, undefined, options);
   const { app, clock } = ctx;
   const setup = await app.inject({ method: 'POST', url: '/api/v1/auth/setup', payload: { code: CODE, password: PASSWORD } });
   const { secret } = setup.json();
