@@ -211,6 +211,12 @@ const WORDS = {
   linkUnreachable: ['Shlink ist nicht erreichbar.', 'Shlink cannot be reached.'],
   linkBadResponse: ['Shlink hat unerwartet geantwortet.', 'Shlink sent an unexpected response.'],
   linkFetchFailed: ['Der Abruf ist fehlgeschlagen.', 'The check failed.'], linkFailed: ['Die Aktion ist fehlgeschlagen.', 'The action failed.'],
+  hookHint: ['Jobinator meldet Ereignisse an n8n. n8n antwortet über die normale Schnittstelle mit einem API-Schlüssel (Einstellungen → API-Schlüssel); senden kann n8n nicht.', 'Jobinator reports events to n8n. n8n answers through the normal API with an API key (Settings → API keys); n8n cannot send anything.'],
+  hookNew: ['Neuer Webhook', 'New webhook'], hookList: ['Webhooks', 'Webhooks'], hookName: ['Name', 'Name'], hookUrl: ['Adresse', 'Address'], hookEvents: ['Ereignisse', 'Events'],
+  'application.created': ['Bewerbung angelegt', 'Application created'], 'application.status': ['Status geändert', 'Status changed'], 'appointment.saved': ['Termin gespeichert', 'Appointment saved'], 'job.found': ['Stelle gefunden', 'Job found'], 'link.clicked': ['Link geklickt', 'Link clicked'],
+  hookSecret: ['Geheimnis', 'Secret'], hookSecretOnce: ['Nur jetzt sichtbar – in n8n eintragen', 'Visible only now – enter it in n8n'], hookCopy: ['Kopieren', 'Copy'], hookCopied: ['Kopiert', 'Copied'],
+  hookLastSent: ['Letzte Zustellung:', 'Last delivery:'], hookError: ['Letzter Fehler:', 'Last error:'], hookTest: ['Testen', 'Test'], hookTestOk: ['Testnachricht angekommen', 'Test message delivered'], hookTestFailed: ['Test fehlgeschlagen:', 'Test failed:'],
+  hookRemoveConfirm: ['Webhook löschen?', 'Delete this webhook?'], hookInvalidUrl: ['Die Adresse muss mit http:// oder https:// beginnen und darf keine Zugangsdaten enthalten.', 'The address must start with http:// or https:// and must not contain credentials.'],
 };
 
 export const t = (key) => WORDS[key]?.[lang.value === 'de' ? 0 : 1] ?? key;
