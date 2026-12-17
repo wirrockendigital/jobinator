@@ -1,0 +1,21 @@
+{
+  "elements": [
+    {
+      "type": "node",
+      "tags": {
+        "name": "Muster Solar GmbH",
+        "contact:website": "https://example.org",
+        "addr:street": "Beispielweg",
+        "addr:housenumber": "8",
+        "addr:postcode": "53111",
+        "addr:city": "Bonn"
+      }
+    },
+    { "type": "way", "tags": { "name": "Vorbild Werkstatt", "addr:city": "Bonn" } },
+    { "type": "node", "tags": { "name": "Bekanntes Büro" } },
+    { "type": "node", "tags": { "name": "Ausgeschlossenes Büro" } },
+    { "type": "node", "tags": { "name": "Schon erfasst", "website": "https://www.register.example.com/abteilung" } },
+    { "type": "node", "tags": { "name": "Ausgeschlossener Host", "website": "https://www.ausgeschlossen.example.com" } },
+    { "type": "node", "tags": { "name": "Doppelt erfasst", "website": "https://www.example.org" } }
+  ]
+}
