@@ -24,7 +24,7 @@ function start() {
   server = utilityProcess.fork(SERVER, [], {
     serviceName: 'Jobinator Server',
     stdio: 'inherit',
-    env: { ...process.env, PATH, HOST: '127.0.0.1', PORT: '0', JOBINATOR_DATA: dataDir, JOBINATOR_DESKTOP_TOKEN: token },
+    env: { ...process.env, PATH, HOST: '127.0.0.1', PORT: '8744', JOBINATOR_DATA: dataDir, JOBINATOR_DESKTOP_TOKEN: token },
   });
   server.once('message', ({ port }) => open(`http://127.0.0.1:${port}`, token));
   server.once('exit', (code) => {

@@ -22,6 +22,6 @@ The app has no developer signature. A copy you built yourself opens directly. A 
 
 `~/Library/Application Support/Jobinator Desktop` (database, files, `secret.key`, log-in cookie of the window). `JOBINATOR_DATA` overrides it. It is separate from the Docker app, which uses its own folder.
 
-The window signs itself in with a random token made at each start. The server listens on 127.0.0.1 only, on a free port. Anyone who can use your Mac account can use the app.
+The window signs itself in with a random token made at each start. The server listens on 127.0.0.1 only, on port 8744 (so the bookmark button keeps working), or on a free port if that one is taken. Anyone who can use your Mac account can use the app.
 
 To use the same data as the Docker app, pair the two under Settings → Sync (Einstellungen → Abgleich).
