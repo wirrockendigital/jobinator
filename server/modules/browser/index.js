@@ -1,6 +1,48 @@
-// Module "browser" (stage 4, slim): open an address in a Chromium of its own container, show a picture and the text,
-// "Als Stelle übernehmen" saves a copy and announces 'job.found' (contract in modules/radar/index.js).
-// Clicking and typing inside the browser come later (stage 7). Only public addresses.
+import { randomUUID } from 'node:crypto';
+import { createBrowser, publicUrl } from './playwright.js';
+
 export const id = 'browser';
 export function migrate() {}
-export function routes(app, ctx) {}
+
+function postings(value) {
+  if (Array.isArray(value)) return value.flatMap(postings);
+  if (!value || typeof value !== 'object') return [];
+  return [value, ...postings(value['@graph'])].filter((v) => [].concat(v['@type'] ?? []).some((type) => typeof type === 'string' && /(?:^|\/)JobPosting$/.test(type)));
+}
+function suggestion(result) {
+  const job = postings(result.jobPostings)[0] ?? {};
+  const location = [].concat(job.jobLocation ?? [])[0]?.address;
+  return {
+    title: typeof job.title === 'string' ? job.title : result.title || '',
+    company_name: typeof job.hiringOrganization?.name === 'string' ? job.hiringOrganization.name : '',
+    location: typeof location === 'string' ? location : [location?.addressLocality, location?.addressRegion, location?.addressCountry].filter((v) => typeof v === 'string').join(', '),
+    remote: job.jobLocationType === 'TELECOMMUTE' ? 'remote' : '',
+    description: typeof job.description === 'string' ? job.description.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 30000) : '',
+  };
+}
+export function routes(app, ctx) {
+  const browser = ctx.browser ?? (process.env.JOBINATOR_BROWSER_WS ? createBrowser(process.env.JOBINATOR_BROWSER_WS) : null);
+  const captures = new Map();
+  if (!ctx.browser && browser) app.addHook('onClose', async () => browser.close());
+  app.post('/open', { schema: { body: { type: 'object', required: ['url'], properties: { url: { type: 'string', maxLength: 4096 } } } } }, async (request, reply) => {
+    if (!await publicUrl(request.body.url)) return reply.code(400).send({ error: 'public_url_required' });
+    if (!browser) return reply.code(503).send({ error: 'browser_unavailable' });
+    let result;
+    try { result = await browser.capture(request.body.url); }
+    catch { return reply.code(503).send({ error: 'browser_unavailable' }); }
+    const capture_id = randomUUID();
+    captures.set(capture_id, result);
+    if (captures.size > 5) captures.delete(captures.keys().next().value);
+    return { capture_id, url: result.url, title: result.title, text: result.text, screenshot: `data:image/png;base64,${result.png.toString('base64')}`, suggestion: suggestion(result) };
+  });
+  app.post('/take', { config: { sessionOnly: true }, schema: { body: { type: 'object', required: ['capture_id', 'title', 'company_name', 'location'], properties: {
+    capture_id: { type: 'string' }, title: { type: 'string', minLength: 1, maxLength: 500 }, company_name: { type: 'string', maxLength: 500 }, location: { type: 'string', maxLength: 500 }, remote: { enum: ['', 'onsite', 'hybrid', 'remote'] }, description: { type: 'string', maxLength: 30000 },
+  } } } }, async (request, reply) => {
+    const { capture_id, ...fields } = request.body;
+    const capture = captures.get(capture_id);
+    if (!capture) return reply.code(404).send({ error: 'capture_not_found' });
+    const file = ctx.files.put(capture.png, { name: 'snapshot.png', mime: 'image/png', kind: 'snapshot' });
+    ctx.bus.emit('job.found', { source: 'browser', source_ref: capture.url, url: capture.url, ...fields, remote: fields.remote || undefined, snapshot_file_id: file.id });
+    return { ok: true, snapshot_file_id: file.id };
+  });
+}

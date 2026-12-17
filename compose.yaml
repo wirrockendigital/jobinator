@@ -7,5 +7,15 @@ services:
     restart: unless-stopped
     ports:
       - "127.0.0.1:${JOBINATOR_PORT:-8743}:8743"
+    environment:
+      JOBINATOR_BROWSER_WS: ws://browser:3000/
+    depends_on:
+      - browser
     volumes:
       - "${JOBINATOR_HOST_DATA:-./data}:/data"
+  browser:
+    image: mcr.microsoft.com/playwright:v1.57.0-noble
+    command: npx -y playwright@1.57.0 run-server --port 3000 --host 0.0.0.0
+    init: true
+    shm_size: 1gb
+    restart: unless-stopped
