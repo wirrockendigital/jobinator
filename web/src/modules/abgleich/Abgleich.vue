@@ -13,7 +13,11 @@ let devicesAtCode = 0, timer;
 
 const when = (iso) => (iso ? new Date(iso).toLocaleString(lang.value === 'de' ? 'de-DE' : 'en-GB', { dateStyle: 'short', timeStyle: 'short' }) : t('syncNever'));
 // error codes of the server (see modules/abgleich); anything else, e.g. "HTTP 500", is shown as it is
-const explain = (code) => (t(`sync_${code}`) === `sync_${code}` ? `${t('sync_other')} (${code})` : t(`sync_${code}`));
+const explain = (code) => {
+  const [, name] = /^file too large: (.*)$/s.exec(code) ?? [];
+  if (name !== undefined) return t('syncTooLarge').replace('{name}', () => name);
+  return t(`sync_${code}`) === `sync_${code}` ? `${t('sync_other')} (${code})` : t(`sync_${code}`);
+};
 
 async function load() {
   const [s, d, c] = await Promise.all(['/status', '/devices', '/conflicts'].map((path) => api(PREFIX + path)));
@@ -74,10 +78,11 @@ function discard(conflict) {
 }
 
 const kind = (entity) => (t(`syncKind_${entity}`) === `syncKind_${entity}` ? entity : t(`syncKind_${entity}`));
-// what a person can read: no ids, timestamps or empty fields
+// only fields with a name a person knows (syncField_*): never ids, timestamps, checksums or other technical columns
+const shown = (key, value) => (key === 'status' || key === 'kind' ? t(value) : key === 'done' ? t(value ? 'syncYes' : 'syncNo') : String(value).slice(0, 300));
 const fields = (lost) => Object.entries(lost)
-  .filter(([key, value]) => !/(^|_)id$|_at$|^sha256$/.test(key) && value !== null && value !== '')
-  .map(([key, value]) => [t(key), key === 'status' ? t(value) : String(value).slice(0, 300)]);
+  .filter(([key, value]) => t(`syncField_${key}`) !== `syncField_${key}` && value !== null && value !== '')
+  .map(([key, value]) => [t(`syncField_${key}`), shown(key, value)]);
 </script>
 
 <template>

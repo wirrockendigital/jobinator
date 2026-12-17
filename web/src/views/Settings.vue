@@ -103,7 +103,7 @@ async function logout() {
     </section>
     <section class="card">
       <h3>{{ t('modules') }}</h3>
-      <label v-for="m in modules" :key="m.id" class="li check">{{ t(m.id) }} <input type="checkbox" :checked="m.enabled" @change="toggle(m)" /></label>
+      <label v-for="m in modules.filter((x) => !x.alwaysOn)" :key="m.id" class="li check">{{ t(m.id) }} <input type="checkbox" :checked="m.enabled" @change="toggle(m)" /></label>
     </section>
     <section class="card">
       <h3>{{ t('apiKeys') }}</h3>
