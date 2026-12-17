@@ -11,6 +11,7 @@ const forms = reactive({ sites: empty('sites'), ba: empty('ba') });
 const entries = reactive({ sites: [], ba: [] });
 const editing = reactive({ sites: null, ba: null });
 const busy = ref(false), error = ref(''), message = ref('');
+const alerts = ref([]);
 const path = (type, id) => `/quellen/${type}${id ? `/${id}` : ''}`;
 const kinds = { personio: 'Personio', greenhouse: 'Greenhouse', lever: 'Lever', smartrecruiters: 'SmartRecruiters', recruitee: 'Recruitee', jsonld: 'JSON-LD' };
 const formatRun = (iso) => new Date(iso).toLocaleString(lang.value === 'de' ? 'de-DE' : 'en-GB', { dateStyle: 'short', timeStyle: 'short' });
@@ -25,7 +26,7 @@ async function action(fn) {
   finally { busy.value = false; }
 }
 const load = async (type) => { entries[type] = await api(path(type)); };
-onMounted(() => action(() => Promise.all(Object.keys(headings).map(load))));
+onMounted(() => action(() => Promise.all([...Object.keys(headings).map(load), api('/quellen/alerts').then((rows) => { alerts.value = rows; })])));
 
 function edit(type, item) {
   editing[type] = item?.id ?? null;
@@ -100,6 +101,12 @@ function remove(type, item) {
   <section class="card">
     <h3>{{ t('sourceAlerts') }}</h3>
     <p class="mut">{{ t('sourceAlertsHint') }}</p>
+    <h4>{{ t('sourceEvaluatedAlerts') }}</h4>
+    <p v-if="!alerts.length" class="mut">{{ t('empty') }}</p>
+    <article v-for="item in alerts" :key="item.id" class="source-entry">
+      <b>{{ item.subject || '–' }}</b>
+      <div class="mut">{{ item.received_at ? formatRun(item.received_at) : '–' }} · {{ item.from_address }} · {{ t('sourceFound') }}: {{ item.found }}</div>
+    </article>
   </section>
 </template>
 
