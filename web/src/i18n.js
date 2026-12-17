@@ -81,7 +81,7 @@ const WORDS = {
   mail_self: ['Bewerbung selbst gesendet', 'Application sent manually'],
   // module studio
   studio: ['Studio', 'Studio'], studioTab: ['Studio: Dokumente & Mappe', 'Studio: documents & folder'], templates: ['Vorlagen', 'Templates'],
-  attachments: ['Anlagen', 'Attachments'], mail: ['Mail', 'Mail'], accounts: ['Mailkonten', 'Mail accounts'], inbox: ['Nicht zugeordnet', 'Unassigned mail'], anschreiben: ['Anschreiben', 'Cover letter'], lebenslauf: ['Lebenslauf', 'CV'], motivation: ['Motivationsschreiben', 'Motivation letter'],
+  attachments: ['Anlagen', 'Attachments'], mail: ['Mail', 'Mail'], accounts: ['Mailkonten', 'Mail accounts'], inbox: ['Nicht zugeordnet', 'Unassigned mail'], radar: ['Radar', 'Radar'], profiles: ['Suchprofile', 'Search profiles'], sources: ['Quellen', 'Sources'], browser: ['Browser', 'Browser'], anschreiben: ['Anschreiben', 'Cover letter'], lebenslauf: ['Lebenslauf', 'CV'], motivation: ['Motivationsschreiben', 'Motivation letter'],
   zeugnis: ['Zeugnis', 'Reference letter'], zertifikat: ['Zertifikat', 'Certificate'], referenz: ['Referenz', 'Reference'], arbeitsprobe: ['Arbeitsprobe', 'Work sample'],
   placeholders: ['Platzhalter', 'placeholders'], openWordCraft: ['In WordCraft öffnen', 'Open in WordCraft'], download: ['Herunterladen', 'Download'],
   uploadTemplate: ['Eigene Vorlage hochladen', 'Upload own template'], docType: ['Art', 'Type'], file: ['Datei', 'File'], kind: ['Art', 'Kind'],

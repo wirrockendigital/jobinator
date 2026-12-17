@@ -8,14 +8,14 @@ export const PASSWORD = 'fiktives-passwort-1';
 export const CODE = 'test-setup-code';
 
 /** An app on a fresh data folder with a controllable clock, cleaned up after the test. */
-/** @param {{ ai?: import('../server/ai.js').Ai, wordcraftDir?: string, mail?: object }} [options] */
-export async function start(t, dataDir, { ai, wordcraftDir, mail } = {}) {
+/** @param {{ ai?: import('../server/ai.js').Ai, wordcraftDir?: string, mail?: object, fetch?: Function, browser?: object }} [options] */
+export async function start(t, dataDir, { ai, wordcraftDir, mail, fetch, browser } = {}) {
   if (!dataDir) {
     dataDir = mkdtempSync(path.join(tmpdir(), 'jobinator-'));
     t.after(() => rmSync(dataDir, { recursive: true, force: true }));
   }
   const clock = { ms: Date.now() };
-  const app = await buildApp({ dataDir, setupCode: CODE, now: () => clock.ms, print() {}, ai, wordcraftDir, mail });
+  const app = await buildApp({ dataDir, setupCode: CODE, now: () => clock.ms, print() {}, ai, wordcraftDir, mail, fetch, browser });
   t.after(() => app.close().catch(() => {}));
   return { app, clock, dataDir };
 }
