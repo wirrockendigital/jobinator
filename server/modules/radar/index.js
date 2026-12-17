@@ -148,7 +148,9 @@ function knockout(profile, find) {
 async function assess(ai, profile, find) {
   const ko_hit = knockout(profile, find);
   if (ko_hit) return { score: 0, score_reason: ko_hit, ko_hit };
-  if (profile.keywords.length && !profile.keywords.some((term) => hasTerm([find.title, find.description].join('\n'), term)))
+  // Keywords match inside words on purpose: German compounds ("Softwareentwickler" for "Entwickler").
+  const jobText = lower([find.title, find.description].join('\n'));
+  if (profile.keywords.length && !profile.keywords.some((term) => term.trim() && jobText.includes(lower(term.trim()))))
     return { score: 0, score_reason: 'Kein Suchbegriff gefunden', ko_hit: null };
   try {
     const { keywords, locations, wishes, salary_min, remote, radius_km, contract } = profile;

@@ -249,18 +249,22 @@ test('manual intake and human adoption create the core records and history exact
   assert.equal((await call('GET', '/api/v1/applications')).body.length, 2);
 });
 
-test('word boundaries skip unmatched profiles and accept fenced model JSON', async (t) => {
+test('deal breakers match whole words, keywords also inside compounds, fenced model JSON works', async (t) => {
   let calls = 0;
   const { profile, emit, finds } = await setup(t, async () => { calls++; return '```json\n' + answer(70) + '\n```'; });
-  await profile({ keywords: ['Java'], ko: ['Zeitarbeit'] });
-  emit({ title: 'JavaScript Zeitarbeitsfirma', source_ref: 'a' });
+  await profile({ keywords: ['Entwickler'], ko: ['Java'] });
+  emit({ title: 'Projektleitung', source_ref: 'a' });
   await turn();
   assert.equal(calls, 0);
   assert.equal(finds()[0].score_reason, 'Kein Suchbegriff gefunden');
   emit({ title: 'Java Entwickler', source_ref: 'b' });
   await turn();
+  assert.equal(calls, 0);
+  assert.equal(finds()[1].ko_hit, 'K.-o.-Begriff: Java');
+  emit({ title: 'JavaScript-Softwareentwickler', source_ref: 'c' });
+  await turn();
   assert.equal(calls, 1);
-  assert.equal(finds()[1].score, 70);
+  assert.equal(finds()[2].score, 70);
 });
 
 test('source removals, router hashes, same-source fingerprints and editable company', async (t) => {
