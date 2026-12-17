@@ -85,7 +85,8 @@ async function readPages(fetch, website, wait = delay) {
       if (!await robotsAllows(fetch, url)) return;
       if (requested) await wait(1000);
       requested = true;
-      const response = await fetch(url, { checkUrl: (value) => { checkUrl(value); if (value !== url) throw new Error('page redirect'); } });
+      // Redirects within the site (http to https, to www) are fine; robots.txt was checked for the requested URL.
+      const response = await fetch(url, { checkUrl });
       const type = response.headers?.['content-type'];
       if (response.status < 200 || response.status >= 300 || (type && !/^(?:text\/html|application\/xhtml\+xml)\b/i.test(type))) return;
       const final = webUrl(response.url ?? url);

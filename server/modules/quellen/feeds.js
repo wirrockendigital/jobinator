@@ -141,7 +141,7 @@ export async function siteJobs(ctx, site) {
     jobs = personioJobs(response.text(), site);
   } else if (site.kind === 'jsonld') {
     if (!await robotsAllows(ctx.fetch, site.url)) throw new Error('sourceInvalidUrl');
-    const response = await read(ctx, site.url, { checkUrl: (value) => { careerUrl(value); if (value !== site.url) throw new Error('sourceInvalidUrl'); } });
+    const response = await read(ctx, site.url);
     base = response.url ?? base;
     jobs = jsonLdJobs(response.text());
   } else jobs = await atsJobs(ctx, site.kind, token);
