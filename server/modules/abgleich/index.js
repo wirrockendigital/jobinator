@@ -313,9 +313,19 @@ export function routes(app, ctx) {
   }
 
   let connecting = false;
+  // the hub this device was paired with before: it may pair with it again, data and all
+  const former = () => JSON.parse(db.prepare("SELECT value FROM meta WHERE key = 'abgleich_former'").get()?.value ?? 'null');
+
   async function connect(url, code, name) {
-    if (clientState() || !isEmpty()) throw httpError(409, 'not empty');
+    if (clientState() || (!former() && !isEmpty())) throw httpError(409, 'not empty');
     const answer = JSON.parse((await hub(url, '/pair', { method: 'POST', json: { code, name } })).text());
+    const before = former();
+    if (before && answer.hub === before.hub && typeof answer.token === 'string') {
+      // carries on where it stopped: what changed on either side since then is synced, a change on both is a conflict
+      writeState({ url, token: createSecrets(dataDir).seal(Buffer.from(answer.token)).toString('base64'), hub: answer.hub,
+        pull: before.pull, push: before.push, last_sync_at: null, last_error: null });
+      return;
+    }
     if (answer.schema !== SCHEMA_VERSION) throw Object.assign(new Error('schema'), { code: 'HUB', hubSchema: answer.schema });
     const key = Buffer.from(String(answer.key), 'base64');
     if (key.length !== 32 || typeof answer.token !== 'string' || typeof answer.hub !== 'string') throw Object.assign(new Error('unreachable'), { code: 'HUB' });
@@ -400,6 +410,8 @@ export function routes(app, ctx) {
   });
 
   app.post('/disconnect', human, () => {
+    const state = clientState();
+    if (state) db.prepare("INSERT OR REPLACE INTO meta VALUES ('abgleich_former', ?)").run(JSON.stringify({ hub: state.hub, pull: state.pull, push: state.push }));
     db.prepare("DELETE FROM meta WHERE key = 'abgleich'").run();
     return status();
   });

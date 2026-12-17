@@ -237,7 +237,7 @@ const WORDS = {
   syncRoleClient: ['Mit der Zentrale verbunden', 'Connected to the hub'],
   syncHubAddress: ['Adresse der Zentrale:', 'Hub address:'], syncLast: ['Letzter Abgleich:', 'Last sync:'], syncNever: ['noch nie', 'never'],
   syncNow: ['Jetzt abgleichen', 'Sync now'], syncDone: ['Abgeglichen.', 'Synced.'], syncDisconnect: ['Trennen', 'Disconnect'],
-  syncDisconnectConfirm: ['Verbindung zur Zentrale trennen? Die Daten bleiben hier. Achtung: Neu verbinden lässt sich nur ein Gerät ohne eigene Daten.', 'Disconnect from the hub? The data stays here. Note: only a device without data of its own can connect again.'],
+  syncDisconnectConfirm: ['Verbindung zur Zentrale trennen? Die Daten bleiben hier. Wieder verbinden geht nur mit derselben Zentrale (neuer Code).', 'Disconnect from the hub? The data stays here. It can only connect again to the same hub (with a new code).'],
   syncPair: ['Gerät koppeln', 'Pair a device'],
   syncPairHint: ['Du willst Jobinator auch auf einem anderen Gerät nutzen, zum Beispiel auf dem Mac? Erzeuge hier einen Code. Dieses Gerät wird dann die Zentrale.', 'Want to use Jobinator on another device too, such as your Mac? Create a code here. This device then becomes the hub.'],
   syncCode: ['Code erzeugen', 'Create code'], syncCodeNew: ['Neuen Code erzeugen', 'Create a new code'],

@@ -237,4 +237,12 @@ test('a removed device, a paired device is not primary, and sending needs the hu
   assert.equal(net.log.at(-1).status, 401);
   assert.equal((await device.abgleich('POST', '/disconnect')).body.role, 'alone');
   assert.equal(primary(), true);
+
+  // the same hub takes it back with its data; what changed meanwhile on either side syncs, without conflicts
+  const here = await company(device, 'Beispiel Werk KG');
+  const there = await company(hub, 'Beispiel Bau GmbH');
+  assert.equal((await pair()).status, 200);
+  assert.equal((await sync()).last_error, null);
+  assert.ok(hub.store.get('companies', here.id) && device.store.get('companies', there.id));
+  assert.equal(hub.store.list('abgleich_conflicts').length, 0);
 });
