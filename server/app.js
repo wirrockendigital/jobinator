@@ -17,14 +17,14 @@ import { wordcraftRoutes } from './wordcraft.js';
 
 const WEB = new URL('../web/dist', import.meta.url).pathname;
 
-/** @param {{ ai?: import('./ai.js').Ai }} [options] ai: tests pass a stand-in model. */
-export async function buildApp({ dataDir = defaultDataDir(), setupCode = process.env.JOBINATOR_SETUP_CODE, now = Date.now, print = console.log, ai, wordcraftDir } = {}) {
+/** @param {{ ai?: import('./ai.js').Ai, mail?: object }} [options] ai, mail: tests pass a stand-in model and mail connections (postfach/connect.js). */
+export async function buildApp({ dataDir = defaultDataDir(), setupCode = process.env.JOBINATOR_SETUP_CODE, now = Date.now, print = console.log, ai, wordcraftDir, mail } = {}) {
   const db = openDb(dataDir);
   for (const m of modules) m.migrate(db);
   const store = createStore(db);
   const auth = createAuth({ db, store, now });
   const files = createFiles(db, store, dataDir);
-  const ctx = { db, store, modules, files, dataDir, ai: ai ?? createAi({ store, dataDir }) };
+  const ctx = { db, store, modules, files, dataDir, ai: ai ?? createAi({ store, dataDir }), mail };
 
   let setupFile;
   if (!setupCode && auth.setupRequired()) {
