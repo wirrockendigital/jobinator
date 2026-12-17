@@ -191,6 +191,11 @@ const WORDS = {
   mailImapLogoutFailed: ['Abmelden vom Postfach fehlgeschlagen.', 'Could not log out of the mailbox.'],
   mailImportFailed: ['.eml konnte nicht importiert werden.', 'Could not import .eml.'],
   mailAssignFailed: ['Mail konnte nicht zugeordnet werden.', 'Could not assign mail.'],
+  mtNone: ['Noch kein Termin. Lege ihn in der Übersicht unter „Aufgaben & Termine“ an.', 'No appointment yet. Add it in the overview under “Tasks & appointments”.'],
+  mtNoUpcoming: ['Keine kommenden Termine.', 'No upcoming appointments.'], mtMode: ['Art', 'Mode'], mt_onsite: ['Vor Ort', 'On site'], mt_video: ['Video', 'Video'], mt_phone: ['Telefon', 'Phone'],
+  mtPlace: ['Ort oder Video-Link', 'Place or video link'], mtPeople: ['Personen', 'People'], mtPrep: ['Vorbereitung', 'Preparation'], mtPrepare: ['Vorbereitung erstellen', 'Create preparation'],
+  mtCheck: ['Vorschlag der KI – bitte prüfen', 'AI suggestion – please check'], mtOverwrite: ['Die vorhandene Vorbereitung wird ersetzt. Weiter?', 'The existing preparation will be replaced. Continue?'],
+  mtIcs: ['Kalenderdatei', 'Calendar file'], mtIcsAll: ['Alle in den Kalender', 'Add all to calendar'], mtPrepared: ['Vorbereitung da', 'Prepared'], mtUnprepared: ['Noch keine Vorbereitung', 'Not prepared yet'],
 };
 
 export const t = (key) => WORDS[key]?.[lang.value === 'de' ? 0 : 1] ?? key;
