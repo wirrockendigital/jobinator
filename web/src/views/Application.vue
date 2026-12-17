@@ -2,9 +2,11 @@
 import { reactive, ref, onMounted } from 'vue';
 import { api } from '../api.js';
 import { t, fmt, eventText, STATUSES } from '../i18n.js';
+import Studio from '../modules/studio/Studio.vue';
 
-const props = defineProps({ arg: String });
+const props = defineProps({ arg: String, studioEnabled: Boolean });
 const app = ref(null);
+const tab = ref('overview');
 const contacts = ref([]);
 const events = ref([]);
 const tasks = ref([]);
@@ -77,8 +79,15 @@ async function remove() {
   <p role="alert">{{ message }}</p>
   <template v-if="app">
     <h1>{{ app.company_name }}<template v-if="app.job_title"> · {{ app.job_title }}</template> <span class="tag">{{ t(app.status) }}</span>
-      <a class="btn" :href="`#/mappe/${app.id}`">{{ t('studioTab') }}</a></h1>
-    <div class="row">
+    </h1>
+    <nav class="tabs"><button v-for="name in ['overview', ...(studioEnabled ? ['documents'] : []), 'history']" :key="name" :class="{ on: tab === name }" @click="tab = name">{{ t(name) }}</button></nav>
+    <Studio v-if="tab === 'documents'" :arg="app.id" embedded />
+    <section v-else-if="tab === 'history'" class="card">
+      <h3>{{ t('history') }}</h3>
+      <form class="inline" @submit.prevent="addNote"><input v-model="note" required :aria-label="t('note')" :placeholder="t('note')" /><button>{{ t('add') }}</button></form>
+      <div v-for="e in events" :key="e.id" class="li"><span>{{ eventText(e) }}</span><span class="mut">{{ fmt(e.at) }}</span></div>
+    </section>
+    <div v-else class="row">
       <form class="card" @submit.prevent="save">
         <h3>{{ t('application') }}</h3>
         <label>{{ t('company') }} <input v-model="form.company" required /></label>
@@ -91,13 +100,6 @@ async function remove() {
         <p class="actions"><button class="p">{{ t('save') }}</button> <button type="button" @click="remove">{{ t('delete') }}</button></p>
       </form>
       <div class="stack">
-        <section class="card">
-          <h3>{{ t('history') }}</h3>
-          <form class="inline" @submit.prevent="addNote">
-            <input v-model="note" required :aria-label="t('note')" :placeholder="t('note')" /> <button>{{ t('add') }}</button>
-          </form>
-          <div v-for="e in events" :key="e.id" class="li"><span>{{ eventText(e) }}</span><span class="mut">{{ fmt(e.at) }}</span></div>
-        </section>
         <section class="card">
           <h3>{{ t('tasks') }}</h3>
           <div v-for="x in tasks" :key="x.id" class="li">

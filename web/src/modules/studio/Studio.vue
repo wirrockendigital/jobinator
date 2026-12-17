@@ -3,7 +3,7 @@ import { ref, reactive, computed, onMounted } from 'vue';
 import { api } from '../../api.js';
 import { t, fmt } from '../../i18n.js';
 
-const props = defineProps({ arg: String });
+const props = defineProps({ arg: String, embedded: Boolean });
 const app = ref(null);
 const state = ref(null);
 const templates = ref([]);
@@ -74,7 +74,7 @@ const mb = (bytes) => `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 <template>
   <p role="alert">{{ message }}</p>
   <template v-if="state">
-    <h1><a :href="`#/application/${app.id}`">{{ app.company_name }}<template v-if="app.job_title"> · {{ app.job_title }}</template></a> · Studio</h1>
+    <h1 v-if="!embedded"><a :href="`#/application/${app.id}`">{{ app.company_name }}<template v-if="app.job_title"> · {{ app.job_title }}</template></a> · Studio</h1>
 
     <h3>{{ t('documents') }}</h3>
     <div class="row">
