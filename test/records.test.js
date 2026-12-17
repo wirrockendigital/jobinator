@@ -192,5 +192,5 @@ test('files: HTML is only a download, photos and signatures cannot come in throu
   const got = await app.inject({ url: `/api/v1/files/${html.id}`, cookies });
   assert.equal(got.headers['content-type'], 'application/octet-stream');
   assert.match(got.headers['content-disposition'], /^attachment/);
-  for (const kind of ['photo', 'signature']) assert.equal((await up(`/api/v1/files?name=x.jpg&kind=${kind}`, 'image/jpeg')).statusCode, 400, kind);
+  for (const kind of ['photo', 'signature', 'mail']) assert.equal((await up(`/api/v1/files?name=x.jpg&kind=${kind}`, 'image/jpeg')).statusCode, 400, kind);
 });
