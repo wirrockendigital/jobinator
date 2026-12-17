@@ -5,6 +5,11 @@ export const STATUSES = ['new', 'interesting', 'in_progress', 'ready', 'sent', '
 
 // key: [de, en]
 const WORDS = {
+  webSearch: ['Websuche', 'Web search'], searxngUrl: ['SearXNG-Adresse', 'SearXNG address'],
+  duckduckgoFallback: ['DuckDuckGo als Ersatz (inoffiziell, kann blockieren)', 'DuckDuckGo fallback (unofficial, may be blocked)'],
+  searchQuery: ['Suchbegriff', 'Search query'], searchTest: ['Testsuche', 'Test search'], searchEmpty: ['Keine Treffer.', 'No results.'],
+  searchNotConfigured: ['Bitte zuerst einen Suchanbieter einrichten.', 'Please configure a search provider first.'],
+  searchFailed: ['Die Suche ist fehlgeschlagen. Bitte Einstellungen und Anbieter prüfen.', 'Search failed. Please check the settings and providers.'],
   new: ['Neu', 'New'], interesting: ['Interessant', 'Interesting'], in_progress: ['In Arbeit', 'In progress'], ready: ['Bereit', 'Ready'],
   sent: ['Gesendet', 'Sent'], reply: ['Antwort', 'Reply'], interview: ['Gespräch', 'Interview'], offer: ['Angebot', 'Offer'],
   accepted: ['Zusage', 'Accepted'], rejected: ['Absage', 'Rejected'], discarded: ['Verworfen', 'Discarded'],

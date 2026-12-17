@@ -16,7 +16,7 @@ import { fileContentRoutes } from './file-content.js';
 import { wordcraftRoutes } from './wordcraft.js';
 import { EventEmitter } from 'node:events';
 import { safeFetch } from './fetch.js';
-import { createSearch } from './search.js';
+import { createSearch, searchRoutes } from './search.js';
 
 const WEB = new URL('../web/dist', import.meta.url).pathname;
 
@@ -84,6 +84,7 @@ export async function buildApp({ dataDir = defaultDataDir(), setupCode = process
   coreRoutes(app, ctx);
   fileRoutes(app, files);
   aiRoutes(app, ctx);
+  searchRoutes(app, ctx);
   fileContentRoutes(app, ctx);
   const wordcraftPolicy = await wordcraftRoutes(app, { dataDir, dir: wordcraftDir });
   for (const m of modules) {

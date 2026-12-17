@@ -46,3 +46,21 @@ test('a request hits the total deadline even without an inactivity timeout', asy
   assert.equal(request.destroy.mock.callCount(), 1);
   await failure;
 });
+
+test('trusted origin permits only that origin, including on redirects', async (t) => {
+  let otherHits = 0;
+  const other = http.createServer((_req, res) => { otherHits++; res.end('secret'); }).listen(0, '127.0.0.1');
+  t.after(() => other.close());
+  await new Promise((resolve) => other.once('listening', resolve));
+  const server = http.createServer((req, res) => {
+    if (req.url === '/redirect') { res.writeHead(302, { location: `http://127.0.0.1:${other.address().port}/` }); res.end(); }
+    else res.end('ok');
+  }).listen(0, '127.0.0.1');
+  t.after(() => server.close());
+  await new Promise((resolve) => server.once('listening', resolve));
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  await assert.rejects(safeFetch(origin), { code: 'ENOTPUBLIC' });
+  assert.equal((await safeFetch(origin, { trustedOrigin: origin })).text(), 'ok');
+  await assert.rejects(safeFetch(`${origin}/redirect`, { trustedOrigin: origin }), { code: 'ENOTPUBLIC' });
+  assert.equal(otherHits, 0);
+});
