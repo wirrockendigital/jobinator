@@ -115,3 +115,18 @@ test('long JobPosting titles and company names fit the take schema', async (t) =
   assert.equal(opened.body.suggestion.company_name, company);
   assert.equal((await call('POST', '/api/v1/browser/take', { capture_id: opened.body.capture_id, ...opened.body.suggestion })).status, 200);
 });
+
+test('parse maps data handed over by the bookmarklet, without a browser and without storing', async (t) => {
+  const { call } = await signedIn(t);
+  const parse = (extra) => call('POST', '/api/v1/browser/parse', { url: 'https://example.org/job', title: 'Seite', text: 'Markiert', jobPostings: [], ...extra });
+  const full = await parse({ jobPostings: [{ '@type': 'JobPosting', title: 'Entwickler', hiringOrganization: { name: 'Muster Solar GmbH' }, datePosted: '2026-12-01',
+    baseSalary: { currency: 'EUR', value: { minValue: 50000, maxValue: 60000, unitText: 'YEAR' } }, description: '<p>Dach &amp; Fach</p><ul><li>Solar</li></ul>' }] });
+  assert.equal(full.status, 200);
+  assert.deepEqual(full.body, { title: 'Entwickler', company_name: 'Muster Solar GmbH', location: '', remote: '', description: 'Dach & Fach\nSolar', salary: '50000–60000 EUR / YEAR', posted_at: '2026-12-01' });
+  const bare = await parse();
+  assert.equal(bare.body.title, 'Seite');
+  assert.equal(bare.body.description, 'Markiert');
+  assert.equal((await parse({ jobPostings: [{ '@type': 'JobPosting' }] })).body.description, 'Markiert');
+  assert.equal((await parse({ text: 'x'.repeat(20001) })).status, 400);
+  assert.deepEqual((await call('GET', '/api/v1/radar/finds')).body, []);
+});
