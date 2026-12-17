@@ -66,7 +66,7 @@ export function getSettings(store, modules) {
   return {
     language: map.language ?? 'de',
     app_url: map.app_url ?? '',
-    modules: Object.fromEntries(modules.map((m) => [m.id, map[`module.${m.id}`] !== '0'])),
+    modules: Object.fromEntries(modules.map((m) => [m.id, m.alwaysOn || map[`module.${m.id}`] !== '0'])),
   };
 }
 

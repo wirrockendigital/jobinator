@@ -12,11 +12,15 @@ import { getSettings, httpError } from '../../records.js';
 import { createSecrets, replaceKey } from '../../secrets.js';
 
 export const id = 'abgleich';
+// Turning it off would hide "disconnect", and the switch itself is synced.
+export const alwaysOn = true;
 const DEVICES = 'abgleich_devices';
 const CONFLICTS = 'abgleich_conflicts';
 const PUSH_ROWS = 200;
 const PULL_ROWS = 500;
-const FILE_LIMIT = 50 * 1024 * 1024;
+// Bytes per file (tests lower it). Larger ones stay where they are; their row still syncs.
+export const limits = { file: 200 * 1024 * 1024 };
+const SYNC_LIMIT = 50 * 1024 * 1024;
 const CODE_MS = 10 * 60 * 1000;
 const PREFIX = '/api/v1/abgleich';
 
@@ -26,6 +30,7 @@ const OWN_TABLES = new Set(['account', 'api_keys', DEVICES]);
 const LOCAL_COLUMNS = {
   automation_hooks: ['last_seq', 'last_status', 'last_sent_at', 'last_error', 'failures', 'failed_at'],
   links_shlink: ['last_poll_at', 'last_error'],
+  postfach_accounts: ['uid_validity', 'last_uid', 'last_check_at', 'last_error'],
 };
 const SEALED = /_sealed$|_hash$|^totp_/;
 
@@ -162,18 +167,20 @@ export function routes(app, ctx) {
     return { token, key: readFileSync(path.join(dataDir, 'secret.key')).toString('base64'), hub: own, schema: SCHEMA_VERSION };
   });
 
-  app.post('/sync', { ...peer, bodyLimit: FILE_LIMIT, schema: { tags } }, (request, reply) => {
+  app.post('/sync', { ...peer, bodyLimit: SYNC_LIMIT, schema: { tags } }, (request, reply) => {
     const { schema, device, since, rows } = request.body ?? {};
     if (schema !== SCHEMA_VERSION) return reply.code(409).send({ error: 'schema', hub: SCHEMA_VERSION });
     if (typeof device !== 'string' || !device || device === own || !Number.isInteger(since) || !Array.isArray(rows)) throw httpError(400, 'invalid request');
     const incoming = rows.map(checked);
     return store.tx(() => {
+      // a hub put back from a backup is behind what the device has seen: deliver everything again
+      const from = since > (db.prepare('SELECT max(seq) AS seq FROM changes').get().seq ?? 0) ? 0 : since;
       for (const item of incoming) {
         accept(item, device, since);
         if (item.table === 'files') rmSync(fileOf(item.row.id, '.in'), { force: true }); // staged bytes are used up or refused
       }
       db.prepare(`UPDATE ${DEVICES} SET device = ?, last_sync_at = ? WHERE id = ?`).run(device, new Date().toISOString(), request.peer.id);
-      const { keys, ...answer } = changedSince(since, '!=', device, PULL_ROWS);
+      const { keys, ...answer } = changedSince(from, '!=', device, PULL_ROWS);
       return answer;
     });
   });
@@ -181,7 +188,7 @@ export function routes(app, ctx) {
   const fileParams = { type: 'object', properties: { id: { type: 'string', pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' } } };
   app.register(async (scope) => {
     scope.addContentTypeParser('application/octet-stream', { parseAs: 'buffer' }, (request, body, done) => done(null, body));
-    scope.put('/files/:id', { ...peer, bodyLimit: FILE_LIMIT, schema: { tags, params: fileParams } }, (request, reply) => {
+    scope.put('/files/:id', { ...peer, bodyLimit: limits.file, schema: { tags, params: fileParams } }, (request, reply) => {
       if (!Buffer.isBuffer(request.body)) throw httpError(400, 'empty body');
       // staged beside the file: nothing is overwritten until the row is accepted
       writeBytes(fileOf(request.params.id, '.in'), request.body);
@@ -206,7 +213,7 @@ export function routes(app, ctx) {
       response = await ctx.fetch(`${url}${PREFIX}${pathname}`, {
         method,
         body: json ? JSON.stringify(json) : bytes,
-        limit: FILE_LIMIT,
+        limit: Math.max(limits.file, SYNC_LIMIT),
         trustedOrigin: origin, // typed in by the user, usually on the home network
         checkUrl: (next) => { if (new URL(next).origin !== origin) throw new Error('redirect'); },
         headers: {
@@ -238,6 +245,7 @@ export function routes(app, ctx) {
     if (!state) return;
     try {
       const token = createSecrets(dataDir).open(Buffer.from(state.token, 'base64')).toString('utf8');
+      let refused; // a file the hub did not take
       for (;;) {
         const pending = changedSince(state.push, '=', own);
         let answer;
@@ -245,11 +253,18 @@ export function routes(app, ctx) {
           const rows = pending.rows.slice(from, from + PUSH_ROWS);
           for (const { table, row } of rows) {
             const bytes = table === 'files' && !row.deleted_at && bytesAt(fileOf(row.id));
-            if (bytes) await hub(state.url, `/files/${row.id}`, { method: 'PUT', token, bytes });
+            if (!bytes || bytes.length > limits.file) continue;
+            try {
+              await hub(state.url, `/files/${row.id}`, { method: 'PUT', token, bytes });
+            } catch (error) {
+              if (error.status !== 413) throw error;
+              refused = row.name;
+            }
           }
           const response = await hub(state.url, '/sync', { method: 'POST', token, json: { schema: SCHEMA_VERSION, device: own, since: state.pull, rows } });
           answer = JSON.parse(response.text());
-          save(state, {});
+          // lower than asked: the hub was restored and answers from the start, so the next batch asks from there too
+          save(state, answer.seq < state.pull ? { pull: 0 } : {});
           // what comes back before everything is pushed is asked for again with the last batch
           if (from + PUSH_ROWS >= pending.rows.length) break;
         }
@@ -260,7 +275,7 @@ export function routes(app, ctx) {
         const busy = changedHere();
         const wanted = new Map(); // bytes first, so a row never points at a missing file
         for (const { table, row } of incoming) {
-          if (table !== 'files' || row.deleted_at || busy.has(`files ${row.id}`) || hasSha(fileOf(row.id), row.sha256)) continue;
+          if (table !== 'files' || row.deleted_at || row.size > limits.file || busy.has(`files ${row.id}`) || hasSha(fileOf(row.id), row.sha256)) continue;
           try {
             const bytes = (await hub(state.url, `/files/${row.id}`, { token })).body;
             if (sha256(bytes) === row.sha256) wanted.set(row.id, bytes);
@@ -281,7 +296,8 @@ export function routes(app, ctx) {
         if (!skipped) save(state, { pull: answer.seq });
         if (!skipped && !answer.more) break;
       }
-      save(state, { last_sync_at: new Date().toISOString(), last_error: null });
+      const large = db.prepare('SELECT name FROM files WHERE deleted_at IS NULL AND size > ? LIMIT 1').get(limits.file)?.name ?? refused;
+      save(state, { last_sync_at: new Date().toISOString(), last_error: large === undefined ? null : `file too large: ${large}` });
     } catch (error) {
       const message = error.code === 'HUB' ? error.message : 'sync failed';
       if (error.code !== 'HUB') app.log.error(error);
@@ -337,7 +353,8 @@ export function routes(app, ctx) {
         db.prepare('DELETE FROM files WHERE id = ?').run(file_id);
         rmSync(fileOf(file_id), { force: true });
       }
-      db.prepare("DELETE FROM settings WHERE key IS NOT 'app_url'").run();
+      // studio.sand_added stays: without it a restart before the first sync would seed the templates again
+      db.prepare("DELETE FROM settings WHERE key IS NULL OR key NOT IN ('app_url', 'studio.sand_added')").run();
       db.exec('DELETE FROM changes');
       writeState({ url, token: createSecrets(dataDir).seal(Buffer.from(answer.token)).toString('base64'), hub: answer.hub,
         pull: 0, push: 0, last_sync_at: null, last_error: null });
@@ -423,7 +440,13 @@ export function routes(app, ctx) {
     const conflict = found(CONFLICTS, request.params.id);
     const current = columns.has(conflict.entity) && rowOf(conflict.entity, conflict.entity_id);
     if (!current) return reply.code(409).send({ error: 'gone' });
-    const lost = JSON.parse(conflict.lost);
+    let lost;
+    try { // the kept version came by sync: check it like any row from the other side
+      lost = checked({ table: conflict.entity, row: JSON.parse(conflict.lost) }).row;
+      if (lost.id !== conflict.entity_id) throw new Error('other record');
+    } catch {
+      return reply.code(409).send({ error: 'invalid' });
+    }
     if (conflict.entity === 'files' && !lost.deleted_at && !hasSha(fileOf(current.id), lost.sha256)) {
       let bytes = bytesAt(fileOf(current.id, `.${lost.sha256}`));
       const state = clientState();
@@ -436,7 +459,7 @@ export function routes(app, ctx) {
     }
     store.tx(() => {
       const row = rowOf(conflict.entity, conflict.entity_id);
-      store.put(conflict.entity, { ...row, ...wire(conflict.entity, lost), created_at: row.created_at, updated_at: new Date().toISOString() }, own);
+      store.put(conflict.entity, { ...row, ...lost, created_at: row.created_at, updated_at: new Date().toISOString() }, own);
       store.remove(CONFLICTS, conflict.id);
     });
     return reply.code(204).send();

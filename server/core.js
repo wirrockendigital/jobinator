@@ -52,11 +52,13 @@ export function coreRoutes(app, { db, store, modules }) {
 
   const moduleList = () => {
     const enabled = getSettings(store, modules).modules;
-    return modules.map((m) => ({ id: m.id, enabled: enabled[m.id] }));
+    return modules.map((m) => ({ id: m.id, enabled: enabled[m.id], ...(m.alwaysOn && { alwaysOn: true }) }));
   };
   app.get('/api/v1/modules', moduleList);
   app.put('/api/v1/modules/:id', { config: { sessionOnly: true }, schema: { body: object({ enabled: { type: 'boolean' } }, ['enabled']) } }, (request) => {
-    if (!modules.some((m) => m.id === request.params.id)) throw httpError(404, 'not found');
+    const module = modules.find((m) => m.id === request.params.id);
+    if (!module) throw httpError(404, 'not found');
+    if (module.alwaysOn) throw httpError(409, 'always on');
     setSetting(store, `module.${request.params.id}`, request.body.enabled ? '1' : '0');
     return moduleList();
   });
