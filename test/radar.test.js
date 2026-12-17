@@ -168,7 +168,11 @@ test('scoring starts after saving, chooses the best active profile and feeds the
   assert.equal(calls.length, 0);
   assert.deepEqual(finds().map((row) => row.score), [null, null]);
   await turn();
-  assert.equal(finds()[0].score, null);
+  // Scoring runs one find at a time: the slow first one holds the second back.
+  assert.deepEqual(finds().map((row) => row.score), [null, null]);
+  slow.resolve(answer(30));
+  await turn();
+  await turn();
   const high = finds()[1];
   assert.equal(high.profile_id, best.id);
   assert.equal(high.score, 97);
@@ -176,8 +180,6 @@ test('scoring starts after saving, chooses the best active profile and feeds the
   assert.equal(high.ko_hit, null);
   assert.ok(high.scored_at);
   assert.equal(calls.find(({ job }) => job.title === 'Vorn').job.description, description);
-  slow.resolve(answer(30));
-  await turn();
   emit({ title: 'Gleichauf', company_name: 'Beispiel Technik AG' });
   await turn();
 

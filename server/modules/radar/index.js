@@ -109,9 +109,12 @@ function saveFind(store, event) {
   const fp = fingerprint(data);
   const url = urlKey(data.url);
   const rows = store.list(FINDS).map(findView);
-  const old = (url && rows.find((row) => urlKey(row.url) === url || row.sources.some((s) => urlKey(s.url) === url)))
-    || rows.find((row) => row.fingerprint === fp);
-  const source = { source: event.source, source_ref: typeof event.source_ref === 'string' ? event.source_ref : null,
+  const ref = typeof event.source_ref === 'string' ? event.source_ref : null;
+  const old = (ref && rows.find((row) => row.sources.some((s) => s.source === event.source && s.source_ref === ref)))
+    || (url && rows.find((row) => urlKey(row.url) === url || row.sources.some((s) => urlKey(s.url) === url)))
+    // Without a company name the fingerprint is too weak: "Projektleiter|" would merge different employers.
+    || (companyKey(data.company_name) && rows.find((row) => row.fingerprint === fp));
+  const source = { source: event.source, source_ref: ref,
     url: data.url ?? null, seen_at: new Date().toISOString() };
   if (!old) return store.insert(FINDS, { ...data, fingerprint: fp, sources: JSON.stringify([source]), status: 'new' });
 
@@ -162,11 +165,13 @@ function requireRow(store, table, id) {
 export function routes(app, { store, bus, ai, modules }) {
   const enabled = () => getSettings(store, modules).modules.radar;
   const pending = new Map();
+  // One scoring at a time: a source run can bring dozens of finds, each an AI call.
+  let queue = Promise.resolve();
 
   function schedule(id) {
     const revision = Symbol();
     pending.set(id, revision);
-    setImmediate(async () => {
+    queue = queue.then(async () => {
       const current = () => pending.get(id) === revision;
       try {
         if (!current() || !enabled()) return;
