@@ -5,7 +5,9 @@ export const today = () => new Date().toLocaleDateString('sv'); // local YYYY-MM
 export const httpError = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 
 const RESTRICT = { companies: [['contacts', 'company_id'], ['jobs', 'company_id'], ['applications', 'company_id']], jobs: [['applications', 'job_id']] };
-const CASCADE = { companies: [['initiativ_targets', 'company_id']], applications: [['events', 'application_id'], ['tasks', 'application_id'], ['documents', 'application_id']] };
+const CASCADE = { companies: [['initiativ_targets', 'company_id']], applications: [['events', 'application_id'], ['tasks', 'application_id'], ['documents', 'application_id'],
+  ['links_links', 'application_id'], ['links_visits', 'application_id'], ['gespraeche_meetings', 'application_id']],
+  tasks: [['gespraeche_meetings', 'task_id']] };
 
 function checkRefs(store, table, row) {
   for (const [field, target] of Object.entries(REFS)) {

@@ -7,5 +7,8 @@ import * as quellen from './quellen/index.js';
 import * as browser from './browser/index.js';
 import * as scout from './scout/index.js';
 import * as initiativ from './initiativ/index.js';
+import * as links from './links/index.js';
+import * as gespraeche from './gespraeche/index.js';
+import * as automation from './automation/index.js';
 
-export const modules = [verwaltung, stimme, studio, postfach, radar, quellen, browser, scout, initiativ];
+export const modules = [verwaltung, stimme, studio, postfach, radar, quellen, browser, scout, initiativ, links, gespraeche, automation];

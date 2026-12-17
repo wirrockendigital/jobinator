@@ -70,7 +70,7 @@ const sub = computed(() => areas.value.find((a) => a.id === current.value.area)?
       <a v-for="v in sub" :key="v.id" :href="`#/${v.id}`" :class="{ on: v.id === current.id }">{{ t(v.id) }}</a>
     </aside>
     <main>
-      <component :is="current.component" :key="current.id + (current.arg ?? '')" :arg="current.arg" :studio-enabled="enabled.includes('studio')" :postfach-enabled="enabled.includes('postfach')" @changed="load" />
+      <component :is="current.component" :key="current.id + (current.arg ?? '')" :arg="current.arg" :studio-enabled="enabled.includes('studio')" :postfach-enabled="enabled.includes('postfach')" :links-enabled="enabled.includes('links')" :gespraeche-enabled="enabled.includes('gespraeche')" @changed="load" />
     </main>
   </template>
 </template>
