@@ -13,6 +13,7 @@ const newKey = ref('');
 const totp = reactive({ password: '', code: '' });
 const enrollment = ref(null);
 const message = ref('');
+const appQr = ref(null);
 const searchSettings = reactive({ searxng_url: '', duckduckgo: false });
 const searchQuery = ref(''), searchResults = ref(null), searchMessage = ref('');
 
@@ -20,6 +21,7 @@ async function load() {
   Object.assign(settings, await api('/settings'));
   [modules.value, keys.value] = await Promise.all([api('/modules'), api('/keys')]);
   Object.assign(searchSettings, await api('/search/settings'));
+  if (!session.status.desktop) appQr.value = (await api('/auth/app-qr')).qr;
 }
 onMounted(load);
 
@@ -84,6 +86,10 @@ async function logout() {
       <label>{{ t('language') }} <select v-model="settings.language"><option value="de">Deutsch</option><option value="en">English</option></select></label>
       <label>{{ t('appUrl') }} <input v-model="settings.app_url" type="url" placeholder="https://jobs.example.org" /></label>
       <button class="p">{{ t('save') }}</button>
+      <template v-if="appQr">
+        <p><img :src="appQr" :alt="t('appQrAlt')" width="180" height="180" /></p>
+        <p class="mut">{{ t('appQrHint') }}</p>
+      </template>
     </form>
     <Ai />
     <section class="card">

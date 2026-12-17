@@ -6,7 +6,7 @@ export const httpError = (statusCode, message) => Object.assign(new Error(messag
 
 const RESTRICT = { companies: [['contacts', 'company_id'], ['jobs', 'company_id'], ['applications', 'company_id']], jobs: [['applications', 'job_id']] };
 const CASCADE = { companies: [['initiativ_targets', 'company_id']], applications: [['events', 'application_id'], ['tasks', 'application_id'], ['documents', 'application_id'],
-  ['links_links', 'application_id'], ['links_visits', 'application_id'], ['gespraeche_meetings', 'application_id']],
+  ['links_links', 'application_id'], ['links_visits', 'application_id']],
   tasks: [['gespraeche_meetings', 'task_id']] };
 
 function checkRefs(store, table, row) {
@@ -54,10 +54,14 @@ export function deleteRecord(store, table, id) {
     for (const [child, field] of RESTRICT[table] ?? []) {
       if (store.list(child, { [field]: id }).length) throw httpError(409, `still used by ${child}`);
     }
-    for (const [child, field] of CASCADE[table] ?? []) {
-      for (const row of store.list(child, { [field]: id })) store.remove(child, row.id);
-    }
-    store.remove(table, id);
+    // children of children too: a preparation goes with its appointment, wherever that was moved to
+    const remove = (parent, key) => {
+      for (const [child, field] of CASCADE[parent] ?? []) {
+        for (const row of store.list(child, { [field]: key })) remove(child, row.id);
+      }
+      store.remove(parent, key);
+    };
+    remove(table, id);
   });
 }
 

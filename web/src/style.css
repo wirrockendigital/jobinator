@@ -31,7 +31,7 @@ label.check,label.li{display:flex;margin:0;gap:8px}
 .new{margin-bottom:12px}.new summary{cursor:pointer;color:var(--acc)}
 .filter{max-width:220px}
 .kan{display:grid;grid-auto-flow:column;grid-auto-columns:190px;gap:10px;overflow-x:auto;padding-bottom:8px}
-.col{background:var(--soft);border-radius:12px;padding:8px;min-height:200px}.col .card{margin-top:8px;padding:10px;min-width:0;cursor:grab;overflow-wrap:anywhere}
+.col{background:var(--soft);border-radius:12px;padding:8px;min-height:200px}.col .card{margin-top:8px;padding:10px 8px;min-width:0;cursor:grab;overflow-wrap:anywhere;hyphenate-limit-chars:15}
 .col select{width:100%;margin-top:6px}
 .scroll{overflow-x:auto}table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line)}
 th button{border:0;background:none;padding:0;font-weight:600;white-space:nowrap}

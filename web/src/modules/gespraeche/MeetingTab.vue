@@ -1,5 +1,6 @@
 <script setup>
-import { onMounted, ref } from 'vue';
+import { onBeforeUnmount, onMounted, ref } from 'vue';
+import { guard } from '../../guard.js';
 import { api } from '../../api.js';
 import { t } from '../../i18n.js';
 import { when } from './when.js';
@@ -9,12 +10,33 @@ const meetings = ref(null);
 const busy = ref(''), error = ref(''), message = ref('');
 const FIELDS = ['mode', 'place', 'people', 'notes', 'prep'];
 
+// what the server has, per appointment: typed text that differs would be lost on leaving
+const stored = {};
+const body = (m) => Object.fromEntries(FIELDS.map((f) => [f, m[f] || null]));
+const keep = (m, data = body(m)) => (stored[m.task_id] = JSON.stringify(data));
+const dirty = () => !!meetings.value?.some((m) => JSON.stringify(body(m)) !== stored[m.task_id]);
+const onUnload = (event) => dirty() && event.preventDefault();
+
+onBeforeUnmount(() => {
+  removeEventListener('beforeunload', onUnload);
+  guard.ok = () => true;
+});
 onMounted(async () => {
-  try { meetings.value = await api(`/gespraeche/meetings?application_id=${props.applicationId}`); }
+  addEventListener('beforeunload', onUnload);
+  guard.ok = () => !dirty() || confirm(t('leaveUnsaved'));
+  try {
+    const list = await api(`/gespraeche/meetings?application_id=${props.applicationId}`);
+    list.forEach((m) => keep(m));
+    meetings.value = list;
+  }
   catch (e) { error.value = e.message; }
 });
 
-const put = (m) => api(`/gespraeche/meetings/${m.task_id}`, { method: 'PUT', body: Object.fromEntries(FIELDS.map((f) => [f, m[f] || null])) });
+async function put(m) {
+  const data = body(m);
+  await api(`/gespraeche/meetings/${m.task_id}`, { method: 'PUT', body: data });
+  keep(m, data);
+}
 async function action(m, fn) {
   if (busy.value) return;
   busy.value = m.task_id;
@@ -33,6 +55,7 @@ const prepare = (m) => {
     await put(m); // the AI reads the stored mode and people
     const { prep, prep_at } = await api(`/gespraeche/meetings/${m.task_id}/prepare`, { method: 'POST' });
     Object.assign(m, { prep, prep_at });
+    keep(m);
   });
 };
 </script>

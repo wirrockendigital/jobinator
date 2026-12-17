@@ -34,6 +34,8 @@ const WORDS = {
   totp: ['6-stelliger Code', '6-digit code'], login: ['Anmelden', 'Log in'], logout: ['Abmelden', 'Log out'], next_: ['Weiter', 'Continue'],
   scan: ['Mit einer Authenticator-App scannen, dann den Code eingeben.', 'Scan with an authenticator app, then enter the code.'],
   secretKey: ['Oder Schlüssel abtippen', 'Or type the key'],
+  appQrAlt: ['QR-Code der App-Adresse', 'QR code of the app address'],
+  appQrHint: ['Mit dem Handy scannen, anmelden, dann im Teilen-Menü „Zum Home-Bildschirm“.', 'Scan with your phone, sign in, then choose “Add to Home Screen” in the share menu.'],
   language: ['Sprache', 'Language'], appUrl: ['Adresse der App', 'App address'], modules: ['Module', 'Modules'], verwaltung: ['Verwaltung', 'Management'],
   apiKeys: ['API-Schlüssel', 'API keys'], keyName: ['Name des Geräts oder Programms', 'Device or program name'], create: ['Erstellen', 'Create'],
   revoke: ['Sperren', 'Revoke'], keyOnce: ['Jetzt kopieren, der Schlüssel wird nur einmal gezeigt:', 'Copy it now, the key is shown only once:'],
