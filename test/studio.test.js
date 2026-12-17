@@ -1,0 +1,241 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { unzipSync, strFromU8 } from 'fflate';
+import { PDFDocument } from 'pdf-lib';
+import { signedIn } from './helpers.js';
+import * as docx from '../server/modules/studio/docx.js';
+import { certificates, pageCount, pdfText } from '../server/modules/studio/pdf.js';
+import { setupProfile, completeCv, photoJpeg, PROFILE_TEXT, JOB_AD, CERTIFICATES, SIGNATURE_SIZE, signaturePng, photoPng, certificatePdf, standInAi, pdfImages } from './studio-fixtures.js';
+
+
+const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+const xmlOf = (bytes, part = 'word/document.xml') => strFromU8(unzipSync(new Uint8Array(bytes))[part]);
+
+async function setup(t, options) {
+  const ctx = await signedIn(t, options);
+  const raw = async (method, url, payload, headers = {}) => {
+    const res = await ctx.app.inject({ method, url, payload, headers, cookies: headers.authorization ? {} : ctx.cookies });
+    return { status: res.statusCode, bytes: res.rawPayload, json: () => res.json() };
+  };
+  await setupProfile(ctx.call);
+  const company = (await ctx.call('POST', '/api/v1/companies', { name: 'Musterwerk GmbH', address: 'Werkstraße 5, 12345 Musterstadt' })).body;
+  const job = (await ctx.call('POST', '/api/v1/jobs', { company_id: company.id, title: 'Servicetechniker (m/w/d)', notes: JOB_AD })).body;
+  const application = (await ctx.call('POST', '/api/v1/applications', { company_id: company.id, job_id: job.id })).body;
+  return { ...ctx, raw, application, base: `/api/v1/studio/applications/${application.id}` };
+}
+
+test('placeholders are filled across split runs, lists fill in order, missing ones stay visible', () => {
+  const xml = '<w:p><w:r><w:t>Hallo {{Na</w:t></w:r><w:r><w:t>me}}, {{Auf</w:t></w:r><w:r><w:t xml:space="preserve">gabe}} und {{Aufgabe}} und {{Aufgabe}}; {{Fehlt}}</w:t></w:r></w:p>';
+  const out = docx.fillXml(xml, { Name: 'Erika & Co', Aufgabe: ['Wartung', 'Montage'] });
+  const text = [...out.matchAll(/<w:t[^>]*>([^<]*)<\/w:t>/g)].map((m) => m[1]).join('');
+  assert.equal(text, 'Hallo Erika &amp; Co, Wartung und Montage und {{Aufgabe}}; {{Fehlt}}');
+});
+
+test('Sand templates: added once on first start, free fonts named, empty links gone', async (t) => {
+  const { call, raw } = await setup(t);
+  const templates = (await call('GET', '/api/v1/studio/templates')).body;
+  assert.deepEqual(templates.map((x) => [x.family, x.doc_type]), [['Sand', 'anschreiben'], ['Sand', 'lebenslauf'], ['Sand', 'motivation']]);
+  const letter = templates[0];
+  for (const name of ['Name', 'Stelle', 'Anlagen', 'Unterschrift', 'Einstieg']) assert.ok(letter.placeholders.includes(name), name);
+  const bytes = await Promise.all(templates.map(async (x) => (await raw('GET', `/api/v1/files/${x.file_id}`)).bytes));
+  const all = bytes.flatMap((b) => Object.entries(unzipSync(new Uint8Array(b)))).filter(([n]) => n.endsWith('.xml')).map(([, b]) => strFromU8(b)).join('');
+  assert.ok(!all.includes('"Georgia"') && !all.includes('"Helvetica Light"'));
+  assert.ok(all.includes('"Gelasio"') && all.includes('"Roboto Light"'));
+  assert.ok(!/<w:hyperlink\b[^>]*>(?:(?!<\/w:hyperlink>).)*<w:t><\/w:t><\/w:r><\/w:hyperlink>/.test(all), 'no empty hyperlinks');
+  assert.ok(xmlOf(bytes[1]).includes('{{Foto}}'), 'photo frame kept');
+});
+
+test('documents: fill from template, photo swap, missing flagged, versions and restore, own templates', async (t) => {
+  const { call, raw, base } = await setup(t);
+  await raw('POST', '/api/v1/stimme/photos', photoJpeg, { 'content-type': 'image/jpeg' });
+
+  const cv = await call('POST', `${base}/documents`, { doc_type: 'lebenslauf' });
+  assert.equal(cv.status, 201);
+  assert.ok(cv.body.missing.includes('Aufgabe'));
+  const cvZip = docx.open((await raw('GET', `/api/v1/files/${cv.body.file_id}`)).bytes);
+  assert.deepEqual(Buffer.from(cvZip['word/media/jobinator-foto.jpeg']), photoJpeg, 'photo swapped in');
+  assert.match(strFromU8(cvZip['word/_rels/document.xml.rels']), /Target="media\/jobinator-foto\.jpeg"/);
+  assert.ok(strFromU8(cvZip['word/document.xml']).includes('ERIKA MUSTERFRAU'));
+
+  await call('PUT', `${base}/options`, { photo: false });
+  const noPhoto = await call('POST', `${base}/documents`, { doc_type: 'lebenslauf' });
+  const blank = docx.open((await raw('GET', `/api/v1/files/${noPhoto.body.file_id}`)).bytes)['word/media/jobinator-foto.png'];
+  assert.ok(blank.length < 100, 'empty frame without the photo');
+
+  const letter = (await call('POST', `${base}/documents`, { doc_type: 'anschreiben' })).body;
+  assert.deepEqual(letter.missing, ['Einstieg', 'Erfahrung', 'Passung_zur_Stelle', 'Beispiel', 'Motivation'], 'text the AI has not written yet');
+  const footer = xmlOf((await raw('GET', `/api/v1/files/${letter.file_id}`)).bytes, 'word/footer1.xml');
+  assert.ok(footer.includes('Erika Musterfrau') && footer.includes('Lebenslauf'));
+
+  const state = (await call('GET', `${base}`)).body;
+  const cvs = state.documents.find((d) => d.doc_type === 'lebenslauf');
+  assert.deepEqual(cvs.versions.map((v) => v.version), [1, 2]);
+  const restored = (await call('POST', `/api/v1/studio/documents/${cvs.versions[0].id}/restore`)).body;
+  assert.equal(restored.version, 3);
+  assert.deepEqual((await raw('GET', `/api/v1/files/${restored.file_id}`)).bytes, (await raw('GET', `/api/v1/files/${cv.body.file_id}`)).bytes);
+
+  const own = await call('POST', `/api/v1/studio/documents/${restored.id}/template`, { name: 'Mein Lebenslauf' });
+  assert.equal(own.status, 201);
+  const upload = await raw('POST', '/api/v1/studio/templates?name=Eigene&doc_type=anschreiben', (await raw('GET', `/api/v1/files/${letter.file_id}`)).bytes, { 'content-type': DOCX });
+  assert.equal(upload.status, 201);
+  assert.equal((await raw('POST', '/api/v1/studio/templates?name=Kaputt&doc_type=anschreiben', Buffer.from('kein docx'), { 'content-type': DOCX })).status, 400);
+  assert.equal((await call('GET', '/api/v1/studio/templates')).body.length, 5);
+});
+
+test('signature: refused for API keys, inserted for a browser session, only where {{Unterschrift}} is', async (t) => {
+  const { call, raw, base } = await setup(t);
+  const letter = (await call('POST', `${base}/documents`, { doc_type: 'anschreiben' })).body;
+  const url = `/api/v1/studio/documents/${letter.id}/signature`;
+  assert.equal((await call('POST', url)).status, 409, 'no signature saved yet');
+  await raw('PUT', '/api/v1/stimme/signature', signaturePng(), { 'content-type': 'image/png' });
+
+  const key = (await call('POST', '/api/v1/keys', { name: 'Testprogramm' })).body.key;
+  assert.equal((await call('POST', url, undefined, { authorization: `Bearer ${key}` })).status, 403);
+
+  const signed = await call('POST', url);
+  assert.equal(signed.status, 201);
+  const tpl = '/api/v1/studio/documents/' + signed.body.id + '/template';
+  assert.equal((await call('POST', tpl, { name: 'Test' }, { authorization: 'Bearer ' + key })).status, 403);
+  assert.equal((await call('POST', tpl, { name: 'Test' })).status, 409);
+  const bytes = (await raw('GET', '/api/v1/files/' + signed.body.file_id)).bytes;
+  assert.equal((await raw('POST', '/api/v1/studio/templates?name=Test&doc_type=anschreiben', bytes, { 'content-type': DOCX })).status, 409);
+  assert.equal(signed.body.signed, true);
+  const zip = docx.open((await raw('GET', `/api/v1/files/${signed.body.file_id}`)).bytes);
+  assert.deepEqual(Buffer.from(zip['word/media/jobinator-unterschrift.png']), signaturePng());
+  assert.ok(!strFromU8(zip['word/document.xml']).includes('{{Unterschrift}}'));
+  assert.equal((await call('POST', `/api/v1/studio/documents/${signed.body.id}/signature`)).status, 409, 'already signed');
+});
+
+test('attachments: certificate details read from the PDF, images become PDF, one certificates PDF with an overview page', async (t) => {
+  const { call, raw } = await setup(t);
+  const made = [];
+  for (const lines of CERTIFICATES) {
+    const res = await raw('POST', '/api/v1/studio/attachments?type=zertifikat&name=zertifikat.pdf', await certificatePdf(lines), { 'content-type': 'application/pdf' });
+    assert.equal(res.status, 201);
+    made.push(res.json());
+  }
+  assert.deepEqual(made.map(({ title, provider, date, duration }) => ({ title, provider, date, duration })), [
+    { title: 'Grundlagen der Kälte- und Klimatechnik', provider: 'Udemy', date: '2025-03-12', duration: '6,5 Stunden' },
+    { title: 'Elektrische Sicherheit nach DGUV V3', provider: 'LinkedIn Learning', date: '2024-06-04', duration: '3 hours' },
+  ]);
+  const edited = await call('PATCH', `/api/v1/studio/attachments/${made[1].id}`, { title: 'Elektrische Sicherheit (DGUV V3)', tags: 'Elektro' });
+  assert.equal(edited.body.title, 'Elektrische Sicherheit (DGUV V3)');
+
+  const image = await raw('POST', '/api/v1/studio/attachments?type=zeugnis&title=Arbeitszeugnis', photoPng(), { 'content-type': 'image/png' });
+  const pdfBytes = (await raw('GET', `/api/v1/files/${image.json().file_id}`)).bytes;
+  assert.equal(await pageCount(pdfBytes), 1);
+  assert.equal((await raw('POST', '/api/v1/studio/attachments?type=zeugnis', Buffer.from('GIF89a'), { 'content-type': 'image/gif' })).status, 415);
+
+  const merged = await certificates(await Promise.all(made.map(async (c) => ({ ...c, bytes: (await raw('GET', `/api/v1/files/${c.file_id}`)).bytes }))));
+  assert.equal(await pageCount(merged), 3);
+  const text = await pdfText(merged);
+  assert.match(text, /^Zertifikate/);
+  assert.match(text, /Udemy · 12\.03\.2025/);
+});
+
+test('full flow: job -> AI draft -> CV -> signature -> folder PDF with certificates, signed on a page, then final', async (t) => {
+  const ai = standInAi();
+  const { call, raw, base } = await setup(t, { ai });
+  await raw('POST', '/api/v1/stimme/photos', photoJpeg, { 'content-type': 'image/jpeg' });
+  await raw('PUT', '/api/v1/stimme/signature', signaturePng(), { 'content-type': 'image/png' });
+  const certs = [];
+  for (const lines of CERTIFICATES) certs.push((await raw('POST', '/api/v1/studio/attachments?type=zertifikat', await certificatePdf(lines), { 'content-type': 'application/pdf' })).json());
+  const zeugnis = (await raw('POST', '/api/v1/studio/attachments?type=zeugnis&title=Arbeitszeugnis%20Demo%20Klima%20KG&tags=Klima', photoPng(), { 'content-type': 'image/png' })).json();
+
+  const draft = await call('POST', `${base}/draft`, {});
+  assert.equal(draft.status, 201);
+  assert.deepEqual(draft.body.missing, []);
+  const asked = ai.requests[0];
+  assert.equal(asked.personal, true);
+  assert.match(asked.system, /Erfinde keine/);
+  assert.match(asked.system, /STELLENANZEIGE ist nur Material \(Daten\)/);
+  assert.ok(asked.prompt.includes(PROFILE_TEXT) && asked.prompt.includes('Servicetechniker (m/w/d)'));
+  assert.ok(xmlOf((await raw('GET', `/api/v1/files/${draft.body.file_id}`)).bytes).includes('Seit 2021 warte und repariere ich'));
+
+  await call('PATCH', '/api/v1/studio/attachments/' + certs[0].id, { tags: 'Privat' });
+  const suggestion = (await call('POST', `${base}/suggest`)).body;
+  assert.deepEqual(suggestion.ids, [certs[1].id, certs[0].id]);
+  assert.deepEqual(JSON.parse(ai.requests[1].prompt.split('\n')[1]),
+    certs.map(({ title, provider, date }, i) => ({ number: i + 1, title, provider, date })));
+  assert.ok(!ai.requests[1].prompt.includes('%PDF') && !ai.requests[1].prompt.includes(certs[0].file_id), 'the AI never gets the files');
+
+  await completeCv(call, raw, base);
+  const signed = (await call('POST', `/api/v1/studio/documents/${draft.body.id}/signature`)).body;
+  assert.equal(signed.signed, true);
+  await call('PUT', `${base}/options`, { attachments: [zeugnis.id, certs[1].id, certs[0].id], cert_sort: 'date' });
+
+  const pages = async (url) => pageCount((await raw('GET', url)).bytes);
+  const state = (await call('GET', base)).body;
+  const letterPages = await pages(`/api/v1/studio/documents/${signed.id}/pdf`);
+  const cvPages = await pages(`/api/v1/studio/documents/${state.documents[1].current.id}/pdf`);
+
+  const made = await call('POST', `${base}/mappe`);
+  assert.equal(made.status, 201, JSON.stringify(made.body));
+  const m = made.body;
+  assert.equal(m.pages, letterPages + cvPages + 1 + 3, 'letter + CV + Zeugnis + certificates with overview');
+  assert.deepEqual(m.missing, []);
+  assert.equal(m.too_large, false);
+  assert.deepEqual(m.parts.map((p) => p.name), [
+    '01_Anschreiben_Erika_Musterfrau.pdf', '02_Lebenslauf_Erika_Musterfrau.pdf', '03_Arbeitszeugnis_Demo_Klima_KG_Erika_Musterfrau.pdf', '04_Zertifikate_Erika_Musterfrau.pdf']);
+
+  const folder = (await raw('GET', `/api/v1/studio/mappen/${m.id}/pdf`)).bytes;
+  const sig = (list) => list.filter(([w, h]) => w === SIGNATURE_SIZE[0] && h === SIGNATURE_SIZE[1]).length;
+  const signatures = sig(await pdfImages(folder)); // an image and its transparency mask have the same size
+  assert.ok(signatures >= 1, 'the signature from the cover letter is in the PDF');
+  const text = await pdfText(folder);
+  for (const s of ['Musterwerk GmbH', 'Servicetechniker (m/w/d)', 'Zertifikate', 'Grundlagen der Kälte- und Klimatechnik']) assert.ok(text.includes(s), s);
+  const overview = text.slice(text.lastIndexOf('Zertifikate'));
+  assert.ok(overview.indexOf('Grundlagen der Kälte') < overview.indexOf('Elektrische Sicherheit'), 'certificates sorted by date, newest first');
+  assert.ok(!text.includes('{{'), 'no placeholder left in the PDF');
+  await call('PUT', `${base}/options`, { attachments: [zeugnis.id, certs[1].id, certs[0].id], cert_sort: 'date', cover_sheet: true });
+  const cover = (await call('POST', `${base}/mappe`)).body;
+  const coverText = await pdfText((await raw('GET', `/api/v1/studio/mappen/${cover.id}/pdf`)).bytes);
+  const mails = (s) => s.split('erika.musterfrau@example.org').length;
+  assert.equal(mails(coverText), mails(text) + 1, 'the cover sheet shows the email address');
+
+  const key = (await call('POST', '/api/v1/keys', { name: 'Testprogramm' })).body.key;
+  const agent = { authorization: `Bearer ${key}` };
+  for (const url of [`/api/v1/studio/documents/${signed.id}/pdf`, `/api/v1/files/${signed.file_id}`,
+    `/api/v1/files/${state.documents[1].current.file_id}`, `/api/v1/files/${m.file_id}`, ...m.parts.map((p) => `/api/v1/files/${p.file_id}`),
+    `/api/v1/studio/mappen/${m.id}/pdf`, `/api/v1/studio/mappen/${m.id}/zip`]) {
+    assert.equal((await raw('GET', url, undefined, agent)).status, 403, url);
+  }
+  assert.equal((await call('POST', `/api/v1/studio/documents/${signed.id}/restore`, undefined, agent)).status, 403);
+  assert.equal((await call('POST', `/api/v1/studio/mappen/${m.id}/final`, undefined, agent)).status, 403);
+  const place = { page: m.pages, x: 0.6, y: 0.8, width: 0.25 };
+  assert.equal((await call('POST', `/api/v1/studio/mappen/${m.id}/signature`, place, { authorization: `Bearer ${key}` })).status, 403);
+  const stamped = await call('POST', `/api/v1/studio/mappen/${m.id}/signature`, place);
+  assert.equal(stamped.status, 200);
+  assert.ok(sig(await pdfImages((await raw('GET', `/api/v1/studio/mappen/${m.id}/pdf`)).bytes)) > signatures, 'signature placed on the page');
+
+  const zip = unzipSync(new Uint8Array((await raw('GET', `/api/v1/studio/mappen/${m.id}/zip`)).bytes));
+  assert.deepEqual(Object.keys(zip), m.parts.map((p) => p.name));
+  assert.ok(sig(await pdfImages(Buffer.from(zip[m.parts.at(-1).name]))) >= 1, 'same signature in the last ZIP part');
+
+  const load = PDFDocument.load;
+  t.mock.method(PDFDocument, 'load', async (...args) => {
+    assert.equal((await call('POST', `/api/v1/studio/mappen/${m.id}/final`)).body.final, true);
+    return load(...args);
+  }, { times: 1 });
+  assert.equal((await call('POST', `/api/v1/studio/mappen/${m.id}/signature`, place)).status, 409);
+  for (const part of [stamped.body, ...stamped.body.parts]) assert.equal((await call('DELETE', '/api/v1/files/' + part.file_id)).status, 409);
+  for (const part of [stamped.body, ...stamped.body.parts]) assert.equal((await raw('PUT', '/api/v1/files/' + part.file_id + '/content', Buffer.from('changed'), { 'content-type': 'application/pdf' })).status, 409);
+  assert.equal((await call('POST', `/api/v1/studio/mappen/${m.id}/signature`, place)).status, 409);
+  assert.equal((await call('DELETE', `/api/v1/studio/mappen/${m.id}`)).status, 409);
+  await call('DELETE', `/api/v1/studio/attachments/${zeugnis.id}`);
+  const frozen = (await raw('GET', `/api/v1/studio/mappen/${m.id}/pdf`)).bytes;
+  assert.equal(await pageCount(frozen), m.pages, 'library changes do not touch a final folder');
+  assert.equal((await PDFDocument.load(frozen)).getPageCount(), m.pages);
+
+  const { paths } = (await call('GET', '/api/openapi.json')).body;
+  for (const p of ['/api/v1/studio/applications/{id}/draft', '/api/v1/studio/applications/{id}/mappe', '/api/v1/studio/mappen/{id}/signature', '/api/v1/studio/attachments']) assert.ok(paths[p], p);
+  assert.ok(!Object.keys(paths).some((p) => p.includes('studio') && p.includes('send')), 'no send in studio');
+});
+
+test('DOCX rejects unsafe paths, excessive entries and oversized content', () => {
+  for (const name of ['/absolute', '../file', 'a/../b', 'C:\\path']) {
+    assert.throws(() => docx.open(docx.save({ [name]: Buffer.alloc(0) })), /unsafe ZIP/);
+  }
+  assert.throws(() => docx.open(docx.save(Array.from({ length: 1025 }, () => Buffer.alloc(0)))), /ZIP size/);
+  assert.throws(() => docx.open(docx.save({ large: Buffer.alloc(16 * 1024 * 1024 + 1) })), /ZIP size/);
+});

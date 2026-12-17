@@ -38,6 +38,8 @@ th button{border:0;background:none;padding:0;font-weight:600;white-space:nowrap}
 .w8{width:8em}meter{flex:1}
 .auth{display:grid;place-items:center}.auth .card{flex:none;width:min(360px,100%)}.auth button{width:100%}
 code{overflow-wrap:anywhere}
+.btn{display:inline-block;border:1px solid var(--line);background:var(--card);border-radius:8px;padding:.35rem .6rem;font-size:14px;font-weight:400}
+.nowrap{white-space:nowrap}.drag{cursor:grab}
 @media(max-width:700px){#app{display:block;padding-bottom:58px}.rail{position:fixed;top:auto;bottom:0;left:0;right:0;width:auto;height:56px;z-index:2;flex-direction:row;justify-content:space-around;padding:0;border:0;border-top:1px solid var(--line)}
 .logo,.rail a.on::before{display:none}.rail a.bottom{margin-top:0}
 .sub{position:static;width:auto;height:auto;flex-direction:row;overflow-x:auto;padding:8px 10px;border:0;border-bottom:1px solid var(--line)}.sub b{display:none}.sub a{white-space:nowrap}main{padding:14px}}

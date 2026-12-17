@@ -1,5 +1,6 @@
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
+import { join } from 'node:path';
 import Fastify from 'fastify';
 import cookie from '@fastify/cookie';
 import swagger from '@fastify/swagger';
@@ -9,13 +10,15 @@ import { createAuth } from './auth.js';
 import { coreRoutes } from './core.js';
 import { getSettings } from './records.js';
 import { modules } from './modules/index.js';
-import { createFiles, fileRoutes } from './files.js';
+import { createFiles, fileRoutes, sessionFile } from './files.js';
 import { createAi, aiRoutes } from './ai.js';
+import { fileContentRoutes } from './file-content.js';
+import { wordcraftRoutes } from './wordcraft.js';
 
 const WEB = new URL('../web/dist', import.meta.url).pathname;
 
 /** @param {{ ai?: import('./ai.js').Ai }} [options] ai: tests pass a stand-in model. */
-export async function buildApp({ dataDir = defaultDataDir(), setupCode = process.env.JOBINATOR_SETUP_CODE, now = Date.now, print = console.log, ai } = {}) {
+export async function buildApp({ dataDir = defaultDataDir(), setupCode = process.env.JOBINATOR_SETUP_CODE, now = Date.now, print = console.log, ai, wordcraftDir } = {}) {
   const db = openDb(dataDir);
   for (const m of modules) m.migrate(db);
   const store = createStore(db);
@@ -23,9 +26,12 @@ export async function buildApp({ dataDir = defaultDataDir(), setupCode = process
   const files = createFiles(db, store, dataDir);
   const ctx = { db, store, modules, files, dataDir, ai: ai ?? createAi({ store, dataDir }) };
 
-  if (!setupCode) {
-    setupCode = randomBytes(8).toString('hex');
-    if (auth.setupRequired()) print(`Jobinator setup code: ${setupCode}`);
+  let setupFile;
+  if (!setupCode && auth.setupRequired()) {
+    setupFile = join(dataDir, 'setup-code');
+    if (!existsSync(setupFile)) writeFileSync(setupFile, randomBytes(8).toString('hex'), { mode: 0o600, flag: 'wx' });
+    setupCode = readFileSync(setupFile, 'utf8');
+    print(`Jobinator setup code file: ${setupFile}`);
   }
 
   // Behind a reverse proxy (Traefik) set TRUST_PROXY=1 so request.ip is the client, not the proxy.
@@ -45,25 +51,29 @@ export async function buildApp({ dataDir = defaultDataDir(), setupCode = process
   app.addHook('onRequest', async (request, reply) => {
     // The matched route pattern, not the raw URL: percent-encoding cannot slip past. Everything under /api is closed by default.
     const { url, config } = request.routeOptions;
-    if (!url?.startsWith('/api/') || config.public) return;
+    if (!/^\/(api|wordcraft|fonts)\//.test(url ?? '') || config.public) return;
     request.auth = auth.identify(request);
     if (!request.auth) return reply.code(401).send({ error: 'unauthorized' });
     if (config.sessionOnly && request.auth !== 'session') return reply.code(403).send({ error: 'human_only' });
     // Photo and signature never leave through an API key (agents, MCP), not even via the generic file routes.
-    if (request.auth !== 'session' && url === '/api/v1/files/:id' && ['photo', 'signature'].includes(files.meta(request.params.id)?.kind)) {
+    if (request.auth !== 'session' && url.startsWith('/api/v1/files/:id') && sessionFile(files.meta(request.params.id))) {
       return reply.code(403).send({ error: 'human_only' });
     }
   });
   app.addHook('onSend', async (request, reply) => {
     reply.header('x-content-type-options', 'nosniff').header('x-frame-options', 'DENY').header('referrer-policy', 'no-referrer')
       .header('content-security-policy', "default-src 'self'; img-src 'self' data:; frame-ancestors 'none'");
+    // The editor alone runs WebAssembly and is framed, by this app only.
+    if (request.routeOptions.url?.startsWith('/wordcraft/')) reply.header('x-frame-options', 'SAMEORIGIN').header('content-security-policy', wordcraftPolicy);
     if (request.routeOptions.url?.startsWith('/api/')) reply.header('cache-control', 'no-store');
   });
 
-  auth.routes(app, setupCode);
+  auth.routes(app, setupCode, () => { if (setupFile) rmSync(setupFile, { force: true }); });
   coreRoutes(app, ctx);
   fileRoutes(app, files);
   aiRoutes(app, ctx);
+  fileContentRoutes(app, ctx);
+  const wordcraftPolicy = await wordcraftRoutes(app, { dataDir, dir: wordcraftDir });
   for (const m of modules) {
     await app.register(async (child) => {
       child.addHook('onRequest', async (request, reply) => {

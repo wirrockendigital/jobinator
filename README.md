@@ -16,13 +16,14 @@ npm run build   # web app
 npm start       # http://127.0.0.1:8743
 ```
 
-The first start prints a setup code in the log (or set `JOBINATOR_SETUP_CODE`). Setup asks for it, a password and a TOTP code from an authenticator app.
+The first start writes the one-time setup code to `setup-code` in the data folder (or use `JOBINATOR_SETUP_CODE`). Setup asks for it, a password and a TOTP code from an authenticator app. Jobinator removes the file when setup is confirmed.
 
 | Variable | Default |
 |---|---|
 | `JOBINATOR_DATA` | macOS: `~/Library/Application Support/Jobinator`, else `./data` |
 | `PORT` | `8743` |
 | `HOST` | `127.0.0.1` |
+| `WORDCRAFT_CLI` | `wordcraft-cli` from WordCraft.app on macOS, else on `PATH`: turns Word files into PDF for the application folder |
 
 Do not expose it without HTTPS in front. Once the app address setting starts with `https`, the session cookie is `Secure`.
 

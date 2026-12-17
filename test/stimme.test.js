@@ -93,9 +93,13 @@ test('photos: metadata removed, default switches; signature set, replaced, remov
   assert.equal((await asAgent('GET', `/api/v1/files/${sigId}`)).statusCode, 403);
   assert.equal((await asAgent('GET', `/api/v1/files/${a.id}`)).statusCode, 403);
   assert.equal((await asAgent('DELETE', `/api/v1/files/${a.id}`)).statusCode, 403);
+  assert.equal((await asAgent('DELETE', `/api/v1/files/${sigId}`)).statusCode, 403);
   assert.equal((await asAgent('POST', '/api/v1/stimme/photos', jpeg(), 'image/jpeg')).statusCode, 403);
   assert.equal((await asAgent('PUT', '/api/v1/stimme/photos/default', { id: a.id })).statusCode, 403);
-  assert.equal((await asAgent('GET', '/api/v1/stimme/photos')).statusCode, 200, 'the list is metadata only');
+  assert.equal((await asAgent('GET', '/api/v1/stimme/photos')).statusCode, 403);
+  assert.equal((await asAgent('GET', '/api/v1/stimme/signature')).statusCode, 403);
+  assert.deepEqual((await asAgent('GET', '/api/v1/files')).json(), []);
+  assert.deepEqual((await asAgent('GET', '/api/v1/files?kind=photo')).json(), []);
   assert.equal((await app.inject({ url: `/api/v1/files/${a.id}`, cookies })).statusCode, 200, 'the browser still sees it');
 
   assert.equal((await call('DELETE', '/api/v1/stimme/signature')).body.id, null);

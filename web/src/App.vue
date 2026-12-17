@@ -6,6 +6,8 @@ import { views as moduleViews } from './modules/index.js';
 import Auth from './views/Auth.vue';
 import Application from './views/Application.vue';
 import Settings from './views/Settings.vue';
+import Editor from './views/Editor.vue';
+import { guard } from './guard.js';
 
 const ICONS = {
   today: 'M3 11l9-8 9 8M5 10v10h14V10',
@@ -15,7 +17,11 @@ const ICONS = {
 };
 
 const hash = ref(location.hash);
-addEventListener('hashchange', () => (hash.value = location.hash));
+addEventListener('hashchange', (event) => {
+  // a view with unsaved work may refuse to be left: put its address back
+  if (!guard.ok()) return history.replaceState(null, '', new URL(event.oldURL).hash || location.pathname);
+  hash.value = location.hash;
+});
 const route = computed(() => hash.value.replace(/^#\/?/, '').split('/'));
 
 const enabled = ref(null); // ids of the enabled modules
@@ -39,12 +45,14 @@ const views = computed(() => {
 const current = computed(() => {
   const [id, arg] = route.value;
   if (id === 'application') return { id, area: 'applications', component: Application, arg };
-  return views.value.find((v) => v.id === id) ?? views.value[0];
+  if (id === 'studio' && arg === 'edit') return { id: 'editor', area: 'editor', component: Editor, arg: route.value[2] };
+  const view = views.value.find((v) => v.id === id);
+  return view ? { ...view, arg } : views.value[0];
 });
 const areas = computed(() => ['today', 'applications', 'stimme', 'settings']
   .map((id) => ({ id, views: views.value.filter((v) => v.area === id) }))
   .filter((a) => a.views.length));
-const sub = computed(() => areas.value.find((a) => a.id === current.value.area)?.views ?? []);
+const sub = computed(() => areas.value.find((a) => a.id === current.value.area)?.views.filter((v) => !v.hidden) ?? []);
 </script>
 
 <template>

@@ -1,5 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { buildApp } from '../server/app.js';
 import { start, signedIn, code, PASSWORD, CODE } from './helpers.js';
 import { totp, base32, unbase32 } from '../server/totp.js';
 
@@ -26,6 +30,24 @@ test('setup needs the setup code and confirms 2FA', async (t) => {
   assert.equal(cookie.sameSite, 'Strict');
   assert.equal(cookie.secure, undefined);
   assert.equal((await post('/api/v1/auth/setup', { code: CODE, password: PASSWORD })).statusCode, 409);
+});
+
+test('the generated setup code is private and removed after confirmation', async (t) => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'jobinator-setup-'));
+  const logs = [];
+  const clock = { ms: Date.now() };
+  const app = await buildApp({ dataDir, setupCode: null, print: (line) => logs.push(line), now: () => clock.ms });
+  t.after(async () => { await app.close(); rmSync(dataDir, { recursive: true, force: true }); });
+  const file = join(dataDir, 'setup-code');
+  const generated = readFileSync(file, 'utf8');
+  assert.match(generated, /^[0-9a-f]{16}$/);
+  assert.equal(statSync(file).mode & 0o777, 0o600);
+  assert.ok(logs.every((line) => !line.includes(generated)));
+  const setup = await app.inject({ method: 'POST', url: '/api/v1/auth/setup', payload: { code: generated, password: PASSWORD } });
+  assert.equal(setup.statusCode, 200);
+  const confirm = await app.inject({ method: 'POST', url: '/api/v1/auth/setup/confirm', payload: { code: generated, totp: code(setup.json().secret, clock) } });
+  assert.equal(confirm.statusCode, 200);
+  assert.equal(existsSync(file), false);
 });
 
 test('login needs the password and the TOTP code; the cookie is Secure behind https', async (t) => {

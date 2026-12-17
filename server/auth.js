@@ -65,7 +65,7 @@ export function createAuth({ db, store, now }) {
     return { secret, otpauth_url: url, qr: await QRCode.toDataURL(url) };
   }
 
-  function routes(app, setupCode) {
+  function routes(app, setupCode, finishSetup) {
     const open = { config: { public: true } };
     const sessionOnly = { config: { sessionOnly: true } };
     const checkSetup = (ip, code) => {
@@ -95,6 +95,7 @@ export function createAuth({ db, store, now }) {
       const step = user && verifyTotp(user.totp_secret, request.body.totp, now());
       if (!step) fail(request.ip, 'wrong code');
       store.update('account', user.id, { confirmed: true, totp_step: step });
+      finishSetup();
       succeed(request.ip);
       startSession(reply);
       return { ok: true };

@@ -102,7 +102,7 @@ test('status, import, settings and modules land in the change log', async (t) =>
 
 test('a disabled module answers 404', async (t) => {
   const { call } = await signedIn(t);
-  assert.deepEqual((await call('GET', '/api/v1/modules')).body, [{ id: 'verwaltung', enabled: true }, { id: 'stimme', enabled: true }]);
+  assert.deepEqual((await call('GET', '/api/v1/modules')).body.find((m) => m.id === 'verwaltung'), { id: 'verwaltung', enabled: true });
   await call('PUT', '/api/v1/modules/verwaltung', { enabled: false });
   assert.equal((await call('GET', '/api/v1/verwaltung/today')).status, 404);
   assert.equal((await call('GET', '/api/v1/applications')).status, 200);

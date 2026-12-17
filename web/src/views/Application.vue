@@ -76,7 +76,8 @@ async function remove() {
 <template>
   <p role="alert">{{ message }}</p>
   <template v-if="app">
-    <h1>{{ app.company_name }}<template v-if="app.job_title"> · {{ app.job_title }}</template> <span class="tag">{{ t(app.status) }}</span></h1>
+    <h1>{{ app.company_name }}<template v-if="app.job_title"> · {{ app.job_title }}</template> <span class="tag">{{ t(app.status) }}</span>
+      <a class="btn" :href="`#/mappe/${app.id}`">{{ t('studioTab') }}</a></h1>
     <div class="row">
       <form class="card" @submit.prevent="save">
         <h3>{{ t('application') }}</h3>

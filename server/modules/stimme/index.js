@@ -23,6 +23,8 @@ const evidence = (store) => store.list('stimme_evidence').map(({ id, statement, 
 /** Profile and evidence as plain text for a prompt. No contact or birth data: templates fill those locally. */
 export function profileForAi(store) {
   const p = getProfile(store);
+  const proofs = evidence(store);
+  if (!p.name && !p.headline && !p.cv_facts && !p.usp && !p.roles.length && !proofs.length) return '';
   const lines = (title, value) => (value ? [`## ${title}`, value, ''] : []);
   return [
     'Only claim about the person what is stated in this profile or the evidence below. Never invent facts.',
@@ -36,7 +38,7 @@ export function profileForAi(store) {
     ...lines('Salutation', p.salutation),
     ...lines('Sign-off', p.signoff),
     ...lines('Role variants', p.roles.map((r) => `- ${r.name}: ${r.focus}`).join('\n')),
-    ...lines('Evidence', evidence(store).map((e) => `- ${e.statement} (source: ${e.source || 'none given'})`).join('\n')),
+    ...lines('Evidence', proofs.map((e) => `- ${e.statement} (source: ${e.source || 'none given'})`).join('\n')),
   ].join('\n').trim();
 }
 
@@ -75,6 +77,16 @@ const signatureId = (store, files) => files.meta(store.list('settings', { key: '
 export function signaturePng({ store, files, dataDir }) {
   const fileId = signatureId(store, files);
   return fileId ? createSecrets(dataDir).open(files.read(fileId)) : null;
+}
+
+function chosenPhoto(store, list) {
+  const id = store.list('settings', { key: 'stimme.photo' })[0]?.value;
+  return list.find((f) => f.id === id) ?? list[0];
+}
+
+export function defaultPhoto({ store, files }) {
+  const photo = chosenPhoto(store, files.list('photo'));
+  return photo ? { mime: photo.mime, bytes: files.read(photo.id) } : null;
 }
 
 export function routes(app, ctx) {
@@ -129,17 +141,16 @@ export function routes(app, ctx) {
   for (const type of ['image/jpeg', 'image/png']) app.addContentTypeParser(type, { parseAs: 'buffer' }, (request, payload, done) => done(null, payload));
   const upload = (summary, mime) => ({ bodyLimit: 10 * 1024 * 1024, schema: { tags, summary, consumes: [mime] } });
 
-  const setting = (key) => store.list('settings', { key })[0]?.value;
   const photos = () => {
     const list = files.list('photo');
-    const chosen = list.find((f) => f.id === setting('stimme.photo'))?.id ?? list[0]?.id;
+    const chosen = chosenPhoto(store, list)?.id;
     return list.map((f) => ({ id: f.id, name: f.name, created_at: f.created_at, default: f.id === chosen }));
   };
   const photo = (photoId) => {
     if (files.meta(photoId)?.kind !== 'photo') throw httpError(404, 'not found');
     return photoId;
   };
-  app.get('/photos', { schema }, photos);
+  app.get('/photos', { ...human, schema }, photos);
   app.post('/photos', { ...human, ...upload('Add a cropped photo (raw JPEG body). Metadata is removed. Humans only.', 'image/jpeg') }, (request, reply) => {
     if (!Buffer.isBuffer(request.body)) throw httpError(400, 'send a JPEG as the request body');
     files.put(stripJpeg(request.body), { name: 'photo.jpg', mime: 'image/jpeg', kind: 'photo' });
@@ -156,7 +167,7 @@ export function routes(app, ctx) {
   });
 
   const signature = () => ({ id: signatureId(store, files) });
-  app.get('/signature', { schema }, signature);
+  app.get('/signature', { ...human, schema }, signature);
   app.get('/signature/image', { ...human, schema: { tags, summary: 'The signature as PNG. Humans only.' } }, (request, reply) => {
     const png = signaturePng(ctx);
     if (!png) throw httpError(404, 'not found');
