@@ -137,7 +137,7 @@ export function routes(app, ctx) {
   }
 
   const timer = process.env.NODE_TEST_CONTEXT ? null : setInterval(async () => {
-    if (running || closing || !enabled()) return;
+    if (running || closing || !enabled() || !ctx.primary()) return;
     for (const type of ['sites', 'ba']) {
       const table = `quellen_${type}`;
       for (const { id } of store.list(table)) {

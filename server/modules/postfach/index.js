@@ -12,6 +12,10 @@ export function migrate(db) {
   createTable(db, 'postfach_accounts', ['address', 'display_name', 'username', 'password_sealed', 'smtp_host', 'smtp_port',
     'imap_host', 'imap_port', 'read_folder', 'sent_folder', 'uid_validity', 'last_uid', 'last_check_at', 'last_error']);
   // direction: in | out. source: imap | eml | send | self (way C: sent by the user outside the app).
+  // Another folder starts from the beginning, also when the change arrives by sync (module abgleich).
+  db.exec(`CREATE TRIGGER IF NOT EXISTS postfach_folder AFTER UPDATE OF read_folder ON postfach_accounts
+    WHEN old.read_folder IS NOT new.read_folder
+    BEGIN UPDATE postfach_accounts SET uid_validity = NULL, last_uid = 0 WHERE id = new.id; END`);
   // matched_by: thread | domain | manual | null (not assigned yet). The raw message lies in the file store (file_id, kind 'mail').
   createTable(db, 'postfach_mails', ['application_id', 'account_id', 'direction', 'source', 'matched_by', 'message_id',
     'in_reply_to', 'refs', 'from_addr', 'to_addr', 'subject', 'date', 'text', 'file_id', 'mappe_id']);

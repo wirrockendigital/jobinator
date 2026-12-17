@@ -103,7 +103,7 @@ async function logout() {
     </section>
     <section class="card">
       <h3>{{ t('modules') }}</h3>
-      <label v-for="m in modules" :key="m.id" class="li check">{{ t(m.id) }} <input type="checkbox" :checked="m.enabled" @change="toggle(m)" /></label>
+      <label v-for="m in modules.filter((x) => !x.alwaysOn)" :key="m.id" class="li check">{{ t(m.id) }} <input type="checkbox" :checked="m.enabled" @change="toggle(m)" /></label>
     </section>
     <section class="card">
       <h3>{{ t('apiKeys') }}</h3>
@@ -116,7 +116,7 @@ async function logout() {
         <input v-model="keyName" required :aria-label="t('keyName')" :placeholder="t('keyName')" /> <button>{{ t('create') }}</button>
       </form>
     </section>
-    <section class="card">
+    <section v-if="!session.status.desktop" class="card">
       <h3>{{ t('reenroll') }}</h3>
       <form v-if="!enrollment" class="inline" @submit.prevent="enroll">
         <input v-model="totp.password" type="password" required autocomplete="current-password" :aria-label="t('passwordOnly')" :placeholder="t('passwordOnly')" />
@@ -131,5 +131,5 @@ async function logout() {
       </form>
     </section>
   </div>
-  <button @click="logout">{{ t('logout') }}</button>
+  <button v-if="!session.status.desktop" @click="logout">{{ t('logout') }}</button>
 </template>

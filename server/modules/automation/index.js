@@ -93,6 +93,8 @@ export function routes(app, ctx) {
   async function deliver(hookId) {
     let hook = store.get(HOOKS, hookId);
     if (!hook?.active || (hook.failures >= MAX_FAILED && Date.now() < hook.failed_at + PAUSE_MS)) return;
+    // a hook that arrived by sync has no pointer here yet: start now, without a backlog
+    if (hook.last_seq == null) return note(hookId, { last_seq: db.prepare('SELECT MAX(seq) AS seq FROM changes').get().seq ?? 0 });
     const changes = db.prepare('SELECT * FROM changes WHERE seq > ? ORDER BY seq LIMIT ?').all(hook.last_seq, BATCH);
     for (const change of changes) {
       // re-read: the hook may have been changed, switched off or deleted while the last request was running
@@ -175,7 +177,7 @@ export function routes(app, ctx) {
   });
 
   const timer = process.env.NODE_TEST_CONTEXT ? null : setInterval(() => {
-    if (!busy && !closing && enabled()) run().catch((error) => console.error('automation:', error.message));
+    if (!busy && !closing && enabled() && ctx.primary()) run().catch((error) => console.error('automation:', error.message));
   }, 30_000);
   timer?.unref();
   app.addHook('onClose', async () => {

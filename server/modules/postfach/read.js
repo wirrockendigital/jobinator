@@ -121,7 +121,10 @@ async function saveMail(ctx, raw, { source, accountId, applicationId }) {
 }
 
 export async function fetchAccount(ctx, account) {
-  const { store } = ctx;
+  const { db, store } = ctx;
+  // what was read stays on this instance: written past the change log, so it never syncs or conflicts
+  const remember = (patch) => db.prepare(`UPDATE ${ACCOUNTS} SET ${Object.keys(patch).map((k) => `${k} = ?`).join(', ')} WHERE id = ?`)
+    .run(...Object.values(patch), account.id);
   const counts = { fetched: 0, assigned: 0 };
   const sameFolder = () => store.get(ACCOUNTS, account.id)?.read_folder === account.read_folder;
   let client;
@@ -138,7 +141,7 @@ export async function fetchAccount(ctx, account) {
     let lastUid = Number(account.last_uid) || 0;
     if (validity !== String(account.uid_validity)) {
       lastUid = 0;
-      store.update(ACCOUNTS, account.id, { uid_validity: validity, last_uid: 0 });
+      remember({ uid_validity: validity, last_uid: 0 });
     }
     phase = 'mailFetchFailed';
     let highestUid = lastUid;
@@ -158,7 +161,7 @@ export async function fetchAccount(ctx, account) {
         }
         if (!sameFolder()) break;
         highestUid = Math.max(highestUid, uid);
-        store.update(ACCOUNTS, account.id, { last_uid: highestUid });
+        remember({ last_uid: highestUid });
       }
     }
   } catch {
@@ -171,7 +174,7 @@ export async function fetchAccount(ctx, account) {
         lastError ??= 'mailImapLogoutFailed';
       }
     }
-    if (sameFolder()) store.update(ACCOUNTS, account.id, { last_check_at: new Date().toISOString(), last_error: lastError });
+    if (sameFolder()) remember({ last_check_at: new Date().toISOString(), last_error: lastError });
   }
   return counts;
 }
@@ -207,7 +210,7 @@ export function readRoutes(app, ctx) {
   const fetchNow = () => pending ??= fetchAll().finally(() => { pending = undefined; });
   if (!ctx.mail) {
     const timer = setInterval(() => {
-      fetchNow().catch(() => app.log.error('Postfach polling failed'));
+      if (ctx.primary()) fetchNow().catch(() => app.log.error('Postfach polling failed'));
     }, 5 * 60 * 1000).unref();
     app.addHook('onClose', async () => {
       clearInterval(timer);

@@ -22,20 +22,24 @@ const WEB = new URL('../web/dist', import.meta.url).pathname;
 
 /** @param {{ ai?: import('./ai.js').Ai, mail?: object, fetch?: typeof safeFetch, browser?: object, search?: import('./search.js').Search }} [options]
  * ai, mail, fetch, browser: tests pass stand-ins for the model, mail connections (postfach/connect.js), web fetches and the browser. */
-export async function buildApp({ dataDir = defaultDataDir(), setupCode = process.env.JOBINATOR_SETUP_CODE, now = Date.now, print = console.log, ai, wordcraftDir, mail, fetch, browser, search } = {}) {
+export async function buildApp({ dataDir = defaultDataDir(), setupCode = process.env.JOBINATOR_SETUP_CODE, desktopToken = process.env.JOBINATOR_DESKTOP_TOKEN, now = Date.now, print = console.log, ai, wordcraftDir, mail, fetch, browser, search } = {}) {
   const db = openDb(dataDir);
   for (const m of modules) m.migrate(db);
   const store = createStore(db);
-  const auth = createAuth({ db, store, now });
+  const auth = createAuth({ db, store, now, desktopToken });
   const files = createFiles(db, store, dataDir);
   const ctx = { db, store, modules, files, dataDir, ai: ai ?? createAi({ store, dataDir }), mail, browser,
     fetch: fetch ?? safeFetch,
     // Modules never call each other; they announce events here (see the contract in modules/radar/index.js).
-    bus: new EventEmitter() };
+    bus: new EventEmitter(),
+    // primary: false on a device paired with a hub, whose background services then rest (the hub does the work).
+    // sync: module abgleich replaces it; on a device it syncs with the hub now and rejects if that fails.
+    primary: () => !db.prepare("SELECT 1 FROM meta WHERE key = 'abgleich'").get(),
+    sync: async () => {} };
   ctx.search = search ?? createSearch(ctx);
 
   let setupFile;
-  if (!setupCode && auth.setupRequired()) {
+  if (!setupCode && !desktopToken && auth.setupRequired()) {
     setupFile = join(dataDir, 'setup-code');
     if (!existsSync(setupFile)) writeFileSync(setupFile, randomBytes(8).toString('hex'), { mode: 0o600, flag: 'wx' });
     setupCode = readFileSync(setupFile, 'utf8');

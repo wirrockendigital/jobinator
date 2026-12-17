@@ -38,10 +38,13 @@ const fill = (d) => run('fill', () => api(`${base.value}/documents`, { method: '
 const draft = (d) => run('draft', () => api(`${base.value}/draft`, { method: 'POST', body: { doc_type: d.doc_type, template_id: chosen[d.doc_type] } }));
 const signDoc = (doc) => run('sign', () => api(`/studio/documents/${doc.id}/signature`, { method: 'POST' }));
 const restore = (v) => run('restore', () => api(`/studio/documents/${v.id}/restore`, { method: 'POST' }));
-const asTemplate = (doc) => {
-  const name = prompt(t('templateName'));
-  if (name) run('template', () => api(`/studio/documents/${doc.id}/template`, { method: 'POST', body: { name } }));
-};
+// an inline form, not prompt(): the desktop app's window has none
+const naming = ref(null); // id of the document being saved as a template
+const templateName = ref('');
+const asTemplate = (doc) => run('template', async () => {
+  await api(`/studio/documents/${doc.id}/template`, { method: 'POST', body: { name: templateName.value } });
+  naming.value = null;
+});
 
 // attachments: selection and order are saved right away
 const selected = computed(() => state.value.options.attachments.map((id) => library.value.find((a) => a.id === id)).filter(Boolean));
@@ -96,8 +99,11 @@ const mb = (bytes) => `${(bytes / 1024 / 1024).toFixed(1)} MB`;
           <a class="btn" :href="`#/studio/edit/${d.current.file_id}`">{{ t('openWordCraft') }}</a>
           <button v-if="!d.current.signed && d.doc_type === 'anschreiben'" :disabled="!!busy" @click="signDoc(d.current)">{{ t('insertSignature') }}</button>
           <a class="btn" :href="`/api/v1/studio/documents/${d.current.id}/pdf`" target="_blank">PDF</a>
-          <button :disabled="!!busy" @click="asTemplate(d.current)">{{ t('saveAsTemplate') }}</button>
+          <button :disabled="!!busy" @click="naming = d.current.id; templateName = ''">{{ t('saveAsTemplate') }}</button>
         </p>
+        <form v-if="d.current && naming === d.current.id" class="inline" @submit.prevent="asTemplate(d.current)">
+          <input v-model="templateName" required :aria-label="t('templateName')" :placeholder="t('templateName')" /> <button :disabled="!!busy">{{ t('save') }}</button>
+        </form>
         <details v-if="d.versions.length > 1">
           <summary class="mut">{{ t('versions') }} ({{ d.versions.length }})</summary>
           <div v-for="v in [...d.versions].reverse()" :key="v.id" class="li">
