@@ -152,6 +152,12 @@ export function createAuth({ db, store, now, desktopToken }) {
       return { ok: true };
     });
 
+    // QR code of the app address, to open it on a phone; only for https, which a home screen app needs
+    app.get('/api/v1/auth/app-qr', sessionOnly, async () => {
+      const url = getSettings(store, []).app_url;
+      return { qr: url.startsWith('https://') ? await QRCode.toDataURL(url) : null };
+    });
+
     const view = ({ id, name, prefix, created_at, last_used_at }) => ({ id, name, prefix, created_at, last_used_at });
     app.get('/api/v1/keys', sessionOnly, () => store.list('api_keys').map(view));
     app.post('/api/v1/keys', { ...sessionOnly, schema: { body: body({ name: str() }) } }, (request, reply) => {

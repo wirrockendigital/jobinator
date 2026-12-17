@@ -127,3 +127,15 @@ test('secrets never reach the change log', async (t) => {
   assert.ok(!log.includes(secret));
   assert.doesNotMatch(log, /password_hash|totp_secret|key_hash/);
 });
+
+test('app QR code: only for an https address, only with a session', async (t) => {
+  const { app, call } = await signedIn(t);
+  const qr = async () => (await call('GET', '/api/v1/auth/app-qr')).body.qr;
+  await call('PATCH', '/api/v1/settings', { app_url: 'http://192.168.1.10:8743' });
+  assert.equal(await qr(), null);
+  await call('PATCH', '/api/v1/settings', { app_url: 'https://jobs.example.org' });
+  assert.match(await qr(), /^data:image\/png;base64,/);
+  const key = (await call('POST', '/api/v1/keys', { name: 'agent' })).body.key;
+  assert.equal((await call('GET', '/api/v1/auth/app-qr', undefined, { authorization: `Bearer ${key}` })).status, 403);
+  assert.equal((await app.inject({ url: '/api/v1/auth/app-qr' })).statusCode, 401);
+});

@@ -51,6 +51,19 @@ test('meetings: per application and upcoming; PUT only for appointments; deletin
   assert.equal((await call('PUT', url, { notes: 'x' })).status, 404);
 });
 
+test('a moved appointment takes its preparation along; deleting the old application keeps it', async (t) => {
+  const { call, application, appointment, post } = await setup(t);
+  const task = await appointment('2099-03-01T10:00');
+  await call('PUT', `/api/v1/gespraeche/meetings/${task.id}`, { notes: 'Fragen mitnehmen' });
+  const company = await post('companies', { name: 'Beispiel Logistik AG' });
+  const other = await post('applications', { company_id: company.id });
+  await call('PATCH', `/api/v1/tasks/${task.id}`, { application_id: other.id });
+  await call('DELETE', `/api/v1/applications/${application.id}`);
+  assert.equal((await list(call, `?application_id=${other.id}`))[0].notes, 'Fragen mitnehmen');
+  await call('DELETE', `/api/v1/applications/${other.id}`);
+  assert.equal((await list(call)).length, 0);
+});
+
 test('prepare: job, company and profile go as data; errors keep the old preparation', async (t) => {
   const { call, ai, appointment } = await setup(t);
   const task = await appointment('2099-03-01T10:00');

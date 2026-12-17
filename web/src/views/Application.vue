@@ -1,6 +1,7 @@
 <script setup>
 import { reactive, ref, onMounted, watch } from 'vue';
 import { api } from '../api.js';
+import { guard } from '../guard.js';
 import { t, fmt, eventText, STATUSES } from '../i18n.js';
 import Studio from '../modules/studio/Studio.vue';
 import MailTab from '../modules/postfach/MailTab.vue';
@@ -91,7 +92,7 @@ async function remove() {
   <template v-if="app">
     <h1>{{ app.company_name }}<template v-if="app.job_title"> · {{ app.job_title }}</template> <span class="tag">{{ t(app.status) }}</span>
     </h1>
-    <nav class="tabs"><button v-for="name in ['overview', ...(studioEnabled ? ['documents'] : []), ...(postfachEnabled ? ['mail'] : []), ...(linksEnabled ? ['links'] : []), ...(gespraecheEnabled ? ['meeting'] : []), 'history']" :key="name" :class="{ on: tab === name }" @click="tab = name">{{ t(name) }}</button></nav>
+    <nav class="tabs"><button v-for="name in ['overview', ...(studioEnabled ? ['documents'] : []), ...(postfachEnabled ? ['mail'] : []), ...(linksEnabled ? ['links'] : []), ...(gespraecheEnabled ? ['meeting'] : []), 'history']" :key="name" :class="{ on: tab === name }" @click="name !== tab && guard.ok() && (tab = name)">{{ t(name) }}</button></nav>
     <Studio v-if="tab === 'documents'" :arg="app.id" embedded />
     <MailTab v-else-if="tab === 'mail'" :application-id="app.id" @sent="run()" />
     <LinksTab v-else-if="tab === 'links'" :application-id="app.id" />
