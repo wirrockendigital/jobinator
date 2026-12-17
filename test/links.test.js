@@ -76,6 +76,9 @@ test('settings and links: the key stays secret, humans only, Shlink is called as
   assert.equal(stub.calls.length, calls); // Shlink keeps the link
   assert.deepEqual((await api('GET', '/links')).body, []);
 
+  // a new address must not receive the old key
+  assert.equal((await api('PUT', '/settings', { url: 'https://other.example.net' })).body.has_key, false);
+
   await call('PUT', '/api/v1/modules/links', { enabled: false });
   assert.equal((await api('GET', '/links')).status, 404);
 });

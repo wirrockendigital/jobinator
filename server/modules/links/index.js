@@ -140,6 +140,8 @@ export function routes(app, { store, dataDir, modules, fetch }) {
     if (key) data.secret_sealed = createSecrets(dataDir).seal(Buffer.from(key)).toString('base64');
     return store.tx(() => {
       const row = connection();
+      // the key belongs to the address it was given for: a new address without a new key drops it
+      if (row?.url && !key && new URL(row.url).origin !== parsed.origin) data.secret_sealed = null;
       return view(row ? store.update(SHLINK, row.id, data) : store.insert(SHLINK, data));
     });
   });
