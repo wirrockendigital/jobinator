@@ -69,13 +69,11 @@ async function submit(manual = false) {
           {{ t(draft.already_sent ? 'mailSendAgain' : 'mailSend') }}
         </button>
       </form>
-      <template v-else>
-        <p class="mut">{{ t(draft.account ? 'mail_password_missing' : 'mailNoAccount') }} <a class="btn" href="#/accounts">{{ t('accounts') }}</a></p>
-        <div v-if="draft.mappe" class="inline">
-          <a class="btn" :href="`/api/v1/studio/mappen/${draft.mappe.id}/pdf`" :download="draft.mappe.name">{{ t('mailDownloadMappe') }}</a>
-          <button v-if="!draft.already_sent" :disabled="busy" @click="submit(true)">{{ t('mailMarkSelf') }}</button>
-        </div>
-      </template>
+      <p v-else class="mut">{{ t(draft.account ? 'mail_password_missing' : 'mailNoAccount') }} <a class="btn" href="#/accounts">{{ t('accounts') }}</a></p>
+      <div v-if="draft.mappe && (!canSend || !draft.already_sent)" class="inline">
+        <a class="btn" :href="`/api/v1/studio/mappen/${draft.mappe.id}/pdf`" :download="draft.mappe.name">{{ t('mailDownloadMappe') }}</a>
+        <button v-if="!draft.already_sent" :disabled="busy" @click="submit(true)">{{ t('mailMarkSelf') }}</button>
+      </div>
     </template>
   </section>
 </template>

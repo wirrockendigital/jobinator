@@ -9,6 +9,7 @@ import { accountPassword, mailOf } from './connect.js';
 
 const ACCOUNTS = 'postfach_accounts';
 const MAILS = 'postfach_mails';
+const PRE_SEND = new Set(['new', 'interesting', 'in_progress', 'ready']);
 const human = { config: { sessionOnly: true } };
 const str = (maxLength, minLength = 0) => ({ type: 'string', maxLength, minLength });
 const email = { ...str(254, 1), format: 'email' };
@@ -17,7 +18,7 @@ const object = (properties, required = []) => ({ type: 'object', additionalPrope
 const accountFields = {
   address: email, display_name: str(200), username: str(500, 1), password: str(4096),
   smtp_host: str(253, 1), smtp_port: port, imap_host: str(253, 1), imap_port: port,
-  read_folder: str(500, 1), sent_folder: str(500, 1),
+  read_folder: str(500, 1), sent_folder: { ...str(500), type: ['string', 'null'] },
 };
 const manualFields = { mappe_id: str(64, 1), to: email, subject: str(998) };
 
@@ -60,7 +61,8 @@ export function sendRoutes(app, ctx) {
     return row;
   }
 
-  const alreadySent = (id) => store.list(MAILS, { application_id: id, direction: 'out' }).length > 0;
+  const alreadySent = (id) => store.list(MAILS, { application_id: id, direction: 'out' })
+    .some(({ source }) => source === 'send' || source === 'self');
   const inStudio = () => getSettings(store, modules).modules.studio;
   function applicationMappe(id, applicationId) {
     if (!inStudio()) throw httpError(404, 'module_disabled');
@@ -71,6 +73,7 @@ export function sendRoutes(app, ctx) {
 
   function accountChanges({ password, ...fields }) {
     if (password) fields.password_sealed = createSecrets(dataDir).seal(Buffer.from(password)).toString('base64');
+    if (fields.sent_folder === '') fields.sent_folder = null;
     return fields;
   }
 
@@ -89,8 +92,9 @@ export function sendRoutes(app, ctx) {
   function recordSent(id, fields) {
     return store.tx(() => {
       const mail = store.insert(MAILS, { application_id: id, direction: 'out', ...fields });
-      if (store.get('applications', id)) {
-        updateRecord(store, 'applications', id, { status: 'sent' });
+      const application = store.get('applications', id);
+      if (application) {
+        if (PRE_SEND.has(application.status)) updateRecord(store, 'applications', id, { status: 'sent' });
         createRecord(store, 'events', {
           application_id: id, type: fields.source === 'self' ? 'mail_self' : 'mail_out', text: fields.subject ?? null,
         });
@@ -105,16 +109,24 @@ export function sendRoutes(app, ctx) {
     ...human, schema: { body: object(accountFields, ['address', 'smtp_host', 'smtp_port', 'imap_host', 'imap_port']) },
   }, (request, reply) => {
     const account = store.insert(ACCOUNTS, {
-      username: request.body.address, read_folder: 'INBOX', sent_folder: 'Sent', ...accountChanges(request.body),
+      username: request.body.address, read_folder: 'INBOX', sent_folder: null, ...accountChanges(request.body),
     });
     return reply.code(201).send(accountView(account));
   });
   app.patch('/accounts/:id', { ...human, schema: { body: object(accountFields) } }, (request) => {
     const account = get(ACCOUNTS, request.params.id);
-    return accountView(store.update(ACCOUNTS, account.id, accountChanges(request.body)));
+    const changes = accountChanges(request.body);
+    if (changes.read_folder !== undefined && changes.read_folder !== account.read_folder) {
+      Object.assign(changes, { uid_validity: null, last_uid: 0 });
+    }
+    return accountView(store.update(ACCOUNTS, account.id, changes));
   });
   app.delete('/accounts/:id', human, (request, reply) => {
-    if (!store.remove(ACCOUNTS, request.params.id)) throw httpError(404, 'not found');
+    store.tx(() => {
+      const account = get(ACCOUNTS, request.params.id);
+      store.update(ACCOUNTS, account.id, { password_sealed: null });
+      store.remove(ACCOUNTS, account.id);
+    });
     return reply.code(204).send();
   });
   app.post('/accounts/:id/test', human, async (request, reply) => {
@@ -174,6 +186,7 @@ export function sendRoutes(app, ctx) {
       const file = files.put(raw, { name: 'mail.eml', mime: 'message/rfc822', kind: 'mail' });
       const ok = await sendMail(account, { envelope: message.getEnvelope(), raw });
       if (!ok) {
+        if (!mappe.final) store.update('studio_mappen', mappe.id, { final: false });
         files.remove(file.id);
         rmSync(join(dataDir, 'files', file.id), { force: true });
         return reply.code(502).send({ error: 'smtp_failed' });
@@ -190,7 +203,8 @@ export function sendRoutes(app, ctx) {
         client.on?.('error', () => {}); // ImapFlow also reports command failures through their promises.
         await client.connect();
         try {
-          if (await client.append(account.sent_folder, raw, ['\\Seen']) === false) last_error = 'imap_append_failed';
+          const folder = account.sent_folder || (await client.list()).find((entry) => entry.specialUse === '\\Sent')?.path || 'Sent';
+          if (await client.append(folder, raw, ['\\Seen']) === false) last_error = 'imap_append_failed';
         } finally {
           await client.logout();
         }

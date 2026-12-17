@@ -42,7 +42,8 @@ function application(store, id) {
 
 function mailEvent(store, mail) {
   store.insert('events', {
-    application_id: mail.application_id, at: new Date().toISOString(), type: 'mail_in', text: mail.subject,
+    application_id: mail.application_id, at: new Date().toISOString(),
+    type: mail.direction === 'out' ? 'mail_out' : 'mail_in', text: mail.subject,
   });
 }
 
@@ -115,6 +116,7 @@ async function saveMail(ctx, raw, { source, accountId, applicationId }) {
 export async function fetchAccount(ctx, account) {
   const { store } = ctx;
   const counts = { fetched: 0, assigned: 0 };
+  const sameFolder = () => store.get(ACCOUNTS, account.id)?.read_folder === account.read_folder;
   let client;
   let lastError = null;
   let phase = 'mailImapConnectionFailed';
@@ -124,6 +126,7 @@ export async function fetchAccount(ctx, account) {
     await client.connect();
     phase = 'mailImapFolderFailed';
     const mailbox = await client.mailboxOpen(account.read_folder || 'INBOX', { readOnly: true });
+    if (!sameFolder()) return counts;
     const validity = String(mailbox.uidValidity);
     let lastUid = Number(account.last_uid) || 0;
     if (validity !== String(account.uid_validity)) {
@@ -135,6 +138,7 @@ export async function fetchAccount(ctx, account) {
     if (mailbox.uidNext == null || mailbox.uidNext > lastUid + 1) {
       // ImapFlow translates source:true to BODY.PEEK[], leaving the Seen flag alone.
       for await (const { uid, source } of client.fetch(`${lastUid + 1}:*`, { uid: true, source: true }, { uid: true })) {
+        if (!sameFolder()) break;
         if (uid <= lastUid) continue; // An IMAP range ending in * can also run backwards.
         try {
           const { mail, created } = await saveMail(ctx, source, { source: 'imap', accountId: account.id });
@@ -142,16 +146,16 @@ export async function fetchAccount(ctx, account) {
             counts.fetched++;
             if (mail.application_id) counts.assigned++;
           }
-          highestUid = Math.max(highestUid, uid);
         } catch {
-          lastError = phase;
+          lastError = 'mail_parse_failed';
         }
+        if (!sameFolder()) break;
+        highestUid = Math.max(highestUid, uid);
+        store.update(ACCOUNTS, account.id, { last_uid: highestUid });
       }
     }
-    // Advance only after a complete fetch. On retry, saved messages are recognized as duplicates.
-    if (!lastError) store.update(ACCOUNTS, account.id, { last_uid: highestUid });
   } catch {
-    lastError = phase;
+    lastError ??= phase;
   } finally {
     if (client) {
       try { await client.logout(); }
@@ -160,7 +164,7 @@ export async function fetchAccount(ctx, account) {
         lastError ??= 'mailImapLogoutFailed';
       }
     }
-    store.update(ACCOUNTS, account.id, { last_check_at: new Date().toISOString(), last_error: lastError });
+    if (sameFolder()) store.update(ACCOUNTS, account.id, { last_check_at: new Date().toISOString(), last_error: lastError });
   }
   return counts;
 }

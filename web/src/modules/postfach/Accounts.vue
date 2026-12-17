@@ -8,7 +8,7 @@ defineOptions({ inheritAttrs: false });
 const path = '/postfach/accounts';
 const empty = () => ({
   address: '', display_name: '', username: '', password: '',
-  smtp_host: '', smtp_port: 587, imap_host: '', imap_port: 993, read_folder: 'INBOX', sent_folder: 'Sent',
+  smtp_host: '', smtp_port: 587, imap_host: '', imap_port: 993, read_folder: 'INBOX', sent_folder: '',
 });
 const accounts = ref([]);
 const editing = ref(null);
@@ -113,7 +113,7 @@ function remove(account) {
         <label>{{ t('mailPort') }} <input v-model.number="form.imap_port" type="number" class="w8" min="1" max="65535" required /></label>
       </div>
       <label>{{ t('mailReadFolder') }} <input v-model.trim="form.read_folder" required maxlength="500" /></label>
-      <label>{{ t('mailSentFolder') }} <input v-model.trim="form.sent_folder" required maxlength="500" /></label>
+      <label>{{ t('mailSentFolder') }} <input v-model.trim="form.sent_folder" :placeholder="t('mailSentFolderAuto')" maxlength="500" /></label>
       <div class="inline">
         <button class="p" :disabled="busy">{{ t('save') }}</button>
         <button v-if="editing" type="button" :disabled="busy" @click="edit()">{{ t('mailNewAccount') }}</button>

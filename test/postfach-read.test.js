@@ -154,27 +154,51 @@ test('a failed account does not stop the next account or leak connection errors'
   assert.equal(ctx.store.get('postfach_accounts', failed.id).last_error, null);
 });
 
-test('a failed message is retried and does not block the rest of the batch', async (t) => {
-  let first = null;
+test('the UID advances past an unreadable mail and the next fetch only asks for newer UIDs', async (t) => {
+  const ranges = [];
+  let uidNext = 3;
   const ctx = await fixture(t, () => ({
     async connect() {},
-    async mailboxOpen() { return { uidValidity: 1n, uidNext: 3 }; },
+    async mailboxOpen() { return { uidValidity: 1n, uidNext }; },
     async *fetch(range) {
-      assert.equal(range, '1:*');
-      yield { uid: 1, source: first };
-      yield { uid: 2, source: eml('second') };
+      ranges.push(range);
+      if (range === '1:*') {
+        yield { uid: 1, source: null };
+        assert.equal(ctx.store.get('postfach_accounts', account.id).last_uid, 1);
+        yield { uid: 2, source: eml('second') };
+      } else {
+        yield { uid: 3, source: eml('third') };
+      }
     },
     async logout() {},
   }));
   const account = ctx.account();
   assert.deepEqual((await ctx.call('POST', `${MAIL}/fetch`)).body, { fetched: 1, assigned: 0 });
-  assert.equal(ctx.store.get('postfach_accounts', account.id).last_uid, 0);
-  assert.equal(ctx.store.get('postfach_accounts', account.id).last_error, 'mailFetchFailed');
-
-  first = eml('first');
-  assert.deepEqual((await ctx.call('POST', `${MAIL}/fetch`)).body, { fetched: 1, assigned: 0 });
   assert.equal(ctx.store.get('postfach_accounts', account.id).last_uid, 2);
+  assert.equal(ctx.store.get('postfach_accounts', account.id).last_error, 'mail_parse_failed');
+
+  uidNext = 4;
+  assert.deepEqual((await ctx.call('POST', `${MAIL}/fetch`)).body, { fetched: 1, assigned: 0 });
+  assert.deepEqual(ranges, ['1:*', '3:*']);
+  assert.equal(ctx.store.get('postfach_accounts', account.id).last_uid, 3);
   assert.equal(ctx.store.get('postfach_accounts', account.id).last_error, null);
+});
+
+test('changing the read folder during a fetch keeps the new cursor reset', async (t) => {
+  const ctx = await fixture(t, () => ({
+    async connect() {},
+    async mailboxOpen() { return { uidValidity: 1n }; },
+    async *fetch() {
+      yield { uid: 1, source: eml('before-change') };
+      assert.equal((await ctx.call('PATCH', `${MAIL}/accounts/${account.id}`, { read_folder: 'Neuer Ordner' })).status, 200);
+      yield { uid: 2, source: eml('after-change') };
+    },
+    async logout() {},
+  }));
+  const account = ctx.account();
+  assert.deepEqual((await ctx.call('POST', `${MAIL}/fetch`)).body, { fetched: 1, assigned: 0 });
+  const updated = ctx.store.get('postfach_accounts', account.id);
+  assert.deepEqual([updated.read_folder, updated.uid_validity, updated.last_uid], ['Neuer Ordner', null, 0]);
 });
 
 test('EML import matches automatically or records a manual assignment and preserves the raw mail', async (t) => {
@@ -203,7 +227,9 @@ test('EML import matches automatically or records a manual assignment and preser
 
   assert.deepEqual(await ctx.importEml(html, other), { status: 200, body: incoming.body });
   assert.equal((await ctx.thread(other)).body.length, 0);
-  assert.equal(ctx.store.list('events', { application_id: id, type: 'mail_in' }).length, 2);
+  assert.equal(ctx.store.list('events', { application_id: id, type: 'mail_in' }).length, 1);
+  const [outEvent] = ctx.store.list('events', { application_id: id, type: 'mail_out' });
+  assert.equal(outEvent?.text, outgoing.body.subject);
   assert.equal(ctx.store.list('files', { kind: 'mail' }).length, 2);
 
   const file = `/api/v1/files/${incoming.body.file_id}`;

@@ -43,10 +43,10 @@ async function setup(t, overrides = {}) {
   return { ...ctx, db, store, files, sent, appended, logins };
 }
 
-async function makeAccount({ call }) {
+async function makeAccount({ call }, overrides = {}) {
   const result = await call('POST', ACCOUNTS, {
     address: FROM, password: APP_PASSWORD,
-    smtp_host: 'smtp.example.com', smtp_port: 587, imap_host: 'imap.example.com', imap_port: 993, sent_folder: 'Bewerbungen',
+    smtp_host: 'smtp.example.com', smtp_port: 587, imap_host: 'imap.example.com', imap_port: 993, sent_folder: 'Bewerbungen', ...overrides,
   });
   assert.equal(result.status, 201);
   return result.body;
@@ -90,7 +90,20 @@ test('account credentials are sealed, kept on an empty patch and omitted from re
   assert.deepEqual(sent[0].envelope.to, [FROM]);
   assert.equal((await call('DELETE', `${ACCOUNTS}/${account.id}`)).status, 204);
   assert.deepEqual((await call('GET', ACCOUNTS)).body, []);
-  assert.ok(db.prepare('SELECT deleted_at FROM postfach_accounts WHERE id = ?').get(account.id).deleted_at);
+  const removed = db.prepare('SELECT deleted_at, password_sealed FROM postfach_accounts WHERE id = ?').get(account.id);
+  assert.ok(removed.deleted_at);
+  assert.equal(removed.password_sealed, null);
+});
+
+test('changing the read folder resets only its IMAP cursor', async (t) => {
+  const ctx = await setup(t);
+  const account = await makeAccount(ctx);
+  ctx.store.update('postfach_accounts', account.id, { uid_validity: '23', last_uid: 16 });
+  const url = `${ACCOUNTS}/${account.id}`;
+  const unchanged = await ctx.call('PATCH', url, { read_folder: account.read_folder, display_name: 'Beispiel' });
+  assert.deepEqual([unchanged.status, unchanged.body.uid_validity, unchanged.body.last_uid], [200, '23', 16]);
+  const changed = await ctx.call('PATCH', url, { read_folder: 'Bewerbungsantworten' });
+  assert.deepEqual([changed.status, changed.body.read_folder, changed.body.uid_validity, changed.body.last_uid], [200, 'Bewerbungsantworten', null, 0]);
 });
 
 test('SMTP sends the latest attached PDF, stores and appends the identical .eml, and requires again on repeat', async (t) => {
@@ -139,8 +152,11 @@ test('SMTP sends the latest attached PDF, stores and appends the identical .eml,
 
   assert.deepEqual(await call('POST', `${path}/send`, body), { status: 409, body: { error: 'already_sent' } });
   assert.equal((await call('GET', `${path}/draft`)).body.already_sent, true);
+  assert.equal((await call('PATCH', `/api/v1/applications/${application.id}`, { status: 'interview' })).status, 200);
   assert.equal((await call('POST', `${path}/send`, { ...body, again: true })).status, 201);
   assert.equal(sent.length, 2);
+  assert.equal(store.get('applications', application.id).status, 'interview');
+  assert.equal(store.list('events', { application_id: application.id, type: 'mail_out' }).length, 2);
 });
 
 test('API keys cannot send, mark as sent, configure accounts, or read the draft; disabled postfach returns 404', async (t) => {
@@ -150,13 +166,27 @@ test('API keys cannot send, mark as sent, configure accounts, or read the draft;
   const path = `${POSTFACH}/applications/fake`;
   for (const [method, url] of [
     ['POST', `${path}/send`], ['POST', `${path}/sent-manually`], ['GET', `${path}/draft`],
-    ['POST', ACCOUNTS], ['PATCH', `${ACCOUNTS}/fake`], ['POST', `${ACCOUNTS}/fake/test`],
+    ['POST', ACCOUNTS], ['PATCH', `${ACCOUNTS}/fake`], ['DELETE', `${ACCOUNTS}/fake`], ['POST', `${ACCOUNTS}/fake/test`],
   ]) assert.deepEqual(await call(method, url, undefined, auth), { status: 403, body: { error: 'human_only' } });
 
   assert.equal((await call('PUT', '/api/v1/modules/postfach', { enabled: false })).status, 200);
   for (const headers of [undefined, auth]) {
     assert.deepEqual(await call('POST', `${path}/send`, undefined, headers), { status: 404, body: { error: 'module_disabled' } });
   }
+});
+
+test('an imported outgoing EML still allows marking the application as sent', async (t) => {
+  const ctx = await setup(t);
+  await makeAccount(ctx);
+  const application = await makeApplication(ctx);
+  const mappe = await makeMappe(ctx, application);
+  const path = `${POSTFACH}/applications/${application.id}`;
+  const raw = Buffer.from(`From: ${FROM}\r\nTo: ${TO}\r\nSubject: Fiktive Bewerbung\r\n\r\nFiktiver Text.\r\n`);
+  const imported = await ctx.call('POST', `${path}/import-eml`, raw, { 'content-type': 'message/rfc822' });
+  assert.deepEqual([imported.status, imported.body.direction, imported.body.source], [201, 'out', 'eml']);
+  assert.equal((await ctx.call('GET', `${path}/draft`)).body.already_sent, false);
+  assert.equal((await ctx.call('POST', `${path}/sent-manually`, { mappe_id: mappe.id })).status, 201);
+  assert.equal((await ctx.call('GET', `${path}/draft`)).body.already_sent, true);
 });
 
 test('manual sending works without a mail account and leaves the PDF available in Studio', async (t) => {
@@ -208,6 +238,33 @@ test('IMAP errors stay out of responses and history while SMTP success is record
   assert.equal(sent.length, 1);
 });
 
+test('IMAP uses its special-use sent folder or falls back to Sent when the account leaves it blank', async (t) => {
+  let folders = [{ path: 'Lokaler Ordner' }, { path: 'Gesendet', specialUse: '\\Sent' }];
+  const appended = [];
+  const ctx = await setup(t, {
+    imap: () => ({
+      async connect() {},
+      async list() { return folders; },
+      async append(path) { appended.push(path); },
+      async logout() {},
+    }),
+  });
+  const account = await makeAccount(ctx, { sent_folder: undefined });
+  assert.equal(account.sent_folder, null);
+  const { call } = ctx;
+  const accountUrl = `${ACCOUNTS}/${account.id}`;
+  assert.equal((await call('PATCH', accountUrl, { sent_folder: 'Eigen' })).body.sent_folder, 'Eigen');
+  assert.equal((await call('PATCH', accountUrl, { sent_folder: '' })).body.sent_folder, null);
+  const application = await makeApplication(ctx);
+  const mappe = await makeMappe(ctx, application);
+  const path = `${POSTFACH}/applications/${application.id}/send`;
+  const payload = { account_id: account.id, mappe_id: mappe.id, to: TO, subject: 'Fiktive Bewerbung', text: '' };
+  assert.equal((await call('POST', path, payload)).body.last_error, null);
+  folders = [{ path: 'Lokaler Ordner' }];
+  assert.equal((await call('POST', path, { ...payload, again: true })).body.last_error, null);
+  assert.deepEqual(appended, ['Gesendet', 'Sent']);
+});
+
 test('SMTP failure is sanitized, leaves no outgoing mail, and permits retry', async (t) => {
   const ctx = await setup(t, { smtp: () => ({ async sendMail() { throw new Error(APP_PASSWORD); } }) });
   const { call, store, files, appended } = ctx;
@@ -219,7 +276,10 @@ test('SMTP failure is sanitized, leaves no outgoing mail, and permits retry', as
   const failure = { status: 502, body: { error: 'smtp_failed' } };
   assert.deepEqual(await call('POST', `${ACCOUNTS}/${account.id}/test`), failure);
   assert.deepEqual(await call('POST', path, payload), failure);
+  assert.equal(store.get('studio_mappen', mappe.id).final, 0);
+  assert.equal((await call('POST', `/api/v1/studio/mappen/${mappe.id}/final`)).status, 200);
   assert.deepEqual(await call('POST', path, payload), failure);
+  assert.equal(store.get('studio_mappen', mappe.id).final, 1);
   assert.equal(store.get('postfach_accounts', account.id).last_error, 'smtp_failed');
   assert.equal(store.get('applications', application.id).status, 'new');
   assert.deepEqual(store.list('postfach_mails'), []);
