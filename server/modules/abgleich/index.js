@@ -376,6 +376,8 @@ export function routes(app, ctx) {
     if (!['http:', 'https:'].includes(url?.protocol) || url.username || url.password || url.search || url.hash) {
       return reply.code(400).send({ error: 'invalid url' });
     }
+    // pairing hands over the key for all credentials: never in the clear across a network
+    if (url.protocol === 'http:' && !['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)) return reply.code(400).send({ error: 'https needed' });
     if (connecting) return reply.code(409).send({ error: 'busy' });
     connecting = true;
     try {

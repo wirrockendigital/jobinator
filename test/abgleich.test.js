@@ -9,7 +9,7 @@ import { createStore, SCHEMA_VERSION } from '../server/db.js';
 import { createFiles } from '../server/files.js';
 import { createSecrets } from '../server/secrets.js';
 
-const HUB = 'http://192.168.1.10:8743';
+const HUB = 'https://192.168.1.10:8743';
 const API = '/api/v1/abgleich';
 
 const mail = {
@@ -66,6 +66,8 @@ test('pairing: wrong and used codes, five tries, a device with data, another sch
   for (let i = 0; i < 5; i++) await pair('nope');
   assert.equal((await pair(code)).statusCode, 401); // used up
 
+  const plain = await device.abgleich('POST', '/connect', { url: 'http://192.168.1.10:8743', code: 'nope', name: 'Testrechner' });
+  assert.equal(plain.status, 400);
   const wrong = await device.abgleich('POST', '/connect', { url: HUB, code: 'nope', name: 'Testrechner' });
   assert.deepEqual([wrong.status, wrong.body], [502, { error: 'wrong code' }]);
   net.down = true;
