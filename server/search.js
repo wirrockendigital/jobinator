@@ -8,8 +8,9 @@
  * @typedef {{ search(query: string, options?: { count?: number }): Promise<SearchHit[]> }} Search
  */
 
-import { parseDocument } from 'htmlparser2';
-import { findAll, textContent } from 'domutils';
+import { DomUtils, parseDocument } from 'htmlparser2';
+
+const { findAll, textContent } = DomUtils;
 import { setSetting, httpError } from './records.js';
 
 const setting = (store, key) => store.list('settings', { key })[0]?.value ?? '';
