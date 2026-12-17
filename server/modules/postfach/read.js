@@ -1,2 +1,247 @@
-// Reading (stage 3b): fetch the application address, .eml import, matching to applications. See the brief of stage 3b.
-export function readRoutes(app, ctx) {} // eslint-disable-line no-unused-vars
+import { createHash } from 'node:crypto';
+import { rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { domainToASCII } from 'node:url';
+import { simpleParser } from 'mailparser';
+import { CLOSED } from '../../entities.js';
+import { getSettings, httpError } from '../../records.js';
+import { accountPassword, mailOf } from './connect.js';
+
+const EML = 'message/rfc822';
+const MAILS = 'postfach_mails';
+const ACCOUNTS = 'postfach_accounts';
+const TEXT_LIMIT = 100 * 1024;
+const PARSE_OPTIONS = { skipImageLinks: true, skipTextToHtml: true };
+
+const FREEMAIL = new Set([
+  'gmail.com', 'googlemail.com', 'gmx.net', 'web.de', 'icloud.com', 'me.com', 'mac.com',
+  'msn.com', 'ymail.com', 'rocketmail.com', 't-online.de', 'magenta.de', 'freenet.de',
+  'arcor.de', 'vodafone.de', 'online.de', 'bluewin.ch', 'sunrise.ch',
+  'aol.com', 'aol.de', 'mail.de', 'mail.com', 'email.de', 'proton.me', 'protonmail.com',
+  'protonmail.ch', 'pm.me', 'tuta.com', 'tuta.io', 'tutanota.com', 'fastmail.com',
+  'posteo.de', 'mailbox.org', 'hey.com', 'zoho.com', 'zohomail.eu', 'yandex.ru', 'yandex.com', 'mail.ru',
+]);
+const isFreemail = (domain) => FREEMAIL.has(domain)
+  || /^(gmx|yahoo|hotmail|outlook|live)\.(com|net|de|at|ch|fr|it|es|co\.uk|co\.jp|com\.au|ca|nl|be|com\.br|com\.mx)$/.test(domain);
+
+const domainOf = (address) => address?.includes('@') ? domainToASCII(address.split('@').at(-1).trim().replace(/\.$/, '')) : '';
+function websiteDomain(website) {
+  try {
+    const url = new URL(website.includes('://') ? website : `https://${website}`);
+    return url.hostname.replace(/^www\./, '').replace(/\.$/, '');
+  } catch {
+    return '';
+  }
+}
+
+function application(store, id) {
+  const row = store.get('applications', id);
+  if (!row) throw httpError(404, 'application not found');
+  return row;
+}
+
+function mailEvent(store, mail) {
+  store.insert('events', {
+    application_id: mail.application_id, at: new Date().toISOString(), type: 'mail_in', text: mail.subject,
+  });
+}
+
+function match(store, { in_reply_to, refs, from_addr }) {
+  for (const id of [in_reply_to, ...refs.toReversed()]) {
+    if (!id) continue;
+    const original = store.list(MAILS, { message_id: id })
+      .find((mail) => mail.application_id && store.get('applications', mail.application_id));
+    if (original) return { application_id: original.application_id, matched_by: 'thread' };
+  }
+
+  const domain = domainOf(from_addr);
+  if (!domain || isFreemail(domain)) return {};
+  const companies = new Set(store.list('companies')
+    .filter((company) => company.website && websiteDomain(company.website) === domain).map((company) => company.id));
+  for (const contact of store.list('contacts')) {
+    if (domainOf(contact.email) === domain) companies.add(contact.company_id);
+  }
+  const matches = store.list('applications').filter((row) => companies.has(row.company_id) && !CLOSED.includes(row.status));
+  return matches.length === 1 ? { application_id: matches[0].id, matched_by: 'domain' } : {};
+}
+
+async function saveMail(ctx, raw, { source, accountId, applicationId }) {
+  const { store, files } = ctx;
+  if (!Buffer.isBuffer(raw) || !raw.length) throw httpError(400, 'empty mail');
+  const parsed = await simpleParser(raw, PARSE_OPTIONS);
+  if (source === 'eml' && !parsed.headers.size) throw httpError(400, 'invalid mail');
+  const refs = [].concat(parsed.references ?? []);
+  const from = parsed.from?.value[0]?.address ?? null;
+  let text = parsed.text;
+  if (!text && parsed.html) {
+    // Mailparser only converts some HTML parts automatically. Convert the extracted HTML as a single part.
+    const htmlOnly = 'Content-Type: text/html; charset=utf-8\r\n\r\n' + parsed.html.slice(0, 1024 * 1024);
+    text = (await simpleParser(htmlOnly, PARSE_OPTIONS)).text;
+  }
+
+  let file;
+  try {
+    return store.tx(() => {
+      if (applicationId) application(store, applicationId);
+      const messageId = parsed.messageId || null;
+      const duplicate = messageId
+        ? store.list(MAILS, { message_id: messageId })[0]
+        : store.list('files', { kind: 'mail', sha256: createHash('sha256').update(raw).digest('hex') })
+          .map(({ id }) => store.list(MAILS, { file_id: id })[0]).find(Boolean);
+      if (duplicate) return { mail: duplicate, created: false };
+
+      const own = source === 'eml' && from && store.list(ACCOUNTS).find((row) => row.address?.toLowerCase() === from.toLowerCase());
+      const assigned = applicationId ? { application_id: applicationId, matched_by: 'manual' }
+        : match(store, { in_reply_to: parsed.inReplyTo, refs, from_addr: from });
+      const bytes = Buffer.from((text ?? '').slice(0, TEXT_LIMIT));
+      file = files.put(raw, { name: 'mail.eml', mime: EML, kind: 'mail' });
+      const mail = store.insert(MAILS, {
+        ...assigned, account_id: accountId ?? own?.id, direction: own ? 'out' : 'in', source,
+        message_id: messageId, in_reply_to: parsed.inReplyTo, refs: JSON.stringify(refs),
+        from_addr: from, to_addr: [].concat(parsed.to ?? []).map((to) => to.text).join(', ') || null,
+        subject: parsed.subject, date: parsed.date?.toISOString() ?? new Date().toISOString(),
+        text: new TextDecoder().decode(bytes.subarray(0, TEXT_LIMIT), { stream: true }), file_id: file.id,
+      });
+      if (mail.application_id) mailEvent(store, mail);
+      return { mail, created: true };
+    });
+  } catch (error) {
+    // The transaction rolls back metadata, but the file store has already written the bytes.
+    if (file) rmSync(join(ctx.dataDir, 'files', file.id), { force: true });
+    throw error;
+  }
+}
+
+export async function fetchAccount(ctx, account) {
+  const { store } = ctx;
+  const counts = { fetched: 0, assigned: 0 };
+  let client;
+  let lastError = null;
+  let phase = 'mailImapConnectionFailed';
+  try {
+    client = mailOf(ctx).imap(account, accountPassword(ctx, account));
+    client.on?.('error', () => {}); // ImapFlow also reports command failures through their promises.
+    await client.connect();
+    phase = 'mailImapFolderFailed';
+    const mailbox = await client.mailboxOpen(account.read_folder || 'INBOX', { readOnly: true });
+    const validity = String(mailbox.uidValidity);
+    let lastUid = Number(account.last_uid) || 0;
+    if (validity !== String(account.uid_validity)) {
+      lastUid = 0;
+      store.update(ACCOUNTS, account.id, { uid_validity: validity, last_uid: 0 });
+    }
+    phase = 'mailFetchFailed';
+    let highestUid = lastUid;
+    if (mailbox.uidNext == null || mailbox.uidNext > lastUid + 1) {
+      // ImapFlow translates source:true to BODY.PEEK[], leaving the Seen flag alone.
+      for await (const { uid, source } of client.fetch(`${lastUid + 1}:*`, { uid: true, source: true }, { uid: true })) {
+        if (uid <= lastUid) continue; // An IMAP range ending in * can also run backwards.
+        try {
+          const { mail, created } = await saveMail(ctx, source, { source: 'imap', accountId: account.id });
+          if (created) {
+            counts.fetched++;
+            if (mail.application_id) counts.assigned++;
+          }
+          highestUid = Math.max(highestUid, uid);
+        } catch {
+          lastError = phase;
+        }
+      }
+    }
+    // Advance only after a complete fetch. On retry, saved messages are recognized as duplicates.
+    if (!lastError) store.update(ACCOUNTS, account.id, { last_uid: highestUid });
+  } catch {
+    lastError = phase;
+  } finally {
+    if (client) {
+      try { await client.logout(); }
+      catch {
+        client.close?.();
+        lastError ??= 'mailImapLogoutFailed';
+      }
+    }
+    store.update(ACCOUNTS, account.id, { last_check_at: new Date().toISOString(), last_error: lastError });
+  }
+  return counts;
+}
+
+function mailView(mail, auth) {
+  const { from_addr: from, to_addr: to, subject, date, application_id, matched_by, direction } = mail;
+  const meta = { from, to, subject, date, application_id, matched_by, direction };
+  return auth === 'session' ? { ...meta, id: mail.id, text: mail.text, file_id: mail.file_id, source: mail.source } : meta;
+}
+
+export function readRoutes(app, ctx) {
+  const { store, files } = ctx;
+  const schema = { tags: ['postfach'] };
+  const human = { config: { sessionOnly: true }, schema };
+  const mails = (id, auth) => store.list(MAILS, { application_id: id })
+    .sort((a, b) => Date.parse(a.date ?? a.created_at) - Date.parse(b.date ?? b.created_at))
+    .map((mail) => mailView(mail, auth));
+
+  async function fetchAll() {
+    const result = { fetched: 0, assigned: 0 };
+    if (getSettings(store, ctx.modules).modules.postfach) {
+      for (const account of store.list(ACCOUNTS)) {
+        if (!account.password_sealed || !account.imap_host) continue;
+        const { fetched, assigned } = await fetchAccount(ctx, account);
+        result.fetched += fetched;
+        result.assigned += assigned;
+      }
+    }
+    return result;
+  }
+
+  let pending;
+  const fetchNow = () => pending ??= fetchAll().finally(() => { pending = undefined; });
+  if (!ctx.mail) {
+    const timer = setInterval(() => {
+      fetchNow().catch(() => app.log.error('Postfach polling failed'));
+    }, 5 * 60 * 1000).unref();
+    app.addHook('onClose', async () => {
+      clearInterval(timer);
+      await pending;
+    });
+  }
+
+  const getMail = (id) => {
+    const mail = store.get(MAILS, id);
+    if (!mail) throw httpError(404, 'mail not found');
+    return mail;
+  };
+
+  app.post('/fetch', human, fetchNow);
+  app.get('/applications/:id/mails', { schema }, (request) => {
+    application(store, request.params.id);
+    return mails(request.params.id, request.auth);
+  });
+  app.get('/unassigned', { schema }, (request) => mails(null, request.auth));
+  app.get('/mails/:id/eml', human, (request, reply) => {
+    const mail = getMail(request.params.id);
+    if (!mail.file_id) throw httpError(404, 'EML not found');
+    return reply.type(EML).header('content-disposition', 'attachment; filename="mail.eml"').send(files.read(mail.file_id));
+  });
+  app.post('/mails/:id/assign', {
+    ...human,
+    schema: { ...schema, body: {
+      type: 'object', additionalProperties: false, required: ['application_id'],
+      properties: { application_id: { type: 'string', minLength: 1, maxLength: 64 } },
+    } },
+  }, (request) => store.tx(() => {
+    const mail = getMail(request.params.id);
+    const id = request.body.application_id;
+    application(store, id);
+    const updated = store.update(MAILS, mail.id, { application_id: id, matched_by: 'manual' });
+    if (mail.application_id !== id) mailEvent(store, updated);
+    return mailView(updated, request.auth);
+  }));
+
+  app.addContentTypeParser(EML, { parseAs: 'buffer' }, (request, payload, done) => done(null, payload));
+  const options = { ...human, bodyLimit: 25 * 1024 * 1024, schema: { ...schema, consumes: [EML] } };
+  const importEml = async (request, reply) => {
+    const { mail, created } = await saveMail(ctx, request.body, { source: 'eml', applicationId: request.params.id });
+    return reply.code(created ? 201 : 200).send(mailView(mail, request.auth));
+  };
+  app.post('/applications/:id/import-eml', options, importEml);
+  app.post('/import-eml', options, importEml);
+}

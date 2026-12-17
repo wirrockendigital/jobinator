@@ -89,8 +89,27 @@ const WORDS = {
   usePhoto: ['Ausschnitt speichern', 'Save crop'], isDefault: ['Standard', 'Default'], makeDefault: ['Als Standard', 'Make default'],
   signature: ['Unterschrift', 'Signature'], signatureHint: ['Mit Maus oder Finger zeichnen. Die KI bekommt sie nie; eingesetzt wird sie nur per Klick.', 'Draw with mouse or finger. The AI never gets it; it is only placed by a click.'],
   drawHere: ['Zeichenfläche für die Unterschrift', 'Drawing area for the signature'], clear: ['Leeren', 'Clear'], uploadSignature: ['Oder Foto hochladen (weißes Papier)', 'Or upload a photo (white paper)'],
+  mailThread: ['Mailverlauf', 'Mail thread'], mailIncoming: ['Eingang', 'Incoming'], mailOutgoing: ['Ausgang', 'Outgoing'],
+  mailNoSubject: ['Ohne Betreff', 'No subject'], mailDownloadEml: ['.eml herunterladen', 'Download .eml'],
+  mailDrop: ['.eml hierher ziehen oder Datei auswählen', 'Drop an .eml here or choose a file'], mailImport: ['.eml importieren', 'Import .eml'],
+  mailFetchNow: ['Jetzt abrufen', 'Fetch now'], mailFetched: ['neu abgerufen', 'fetched'], mailAssignedCount: ['zugeordnet', 'assigned'],
+  mailPickApplication: ['Bewerbung auswählen', 'Choose an application'], mailAssign: ['Zuordnen', 'Assign'],
+  mailAssigned: ['Mail zugeordnet', 'Mail assigned'], mailEmlSaved: ['Mail gespeichert.', 'Mail saved.'],
+  mailInOtherApplication: ['Die Mail ist bereits einer anderen Bewerbung zugeordnet.', 'This mail is already assigned to another application.'],
+  mailStillUnassigned: ['Die Mail ist bereits unter „Nicht zugeordnet“ gespeichert.', 'This mail is already in Unassigned mail.'],
+  mailLoadFailed: ['Mails konnten nicht geladen werden.', 'Could not load mail.'],
+  mailFetchFailed: ['Abruf fehlgeschlagen.', 'Could not fetch mail.'],
+  mailImapConnectionFailed: ['Verbindung zum Postfach fehlgeschlagen.', 'Could not connect to the mailbox.'],
+  mailImapFolderFailed: ['Mailordner konnte nicht geöffnet werden.', 'Could not open the mail folder.'],
+  mailImapLogoutFailed: ['Abmelden vom Postfach fehlgeschlagen.', 'Could not log out of the mailbox.'],
+  mailImportFailed: ['.eml konnte nicht importiert werden.', 'Could not import .eml.'],
+  mailAssignFailed: ['Mail konnte nicht zugeordnet werden.', 'Could not assign mail.'],
 };
 
 export const t = (key) => WORDS[key]?.[lang.value === 'de' ? 0 : 1] ?? key;
 export const fmt = (iso) => (iso ? new Date(iso.length === 10 ? `${iso}T00:00` : iso).toLocaleDateString(lang.value === 'de' ? 'de-DE' : 'en-GB') : '');
-export const eventText = (e) => (e.type === 'status' ? `${e.from_status ? t(e.from_status) : t('created')} → ${t(e.to_status)}` : e.text);
+export const eventText = (e) => {
+  if (e.type === 'status') return `${e.from_status ? t(e.from_status) : t('created')} → ${t(e.to_status)}`;
+  if (e.type === 'mail_in') return [t('mailAssigned'), e.text].filter(Boolean).join(' · ');
+  return e.text;
+};
