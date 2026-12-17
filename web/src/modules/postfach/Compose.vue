@@ -32,7 +32,19 @@ async function submit(manual = false) {
   try {
     const body = manual ? { mappe_id: mappe.id }
       : { mappe_id: mappe.id, account_id: account.id, to, subject, text, again: already_sent };
-    const result = await api(`${path}/${manual ? 'sent-manually' : 'send'}`, { method: 'POST', body });
+    const post = (payload) => api(`${path}/${manual ? 'sent-manually' : 'send'}`, { method: 'POST', body: payload });
+    let result;
+    try {
+      result = await post(body);
+    } catch (e) {
+      // the hub cannot be asked whether another device already sent it: the person decides
+      if (manual || e.message !== 'sync failed') throw e;
+      if (!confirm(t('mailConfirmOffline'))) {
+        notice.value = 'mailNotSent';
+        return;
+      }
+      result = await post({ ...body, offline_ok: true });
+    }
     draft.value.already_sent = true;
     mappe.final = true;
     notice.value = result.last_error || '';
