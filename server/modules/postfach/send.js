@@ -113,7 +113,7 @@ export function sendRoutes(app, ctx) {
     const account = get(ACCOUNTS, request.params.id);
     return accountView(store.update(ACCOUNTS, account.id, accountChanges(request.body)));
   });
-  app.delete('/accounts/:id', (request, reply) => {
+  app.delete('/accounts/:id', human, (request, reply) => {
     if (!store.remove(ACCOUNTS, request.params.id)) throw httpError(404, 'not found');
     return reply.code(204).send();
   });
