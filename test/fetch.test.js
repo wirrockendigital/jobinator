@@ -21,3 +21,9 @@ test('a page on this computer or the home network is never fetched, by name, by 
   }
   assert.equal(hits, 0);
 });
+
+test('checkUrl can refuse a URL before any request', async () => {
+  const seen = [];
+  await assert.rejects(safeFetch('https://www.example.com/jobs', { checkUrl: (url) => { seen.push(url); throw new Error('refused'); } }), /refused/);
+  assert.deepEqual(seen, ['https://www.example.com/jobs']);
+});

@@ -63,11 +63,13 @@ function once(url, { headers = {}, method = 'GET' }) {
 /**
  * GET a public page. Resolves { url, status, headers, body: Buffer, text() }; rejects on private addresses,
  * other protocols, more than 5 redirects, more than 5 MB or 15 s without an answer.
- * @param {string} url @param {{ headers?: Record<string, string> }} [options]
+ * checkUrl(url) runs before every request, redirects included, and throws to refuse one (e.g. a job portal).
+ * @param {string} url @param {{ headers?: Record<string, string>, checkUrl?: (url: string) => void }} [options]
  */
 export async function safeFetch(url, options = {}) {
   let current = url;
   for (let hop = 0; hop <= REDIRECTS; hop++) {
+    options.checkUrl?.(current);
     const response = await once(current, options);
     if (response.status >= 300 && response.status < 400 && response.headers.location) {
       current = new URL(response.headers.location, current).href;
