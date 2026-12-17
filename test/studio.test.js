@@ -239,3 +239,15 @@ test('DOCX rejects unsafe paths, excessive entries and oversized content', () =>
   assert.throws(() => docx.open(docx.save(Array.from({ length: 1025 }, () => Buffer.alloc(0)))), /ZIP size/);
   assert.throws(() => docx.open(docx.save({ large: Buffer.alloc(16 * 1024 * 1024 + 1) })), /ZIP size/);
 });
+
+test('AI draft for an unsolicited application uses company information without a job ad', async (t) => {
+  const ai = standInAi();
+  const { call } = await setup(t, { ai });
+  const company = (await call('POST', '/api/v1/companies', { name: 'Muster Solar GmbH', website: 'https://example.org', notes: 'Solaranlagen' })).body;
+  const application = (await call('POST', '/api/v1/applications', { company_id: company.id, notes: 'Neues Projekt' })).body;
+  assert.equal((await call('POST', `/api/v1/studio/applications/${application.id}/draft`, {})).status, 201);
+  assert.match(ai.requests[0].system, /Initiativbewerbung ohne ausgeschriebene Stelle/);
+  assert.match(ai.requests[0].prompt, /INITIATIVBEWERBUNG – FIRMENINFO/);
+  for (const value of ['Solaranlagen', 'https://example.org', 'Neues Projekt']) assert.ok(ai.requests[0].prompt.includes(value));
+  assert.doesNotMatch(ai.requests[0].prompt, /STELLENANZEIGE/);
+});
