@@ -1,12 +1,53 @@
 # Jobinator
 
-Self-hosted job search assistant: find openings, rate them, draft applications, track everything.
+Self-hosted job search assistant for one person: find openings, rate them, draft applications, keep track of everything.
 
-**AI drafts it. You send it.** Nothing is ever sent without a human click. There is no send function yet.
+**AI drafts it. You send it.**
 
-Status: early development. Stage 1 works: applications, pipeline, table, calendar, follow-ups, evidence list, statistics, spreadsheet import, REST API.
+Status: early development.
 
-## Run
+## Fixed lines
+
+- **Only a human sends and accepts.** No AI, API key, webhook or plugin can send an application or take over a suggestion.
+- **The AI has no tools.** What it produces (a draft, a score, a preparation) is a suggestion. Text from job ads, mails and web pages is passed to it as data.
+- **Credentials are encrypted.** Mail passwords, the Shlink key and webhook secrets are encrypted with a key file in the data folder; your login password is hashed. The TOTP secret and the LiteLLM key are protected by file permissions only, so keep the data folder private.
+- **The mailbox is the application address only.** The app is not meant to read your private inbox.
+- **Job portals are never fetched.** Portal jobs arrive through their alert mails.
+
+## Screenshots
+
+All data shown is fictional.
+
+| Today | Pipeline |
+|---|---|
+| ![Today](docs/screenshots/today.png) | ![Pipeline](docs/screenshots/pipeline.png) |
+| **Application file** | **Job radar** |
+| ![Application](docs/screenshots/application.png) | ![Radar](docs/screenshots/radar.png) |
+| **Interviews** | **Studio** |
+| ![Interviews](docs/screenshots/interviews.png) | ![Studio](docs/screenshots/studio.png) |
+
+<img src="docs/screenshots/phone-today.png" width="260" alt="Today on a phone"> <img src="docs/demo/demo-mappe-1.png" width="260" alt="First page of an application folder">
+
+## Modules
+
+Each one can be switched on or off in Settings.
+
+| Module | What it does |
+|---|---|
+| `verwaltung` | Applications with today view, pipeline, table, calendar, follow-ups, evidence list, statistics and spreadsheet import. |
+| `stimme` | Your profile, evidence, writing style, photo and signature. |
+| `studio` | Word templates, cover letters and CVs per application, attachments and the PDF application folder. |
+| `postfach` | Mail for the application address: send by click, assign replies, or import `.eml` files. |
+| `radar` | Search profiles and one inbox of found jobs, merged and scored with reasons. |
+| `quellen` | Job suggestions from career sites, the German Federal Employment Agency and alert mails. |
+| `browser` | Opens a public page in an isolated browser and suggests it as a job. |
+| `scout` | Suggests companies in a region for unsolicited applications. |
+| `initiativ` | Target companies, from research to the application. |
+| `links` | Your own short links per application (Shlink) and their clicks. |
+| `gespraeche` | Interviews with preparation, notes and calendar files. |
+| `automation` | Signed webhooks, for example to n8n. |
+
+## Run locally
 
 Needs Node 24.
 
@@ -16,8 +57,6 @@ npm run build   # web app
 npm start       # http://127.0.0.1:8743
 ```
 
-The first start writes the one-time setup code to `setup-code` in the data folder (or use `JOBINATOR_SETUP_CODE`). Setup asks for it, a password and a TOTP code from an authenticator app. Jobinator removes the file when setup is confirmed.
-
 | Variable | Default |
 |---|---|
 | `JOBINATOR_DATA` | macOS: `~/Library/Application Support/Jobinator`, else `./data` |
@@ -25,41 +64,66 @@ The first start writes the one-time setup code to `setup-code` in the data folde
 | `HOST` | `127.0.0.1` |
 | `WORDCRAFT_CLI` | `wordcraft-cli` from WordCraft.app on macOS, else on `PATH`: turns Word files into PDF for the application folder |
 
-Do not expose it without HTTPS in front. Once the app address setting starts with `https`, the session cookie is `Secure`.
+## Run with Docker
 
-API: `/api/v1`, with `Authorization: Bearer <key>` (keys are made in Settings). The OpenAPI document is at `/api/openapi.json` (needs login or a key). Sending is refused for API keys.
+```sh
+JOBINATOR_HOST_DATA="$HOME/jobinator-data" docker compose up -d --build
+```
 
-`npm run seed` adds fictional demo data to an empty database.
+`compose.yaml` starts the app on 127.0.0.1:8743 and a browser side container that sits on an internal network and reaches public pages only through the app's filtering proxy. That isolation needs Docker Engine 28 or newer. Backups, NAS and phone access: [docs/deploy.md](docs/deploy.md).
 
-## MCP server
+## First setup
 
-`npm run mcp` starts a stdio MCP server for agents (`mcp/server.mjs`). It talks to a running Jobinator over the API: set `JOBINATOR_URL` (default `http://127.0.0.1:8743`) and `JOBINATOR_API_KEY`. It has no send tool. For Hydor there is a plugin in [hydor-plugin/](hydor-plugin/README.md).
+The first start writes a one-time setup code to `setup-code` in the data folder (or set `JOBINATOR_SETUP_CODE`). Open the app, enter the code, choose a password and confirm with a TOTP code from an authenticator app. The file is removed afterwards.
 
-## AI
+## Demo
 
-Settings → AI. Providers: your own signed-in Claude Code (`claude -p`, no tools), or any OpenAI-compatible endpoint such as a LiteLLM proxy (URL ending in `/v1`, key, model). Personal data only goes to a provider you allowed. The key is stored in `ai-litellm-key` in the data folder, not in the database.
+Fill a **new, empty** data folder with fictional data, then start the app on it and set it up as above:
 
-Stimme & Profil: the signature is stored encrypted with `secret.key` from the data folder. Photo and signature are for the browser only: API keys (agents, MCP) get 403. `npm run backup` copies only the database: back up the whole data folder (files, `secret.key`, `ai-litellm-key`).
+```sh
+export JOBINATOR_DATA="$(mktemp -d)" PORT=8750
+npm run seed
+npm start       # http://127.0.0.1:8750
+```
 
-## Test
+Without `JOBINATOR_DATA` the seed writes into your real data folder. It refuses a database that already has applications.
+
+## Mail
+
+- **Application address:** a mailbox used only for applications, connected by IMAP and SMTP. You send from the app with a click; replies are filed with their application.
+- **No mail access:** send from your own mail program, mark the application as sent, and import replies as `.eml` files.
+
+## Connections
+
+All optional, set up in Settings.
+
+- **AI:** your own signed-in Claude Code (`claude -p`, no tools), or any OpenAI-compatible endpoint such as a LiteLLM proxy. Personal data only goes to a provider you allowed.
+- **Web search:** your own SearXNG instance; DuckDuckGo can be switched on as a fallback.
+- **Short links:** your own Shlink.
+- **n8n:** signed webhooks, see [docs/n8n/README.md](docs/n8n/README.md) (German).
+
+## API and agents
+
+The REST API is at `/api/v1` with `Authorization: Bearer <key>` (keys are made in Settings). The OpenAPI document is at `/api/openapi.json` (needs a login or a key).
+
+`npm run mcp` starts an MCP server (stdio, [mcp/](mcp/server.mjs)) that talks to a running Jobinator: set `JOBINATOR_URL` (default `http://127.0.0.1:8743`) and `JOBINATOR_API_KEY`. It has no send tool. A plugin for Hydor is in [hydor-plugin/](hydor-plugin/README.md).
+
+## Security
+
+- The app listens on 127.0.0.1 only. Never expose it without HTTPS in front; set the app address to the `https` address so the session cookie is `Secure`.
+- API keys cannot send, and cannot read your photo or signature.
+- Back up the whole data folder (database, files, `secret.key`, `ai-litellm-key`). `npm run backup` copies only the database.
+
+## Development
 
 ```sh
 npm test
+npm run build
+npm --prefix web run dev   # with `npm start` running
 ```
 
-For web development run `npm start` and `npm --prefix web run dev`.
-
-## Import
-
-```sh
-npm run import -- applications.xlsx
-```
-
-or upload the file under Settings → Import. Columns are found by their header names (company is required; e.g. job, date, address, email, contact, phone, source, status, notes); other columns go into the notes. Importing the same file again adds nothing twice; a row edited in the sheet is added as a new application.
+Spreadsheet import from the command line: `npm run import -- applications.xlsx` (columns are found by their header names; importing the same file again adds nothing twice).
 
 ## License
 
 AGPL-3.0, see [LICENSE](LICENSE).
-## Run with Docker
-
-See [docs/deploy.md](docs/deploy.md).

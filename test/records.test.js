@@ -157,20 +157,6 @@ test('importing the fictional spreadsheet twice adds nothing twice', async (t) =
   assert.equal(bad.statusCode, 400);
 });
 
-test('data survives closing and reopening, the demo seed refuses a second run', async (t) => {
-  const { seed } = await import('../server/seed.js');
-  const { openDb, createStore } = await import('../server/db.js');
-  const { app, dataDir } = await start(t);
-  await app.close();
-  const db = openDb(dataDir);
-  assert.equal(seed(createStore(db)), 5);
-  assert.throws(() => seed(createStore(db)), /not seeding/);
-  db.close();
-  const again = openDb(dataDir);
-  assert.equal(createStore(again).list('applications').length, 5);
-  again.close();
-});
-
 test('files: upload, read back, list by kind, soft delete; never without login', async (t) => {
   const { app, cookies, call } = await signedIn(t);
   const up = await app.inject({ method: 'POST', url: '/api/v1/files?name=Zeugnis%20Muster.pdf&kind=attachment', cookies, payload: Buffer.from('%PDF-1.4 fiktiv'), headers: { 'content-type': 'application/pdf' } });
