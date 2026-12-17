@@ -87,7 +87,7 @@ test('pairing: wrong and used codes, five tries, a device with data, another sch
   await company(device, 'Muster Solar GmbH');
   ({ code } = (await hub.abgleich('POST', '/code')).body);
   const full = await device.abgleich('POST', '/connect', { url: HUB, code, name: 'Testrechner' });
-  assert.deepEqual([full.status, full.body.message], [409, 'not empty']);
+  assert.deepEqual([full.status, full.body.error], [409, 'not empty']);
   assert.equal((await device.abgleich('GET', '/status')).body.role, 'alone');
 
   const key = (await hub.call('POST', '/api/v1/keys', { name: 'agent' })).body.key;

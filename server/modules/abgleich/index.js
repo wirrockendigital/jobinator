@@ -381,6 +381,7 @@ export function routes(app, ctx) {
     try {
       await connect(`${url.origin}${url.pathname.replace(/\/+$/, '')}`, request.body.code.trim(), request.body.name);
     } catch (error) {
+      if (error.message === 'not empty') return reply.code(409).send({ error: error.message });
       if (error.code !== 'HUB') throw error;
       if (error.message === 'schema') return reply.code(409).send({ error: 'schema', hub: error.hubSchema });
       return reply.code(502).send({ error: error.status === 401 ? 'wrong code' : error.message });
