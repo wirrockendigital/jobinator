@@ -10,14 +10,15 @@ function postings(value) {
   return [value, ...postings(value['@graph'])].filter((v) => [].concat(v['@type'] ?? []).some((type) => typeof type === 'string' && /(?:^|\/)JobPosting$/.test(type)));
 }
 function suggestion(result) {
-  const job = postings(result.jobPostings)[0] ?? {};
+  const found = postings(result.jobPostings)[0];
+  const job = found ?? {};
   const location = [].concat(job.jobLocation ?? [])[0]?.address;
   return {
     title: typeof job.title === 'string' ? job.title : result.title || '',
     company_name: typeof job.hiringOrganization?.name === 'string' ? job.hiringOrganization.name : '',
     location: typeof location === 'string' ? location : [location?.addressLocality, location?.addressRegion, location?.addressCountry].filter((v) => typeof v === 'string').join(', '),
     remote: job.jobLocationType === 'TELECOMMUTE' ? 'remote' : '',
-    description: typeof job.description === 'string' ? job.description.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 30000) : '',
+    description: typeof job.description === 'string' ? job.description.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 30000) : !found ? (result.text ?? '').slice(0, 30000) : '',
   };
 }
 export function routes(app, ctx) {
@@ -43,6 +44,7 @@ export function routes(app, ctx) {
     if (!capture) return reply.code(404).send({ error: 'capture_not_found' });
     const file = ctx.files.put(capture.png, { name: 'snapshot.png', mime: 'image/png', kind: 'snapshot' });
     ctx.bus.emit('job.found', { source: 'browser', source_ref: capture.url, url: capture.url, ...fields, remote: fields.remote || undefined, snapshot_file_id: file.id });
+    captures.delete(capture_id);
     return { ok: true, snapshot_file_id: file.id };
   });
 }

@@ -29,16 +29,18 @@ export function createBrowser(ws) {
   return {
     async capture(url) {
       const browser = await connect();
-      const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: 'block', javaScriptEnabled: false });
+      const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: 'block' });
       try {
-        // DNS can change between this check and Chromium's connection (DNS rebinding).
+        // Page JavaScript runs in the browser container; DNS rebinding can bypass this check.
         await context.route('**/*', async (route) => {
           if (await publicUrl(route.request().url())) await route.continue();
           else await route.abort();
         });
+        await context.routeWebSocket(/.*/, (socket) => socket.close());
         const page = await context.newPage();
         page.setDefaultTimeout(20000);
         await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 20000 });
+        await page.waitForLoadState('networkidle', { timeout: 3000 }).catch(() => {});
         const title = await page.title();
         const text = (await page.locator('body').innerText()).slice(0, 30000);
         const jobPostings = await page.locator('script[type="application/ld+json"]').allTextContents();

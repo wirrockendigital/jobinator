@@ -31,6 +31,7 @@ test('open and take suggest a job, save its snapshot and emit job.found for a hu
   let taken;
   try { taken = await call('POST', '/api/v1/browser/take', body); } finally { EventEmitter.prototype.emit = original; }
   assert.equal(taken.status, 200);
+  assert.equal((await call('POST', '/api/v1/browser/take', body)).status, 404);
   assert.equal(found.source, 'browser');
   assert.equal(found.source_ref, 'https://8.8.8.8/job');
   assert.equal(found.snapshot_file_id, taken.body.snapshot_file_id);
@@ -39,11 +40,21 @@ test('open and take suggest a job, save its snapshot and emit job.found for a hu
   assert.equal(file.body, 'png');
   const meta = await call('GET', `/api/v1/files/${found.snapshot_file_id}/meta`);
   assert.equal(meta.body.kind, 'snapshot');
+  const next = await call('POST', '/api/v1/browser/open', { url: 'https://8.8.8.8/job' });
   for (let i = 0; i < 5; i++) await call('POST', '/api/v1/browser/open', { url: 'https://8.8.8.8/job' });
-  assert.equal((await call('POST', '/api/v1/browser/take', body)).status, 404);
+  assert.equal((await call('POST', '/api/v1/browser/take', { ...body, capture_id: next.body.capture_id })).status, 404);
 });
 
 test('without a browser the service returns 503', async (t) => {
   const { call } = await signedIn(t);
   assert.equal((await call('POST', '/api/v1/browser/open', { url: 'https://8.8.8.8' })).status, 503);
+});
+
+
+test('a page without JobPosting suggests its text as description', async (t) => {
+  const browser = { async capture(url) { return { url, title: 'Seite', text: 'x'.repeat(31000), png: Buffer.from('png'), jobPostings: [] }; } };
+  const { call } = await signedIn(t, { browser });
+  const opened = await call('POST', '/api/v1/browser/open', { url: 'https://8.8.8.8/job' });
+  assert.equal(opened.body.suggestion.title, 'Seite');
+  assert.equal(opened.body.suggestion.description, 'x'.repeat(30000));
 });

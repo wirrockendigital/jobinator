@@ -32,4 +32,4 @@ Claude Code is built into the image. Sign in once inside the container: `docker 
 
 ## Browser-Dienst
 
-Der Nebencontainer öffnet öffentliche Seiten für Bildschirmfotos und Stellenvorschläge. Seine Playwright-Version muss genau zu `playwright-core` in `package.json` passen. Der Dienst veröffentlicht keinen eigenen Port. Nur öffentliche Seiten sind erlaubt; Jobportale bleiben ausgeschlossen. JavaScript der geöffneten Seite ist deaktiviert, daher funktionieren rein dynamische Seiten möglicherweise nicht. Die DNS-Prüfung vor Browseranfragen kann DNS-Rebinding nicht vollständig verhindern.
+Der Nebencontainer öffnet öffentliche Seiten für Bildschirmfotos und Stellenvorschläge. Seine Playwright-Version muss genau zu `playwright-core` in `package.json` passen. Der Dienst veröffentlicht keinen eigenen Port. Nur öffentliche Seiten sind erlaubt; Jobportale bleiben ausgeschlossen. JavaScript der geöffneten Seite läuft im Nebencontainer; WebSockets sind gesperrt. Die DNS-Prüfung vor Browseranfragen kann DNS-Rebinding nicht vollständig verhindern.
