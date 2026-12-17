@@ -81,6 +81,10 @@ const WORDS = {
   mail_self: ['Bewerbung selbst gesendet', 'Application sent manually'],
   // module studio
   studio: ['Studio', 'Studio'], studioTab: ['Studio: Dokumente & Mappe', 'Studio: documents & folder'], templates: ['Vorlagen', 'Templates'],
+  sourceSites: ['Karriereseiten', 'Career pages'], sourceUrl: ['URL', 'URL'], sourceName: ['Name', 'Name'], sourceInterval: ['Intervall (Tage)', 'Interval (days)'],
+  sourceBA: ['BA-Jobsuche', 'Federal employment agency'], sourceWhat: ['Was', 'What'], sourceWhere: ['Wo', 'Where'], sourceRadius: ['Umkreis (km)', 'Radius (km)'],
+  sourceRun: ['Jetzt abrufen', 'Fetch now'], sourceActive: ['Aktiv', 'Active'], sourceInactive: ['Inaktiv', 'Inactive'], sourceEnable: ['Aktivieren', 'Enable'], sourceDisable: ['Deaktivieren', 'Disable'],
+  sourceAlerts: ['Stellen-Alarme', 'Job alerts'], sourceAlertsHint: ['Trage bei LinkedIn, StepStone, Indeed und XING deine Bewerbungsadresse als Empfänger der Job-Alarme ein.', 'Use your application email address for job alerts from LinkedIn, StepStone, Indeed and XING.'], sourceError: ['Die Aktion ist fehlgeschlagen.', 'The action failed.'], sourceRemoveConfirm: ['Quelle wirklich entfernen?', 'Remove this source?'],
   attachments: ['Anlagen', 'Attachments'], mail: ['Mail', 'Mail'], accounts: ['Mailkonten', 'Mail accounts'], inbox: ['Nicht zugeordnet', 'Unassigned mail'], radar: ['Radar', 'Radar'], profiles: ['Suchprofile', 'Search profiles'], sources: ['Quellen', 'Sources'], browser: ['Browser', 'Browser'], anschreiben: ['Anschreiben', 'Cover letter'], lebenslauf: ['Lebenslauf', 'CV'], motivation: ['Motivationsschreiben', 'Motivation letter'],
   zeugnis: ['Zeugnis', 'Reference letter'], zertifikat: ['Zertifikat', 'Certificate'], referenz: ['Referenz', 'Reference'], arbeitsprobe: ['Arbeitsprobe', 'Work sample'],
   placeholders: ['Platzhalter', 'placeholders'], openWordCraft: ['In WordCraft öffnen', 'Open in WordCraft'], download: ['Herunterladen', 'Download'],
