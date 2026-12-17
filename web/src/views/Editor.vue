@@ -145,5 +145,5 @@ onUnmounted(() => {
 .editor{display:flex;flex-direction:column;height:calc(100vh - 36px);height:calc(100dvh - 36px)}
 .head{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:8px}.head h1{margin:0;overflow-wrap:anywhere}
 iframe{flex:1;width:100%;min-height:0;border:1px solid var(--line);border-radius:8px}
-@media(max-width:700px){.editor{height:calc(100dvh - 86px)}}
+@media(max-width:700px){.editor{height:calc(100dvh - 86px - env(safe-area-inset-bottom))}}
 </style>

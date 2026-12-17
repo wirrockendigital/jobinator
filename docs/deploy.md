@@ -35,3 +35,13 @@ Claude Code is built into the image. Sign in once inside the container: `docker 
 Der Nebencontainer öffnet öffentliche Seiten für Bildschirmfotos und Stellenvorschläge. Bei einem Playwright-Update müssen das Browser-Image, `playwright-core` in `package.json` und die Playwright-Version im `build` des Dienstes `browser` in `compose.yaml` zur selben Version passen. Der Dienst veröffentlicht keinen eigenen Port. JavaScript der geöffneten Seite läuft im Nebencontainer und WebSockets sind gesperrt.
 
 In der lokalen Compose-Datei hängt der Browser ausschließlich am internen Docker-Netz `browser_net` und erreicht öffentliche Seiten über den unveröffentlichten App-Proxy auf Port 8744. Der Proxy lässt nur die Zielports 80 und 443 zu, blockiert Jobportale und verbindet sich mit einer geprüften öffentlichen IP-Adresse, auch nach Weiterleitungen.
+
+## Phone and iPad via Tailscale
+
+The app stays on 127.0.0.1; Tailscale Serve puts HTTPS in front of it, reachable only from your own tailnet. Finish the first setup on the computer before you do this.
+
+1. On the computer running Jobinator: `tailscale serve --bg --https=8443 http://127.0.0.1:8743` (Tailscale asks once to enable HTTPS certificates if needed). `tailscale serve status` shows the address, `https://<computer>.<tailnet>.ts.net:8443`.
+2. In Jobinator, Settings → App address: enter that address and save. The session cookie is now `Secure`: sign in through this address (some browsers, Safari among them, no longer keep the login on `http://127.0.0.1`).
+3. On the phone or iPad (Tailscale app on, same tailnet) open the address, sign in, then Share → "Add to Home Screen".
+
+Undo: `tailscale serve --https=8443 off`, and clear the app address. Do **not** use `tailscale funnel`: it would put the app on the public internet.
