@@ -16,11 +16,11 @@ button{cursor:pointer}button.p{background:var(--acc);border-color:var(--acc);col
 .rail svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .sub{width:190px;flex:none;position:sticky;top:0;height:100vh;border-right:1px solid var(--line);padding:16px 10px;display:flex;flex-direction:column;gap:2px}
 .sub b{padding:0 8px 10px;font-size:15px}.sub a{padding:.35rem .7rem;border-radius:8px}.sub a.on{background:var(--accs);color:var(--acc);font-weight:600}
-main{flex:1;min-width:0;padding:18px 24px}
+main{flex:1;min-width:0;padding:18px 24px;overflow-wrap:break-word}
 h1{font-size:20px;margin:0 0 14px}h3{margin:0 0 8px;font-size:14px}
 .row{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:12px;align-items:flex-start}
 .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;flex:1;min-width:250px}
-.stack{flex:1;min-width:280px;display:flex;flex-direction:column;gap:12px}
+.stack{flex:1;min-width:min(280px,100%);display:flex;flex-direction:column;gap:12px}
 .mut{color:var(--mut)}
 .li{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
 .tag{display:inline-block;border-radius:99px;padding:.05rem .55rem;background:var(--soft);font-size:12px;white-space:nowrap}
@@ -40,9 +40,17 @@ th button{border:0;background:none;padding:0;font-weight:600;white-space:nowrap}
 code{overflow-wrap:anywhere}
 .btn{display:inline-block;border:1px solid var(--line);background:var(--card);border-radius:8px;padding:.35rem .6rem;font-size:14px;font-weight:400}
 .nowrap{white-space:nowrap}.drag{cursor:grab}
-@media(max-width:700px){#app{display:block;padding-bottom:58px}.rail{position:fixed;top:auto;bottom:0;left:0;right:0;width:auto;height:56px;z-index:2;flex-direction:row;justify-content:space-around;padding:0;border:0;border-top:1px solid var(--line)}
+@media(max-width:700px){#app{display:block;padding-bottom:calc(58px + env(safe-area-inset-bottom))}.rail{position:fixed;top:auto;bottom:0;left:0;right:0;width:auto;height:calc(56px + env(safe-area-inset-bottom));z-index:2;flex-direction:row;justify-content:space-around;padding:0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);border:0;border-top:1px solid var(--line)}
 .logo,.rail a.on::before{display:none}.rail a.bottom{margin-top:0}
-.sub{position:static;width:auto;height:auto;flex-direction:row;overflow-x:auto;padding:8px 10px;border:0;border-bottom:1px solid var(--line)}.sub b{display:none}.sub a{white-space:nowrap}main{padding:14px}}
+.sub{position:static;width:auto;height:auto;flex-direction:row;overflow-x:auto;padding:8px 10px;border:0;border-bottom:1px solid var(--line)}.sub b{display:none}.sub a{white-space:nowrap}main{padding:14px max(14px,env(safe-area-inset-right)) 14px max(14px,env(safe-area-inset-left))}
+.li{flex-wrap:wrap}.li .nowrap{white-space:normal}.inline>label,.inline>input:not([type=file]),.inline>select{flex:1 1 12em}
+}
+/* touch: 40px targets, and 16px fields so that iOS does not zoom into them */
+@media(max-width:700px),(pointer:coarse){input,select,textarea{font-size:16px}button,input,select,summary,.btn{min-height:40px}button{min-width:40px}
+.btn{display:inline-flex;align-items:center}summary{align-content:center}.rail a{width:44px;height:44px}.sub a{min-height:40px;align-content:center;flex:none}
+input[type=checkbox]{width:20px;height:20px;min-height:0;flex:none}label:has(>input[type=checkbox]){display:flex;align-items:center;gap:8px;min-height:40px}
+:where(td,.nowrap,.actions,h3,.card>p) a:not(.btn){display:inline-block;min-width:40px;padding:10px 0}a.li,.col .card>a{min-height:40px}.col .card>a{display:block}}
+@media(min-width:701px){.rail{width:calc(56px + env(safe-area-inset-left));padding-left:env(safe-area-inset-left);padding-bottom:max(10px,env(safe-area-inset-bottom))}}
 @media print{.rail,.sub,.noprint{display:none}body,.card{background:#fff;color:#000;border:0}}
 fieldset.card{margin:0}legend{font-weight:600;float:left;width:100%;margin-bottom:8px}legend+*{clear:both}
 textarea{resize:vertical}label>input[type=range],label>input[type=file]{display:block;width:100%}
@@ -54,3 +62,4 @@ textarea{resize:vertical}label>input[type=range],label>input[type=file]{display:
 .kpi b{display:block;font-size:26px}
 .tabs{display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap}.tabs .on{border-color:var(--acc);color:var(--acc);font-weight:600}
 .kan{grid-auto-flow:unset;grid-template-columns:repeat(5,minmax(150px,1fr));grid-auto-columns:unset}.col{max-height:calc(100vh - 155px);overflow-y:auto}
+@media(max-width:700px){.kan{grid-template-columns:repeat(5,minmax(230px,1fr))}.col{max-height:none}}

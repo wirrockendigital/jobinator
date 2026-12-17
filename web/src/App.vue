@@ -53,6 +53,8 @@ const areas = computed(() => ['today', 'applications', 'stimme', 'settings']
   .map((id) => ({ id, views: views.value.filter((v) => v.area === id) }))
   .filter((a) => a.views.length));
 const sub = computed(() => areas.value.find((a) => a.id === current.value.area)?.views.filter((v) => !v.hidden) ?? []);
+// on a phone the sub navigation scrolls sideways: keep the open entry in sight
+watch([current, sub], () => document.querySelector('.sub a.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }), { flush: 'post' });
 </script>
 
 <template>
