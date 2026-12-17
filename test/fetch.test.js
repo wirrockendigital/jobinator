@@ -1,10 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
 import http from 'node:http';
 import { safeFetch, isPublicIp } from '../server/fetch.js';
 
 test('only public addresses count as public', () => {
-  for (const ip of ['127.0.0.1', '10.1.2.3', '192.168.131.11', '172.20.0.5', '169.254.169.254', '100.100.1.1', '::1', 'fd00::1', 'fe80::1', '::ffff:192.168.1.1', '0.0.0.0']) {
+  for (const ip of ['127.0.0.1', '10.1.2.3', '192.168.131.11', '172.20.0.5', '169.254.169.254', '100.100.1.1', '0.0.0.0',
+    '::1', 'fd00::1', 'fe80::1', '::ffff:192.168.1.1', '::ffff:c0a8:101', '::192.168.1.1', '2002:c0a8:101::1', '64:ff9b:1::1', 'feff::1']) {
     assert.equal(isPublicIp(ip), false, ip);
   }
   for (const ip of ['1.1.1.1', '109.91.219.105', '2606:4700:4700::1111']) assert.equal(isPublicIp(ip), true, ip);
@@ -26,4 +28,21 @@ test('checkUrl can refuse a URL before any request', async () => {
   const seen = [];
   await assert.rejects(safeFetch('https://www.example.com/jobs', { checkUrl: (url) => { seen.push(url); throw new Error('refused'); } }), /refused/);
   assert.deepEqual(seen, ['https://www.example.com/jobs']);
+});
+
+test('a request hits the total deadline even without an inactivity timeout', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const request = new EventEmitter();
+  request.end = () => {};
+  request.destroy = t.mock.fn((error) => {
+    request.emit('error', error);
+    request.emit('close');
+  });
+  t.mock.method(http, 'request', () => request);
+  const failure = assert.rejects(safeFetch('http://example.org/'), /^Error: timeout$/);
+  t.mock.timers.tick(59_999);
+  assert.equal(request.destroy.mock.callCount(), 0);
+  t.mock.timers.tick(1);
+  assert.equal(request.destroy.mock.callCount(), 1);
+  await failure;
 });

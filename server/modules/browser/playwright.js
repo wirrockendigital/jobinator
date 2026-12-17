@@ -2,15 +2,14 @@ import { lookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
 import { chromium } from 'playwright-core';
 import { isPublicIp } from '../../fetch.js';
-
-const portals = /(^|\.)(linkedin\.com|indeed\.[a-z.]+|stepstone\.[a-z.]+|xing\.com)$/i;
+import { publicHost } from './proxy.js';
 
 export async function publicUrl(value, resolve = lookup) {
   try {
     const url = new URL(value);
     if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) return false;
-    const host = url.hostname.replace(/^\[|\]$/g, '').replace(/\.$/, '');
-    if (portals.test(host)) return false;
+    const host = publicHost(url.hostname);
+    if (!host) return false;
     const addresses = isIP(host) ? [{ address: host }] : await resolve(host, { all: true });
     return addresses.length > 0 && addresses.every(({ address }) => isPublicIp(address));
   } catch { return false; }
@@ -29,9 +28,13 @@ export function createBrowser(ws) {
   return {
     async capture(url) {
       const browser = await connect();
-      const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: 'block' });
+      const proxy = process.env.JOBINATOR_BROWSER_PROXY;
+      const context = await browser.newContext({
+        viewport: { width: 1280, height: 900 }, serviceWorkers: 'block',
+        ...(proxy && { proxy: { server: proxy } }),
+      });
       try {
-        // Page JavaScript runs in the browser container; DNS rebinding can bypass this check.
+        // Routes are an early check. The proxy checks the socket destination, including after redirects.
         await context.route('**/*', async (route) => {
           if (await publicUrl(route.request().url())) await route.continue();
           else await route.abort();

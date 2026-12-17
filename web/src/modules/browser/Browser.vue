@@ -22,7 +22,7 @@ async function take() {
   try {
     await api('/browser/take', { method: 'POST', body: { capture_id: capture.value.capture_id, ...form } });
     message.value = t('browserTaken');
-  } catch { error.value = t('browserTakeFailed'); }
+  } catch (e) { error.value = t(e.message === 'radar_disabled' ? 'browserRadarDisabled' : 'browserTakeFailed'); }
   finally { busy.value = false; }
 }
 </script>

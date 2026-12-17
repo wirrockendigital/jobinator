@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto';
+import { getSettings } from '../../records.js';
 import { createBrowser, publicUrl } from './playwright.js';
+import { startBrowserProxy } from './proxy.js';
 
 export const id = 'browser';
 export function migrate() {}
@@ -14,14 +16,16 @@ function suggestion(result) {
   const job = found ?? {};
   const location = [].concat(job.jobLocation ?? [])[0]?.address;
   return {
-    title: typeof job.title === 'string' ? job.title : result.title || '',
-    company_name: typeof job.hiringOrganization?.name === 'string' ? job.hiringOrganization.name : '',
+    title: (typeof job.title === 'string' ? job.title : result.title || '').slice(0, 500),
+    company_name: typeof job.hiringOrganization?.name === 'string' ? job.hiringOrganization.name.slice(0, 500) : '',
     location: typeof location === 'string' ? location : [location?.addressLocality, location?.addressRegion, location?.addressCountry].filter((v) => typeof v === 'string').join(', '),
     remote: job.jobLocationType === 'TELECOMMUTE' ? 'remote' : '',
     description: typeof job.description === 'string' ? job.description.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 30000) : !found ? (result.text ?? '').slice(0, 30000) : '',
   };
 }
-export function routes(app, ctx) {
+export async function routes(app, ctx) {
+  const proxyPort = process.env.JOBINATOR_BROWSER_PROXY_PORT;
+  if (proxyPort) await startBrowserProxy(app, Number(proxyPort));
   const browser = ctx.browser ?? (process.env.JOBINATOR_BROWSER_WS ? createBrowser(process.env.JOBINATOR_BROWSER_WS) : null);
   const captures = new Map();
   if (!ctx.browser && browser) app.addHook('onClose', async () => browser.close());
@@ -39,6 +43,7 @@ export function routes(app, ctx) {
   app.post('/take', { config: { sessionOnly: true }, schema: { body: { type: 'object', required: ['capture_id', 'title', 'company_name', 'location'], properties: {
     capture_id: { type: 'string' }, title: { type: 'string', minLength: 1, maxLength: 500 }, company_name: { type: 'string', maxLength: 500 }, location: { type: 'string', maxLength: 500 }, remote: { enum: ['', 'onsite', 'hybrid', 'remote'] }, description: { type: 'string', maxLength: 30000 },
   } } } }, async (request, reply) => {
+    if (!getSettings(ctx.store, ctx.modules).modules.radar) return reply.code(409).send({ error: 'radar_disabled' });
     const { capture_id, ...fields } = request.body;
     const capture = captures.get(capture_id);
     if (!capture) return reply.code(404).send({ error: 'capture_not_found' });

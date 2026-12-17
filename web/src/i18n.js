@@ -145,6 +145,7 @@ const WORDS = {
   browserLocation: ['Ort', 'Location'], browserRemote: ['Arbeitsort', 'Workplace'], browserUnspecified: ['Nicht angegeben', 'Not specified'],
   browserOnsite: ['Vor Ort', 'On site'], browserDescription: ['Beschreibung', 'Description'], browserTake: ['Als Stelle übernehmen', 'Take as job'],
   browserTaken: ['Im Radar gelandet', 'Added to radar'], browserTakeFailed: ['Stelle konnte nicht übernommen werden.', 'Could not take job.'],
+  browserRadarDisabled: ['Der Radar ist ausgeschaltet. Aktiviere ihn in den Einstellungen, um die Stelle zu übernehmen.', 'Radar is disabled. Enable it in Settings to take the job.'],
   browserPublicOnly: ['Nur öffentliche Seiten außerhalb von Stellenportalen sind erlaubt.', 'Only public pages outside job portals are allowed.'],
   browserUnavailable: ['Browser-Dienst nicht erreichbar oder Seite konnte nicht geöffnet werden.', 'Browser service unavailable or page could not be opened.'],
   mailThread: ['Mailverlauf', 'Mail thread'], mailIncoming: ['Eingang', 'Incoming'], mailOutgoing: ['Ausgang', 'Outgoing'],
