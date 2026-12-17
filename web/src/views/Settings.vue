@@ -13,10 +13,13 @@ const newKey = ref('');
 const totp = reactive({ password: '', code: '' });
 const enrollment = ref(null);
 const message = ref('');
+const searchSettings = reactive({ searxng_url: '', duckduckgo: false });
+const searchQuery = ref(''), searchResults = ref(null), searchMessage = ref('');
 
 async function load() {
   Object.assign(settings, await api('/settings'));
   [modules.value, keys.value] = await Promise.all([api('/modules'), api('/keys')]);
+  Object.assign(searchSettings, await api('/search/settings'));
 }
 onMounted(load);
 
@@ -35,6 +38,16 @@ const save = () => run(async () => {
   lang.value = settings.language;
   message.value = t('saved');
 });
+const saveSearch = () => run(async () => {
+  Object.assign(searchSettings, await api('/search/settings', { method: 'PUT', body: { ...searchSettings } }));
+  message.value = t('saved');
+});
+async function testSearch() {
+  searchMessage.value = '';
+  searchResults.value = null;
+  try { searchResults.value = (await api('/search/test', { method: 'POST', body: { query: searchQuery.value } })).results; }
+  catch (e) { searchMessage.value = t(e.message === 'SEARCH_NOT_CONFIGURED' ? 'searchNotConfigured' : 'searchFailed'); }
+}
 const toggle = (m) => run(async () => {
   await api(`/modules/${m.id}`, { method: 'PUT', body: { enabled: !m.enabled } });
   emit('changed');
@@ -73,6 +86,21 @@ async function logout() {
       <button class="p">{{ t('save') }}</button>
     </form>
     <Ai />
+    <section class="card">
+      <h3>{{ t('webSearch') }}</h3>
+      <form @submit.prevent="saveSearch">
+        <label>{{ t('searxngUrl') }} <input v-model.trim="searchSettings.searxng_url" type="url" placeholder="http://192.168.1.10:8080" /></label>
+        <label><input v-model="searchSettings.duckduckgo" type="checkbox" /> {{ t('duckduckgoFallback') }}</label>
+        <button class="p">{{ t('save') }}</button>
+      </form>
+      <form @submit.prevent="testSearch">
+        <label>{{ t('searchQuery') }} <input v-model.trim="searchQuery" required maxlength="500" /></label>
+        <button>{{ t('searchTest') }}</button>
+      </form>
+      <p v-if="searchMessage" role="alert">{{ searchMessage }}</p>
+      <p v-if="searchResults && !searchResults.length">{{ t('searchEmpty') }}</p>
+      <ul v-if="searchResults?.length"><li v-for="hit in searchResults" :key="hit.url"><a :href="hit.url" target="_blank" rel="noopener noreferrer">{{ hit.title || hit.url }}</a> · {{ hit.provider }}</li></ul>
+    </section>
     <section class="card">
       <h3>{{ t('modules') }}</h3>
       <label v-for="m in modules" :key="m.id" class="li check">{{ t(m.id) }} <input type="checkbox" :checked="m.enabled" @change="toggle(m)" /></label>

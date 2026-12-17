@@ -36,15 +36,16 @@ export function publicLookup(hostname, options, callback) {
   });
 }
 
-function once(url, { headers = {}, method = 'GET' }) {
+function once(url, { headers = {}, method = 'GET', trustedOrigin }) {
   return new Promise((resolve, reject) => {
     const target = new URL(url);
     if (!['http:', 'https:'].includes(target.protocol)) return reject(new Error('only http and https'));
-    if (isIP(target.hostname.replace(/^\[|\]$/g, '')) && !isPublicIp(target.hostname.replace(/^\[|\]$/g, ''))) {
+    const trusted = trustedOrigin && target.origin === trustedOrigin;
+    if (!trusted && isIP(target.hostname.replace(/^\[|\]$/g, '')) && !isPublicIp(target.hostname.replace(/^\[|\]$/g, ''))) {
       return reject(Object.assign(new Error('address not public'), { code: 'ENOTPUBLIC' }));
     }
     const request = (target.protocol === 'https:' ? https : http).request(target, {
-      method, lookup: publicLookup, timeout: TIMEOUT,
+      method, lookup: trusted ? dnsLookup : publicLookup, timeout: TIMEOUT, ...(trusted && { agent: false }),
       headers: { 'user-agent': 'Jobinator (job search assistant)', accept: '*/*', ...headers },
     }, (response) => {
       const chunks = [];
@@ -69,7 +70,7 @@ function once(url, { headers = {}, method = 'GET' }) {
  * GET a public page. Resolves { url, status, headers, body: Buffer, text() }; rejects on private addresses,
  * other protocols, more than 5 redirects, more than 5 MB, 15 s of inactivity or 60 s per request.
  * checkUrl(url) runs before every request, redirects included, and throws to refuse one (e.g. a job portal).
- * @param {string} url @param {{ headers?: Record<string, string>, checkUrl?: (url: string) => void }} [options]
+ * @param {string} url @param {{ headers?: Record<string, string>, checkUrl?: (url: string) => void, trustedOrigin?: string }} [options]
  */
 export async function safeFetch(url, options = {}) {
   let current = url;

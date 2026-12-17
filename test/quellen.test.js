@@ -196,7 +196,7 @@ test('a rejected redirect is checked before the redirected request and leaves se
   assert.equal((await run('sites', record)).statusCode, 200);
   redirect = true;
   assert.equal((await run('sites', record)).statusCode, 502);
-  assert.deepEqual(requested, [url, url]);
+  assert.deepEqual(requested, ['https://example.org/robots.txt', url, url]);
   assert.deepEqual(events, [['job.found', 'jsonld:example.org:1']]);
 });
 
@@ -330,4 +330,23 @@ test('disabled radar neither fetches nor claims alerts, then serializes and reco
   bus.emit('mail.received', { mail: { ...mail, id: 'm3', text: many }, claim: () => claimed++ });
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal((await call('GET', '/alerts')).json()[0].found, 50);
+});
+
+test('robots rules use specific groups, longest matches and a cached response', async () => {
+  const { robotsAllows } = await import('../server/robots.js');
+  let calls = 0;
+  const fetch = async () => { calls++; return response('User-agent: *\nDisallow: /\nUser-agent: Jobinator\nDisallow: /jobs\nAllow: /jobs/open\nDisallow: /*.pdf$'); };
+  assert.equal(await robotsAllows(fetch, 'https://robots.example.org/jobs'), false);
+  assert.equal(await robotsAllows(fetch, 'https://robots.example.org/jobs/open'), true);
+  assert.equal(await robotsAllows(fetch, 'https://robots.example.org/file.pdf'), false);
+  assert.equal(await robotsAllows(fetch, 'https://robots.example.org/about'), true);
+  assert.equal(calls, 1);
+});
+
+test('JSON-LD sources respect robots disallow before reading the page', async () => {
+  const { siteJobs } = await import('../server/modules/quellen/feeds.js');
+  const requested = [];
+  const ctx = { fetch: async (url) => { requested.push(url); return response('User-agent: *\nDisallow: /jobs'); } };
+  await assert.rejects(siteJobs(ctx, { kind: 'jsonld', token: 'example.org', url: 'https://example.org/jobs' }), /sourceInvalidUrl/);
+  assert.deepEqual(requested, ['https://example.org/robots.txt']);
 });

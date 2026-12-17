@@ -2,6 +2,7 @@ import { Parser } from 'saxen';
 import { DomUtils, parseDocument } from 'htmlparser2';
 import { convert } from 'html-to-text';
 import { careerUrl, webUrl } from './urls.js';
+import { robotsAllows } from '../../robots.js';
 
 const str = (value) => typeof value === 'string' ? value.trim() || undefined : undefined;
 const idOf = (value) => typeof value === 'number' && Number.isSafeInteger(value) ? String(value) : str(value);
@@ -139,6 +140,7 @@ export async function siteJobs(ctx, site) {
     const response = await read(ctx, `https://${token}.jobs.personio.de/xml`);
     jobs = personioJobs(response.text(), site);
   } else if (site.kind === 'jsonld') {
+    if (!await robotsAllows(ctx.fetch, site.url)) throw new Error('sourceInvalidUrl');
     const response = await read(ctx, site.url);
     base = response.url ?? base;
     jobs = jsonLdJobs(response.text());
