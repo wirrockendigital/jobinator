@@ -36,7 +36,7 @@ export function publicLookup(hostname, options, callback) {
   });
 }
 
-function once(url, { headers = {}, method = 'GET', trustedOrigin, body }) {
+function once(url, { headers = {}, method = 'GET', trustedOrigin, body, limit = LIMIT }) {
   return new Promise((resolve, reject) => {
     const target = new URL(url);
     if (!['http:', 'https:'].includes(target.protocol)) return reject(new Error('only http and https'));
@@ -52,7 +52,7 @@ function once(url, { headers = {}, method = 'GET', trustedOrigin, body }) {
       let size = 0;
       response.on('data', (chunk) => {
         size += chunk.length;
-        if (size > LIMIT) request.destroy(new Error('response too large'));
+        if (size > limit) request.destroy(new Error('response too large'));
         else chunks.push(chunk);
       });
       response.on('end', () => resolve({ status: response.statusCode, headers: response.headers, body: Buffer.concat(chunks) }));
@@ -68,10 +68,10 @@ function once(url, { headers = {}, method = 'GET', trustedOrigin, body }) {
 
 /**
  * GET a public page. Resolves { url, status, headers, body: Buffer, text() }; rejects on private addresses,
- * other protocols, more than 5 redirects, more than 5 MB, 15 s of inactivity or 60 s per request.
+ * other protocols, more than 5 redirects, more than `limit` bytes (5 MB), 15 s of inactivity or 60 s per request.
  * checkUrl(url) runs before every request, redirects included, and throws to refuse one (e.g. a job portal).
  * Another method (POST with a body) is sent once and its redirect is returned, not followed.
- * @param {string} url @param {{ headers?: Record<string, string>, checkUrl?: (url: string) => void, trustedOrigin?: string, method?: string, body?: string | Buffer }} [options]
+ * @param {string} url @param {{ headers?: Record<string, string>, checkUrl?: (url: string) => void, trustedOrigin?: string, method?: string, body?: string | Buffer, limit?: number }} [options]
  */
 export async function safeFetch(url, options = {}) {
   let current = url;

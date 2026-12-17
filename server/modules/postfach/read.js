@@ -207,7 +207,7 @@ export function readRoutes(app, ctx) {
   const fetchNow = () => pending ??= fetchAll().finally(() => { pending = undefined; });
   if (!ctx.mail) {
     const timer = setInterval(() => {
-      fetchNow().catch(() => app.log.error('Postfach polling failed'));
+      if (ctx.primary()) fetchNow().catch(() => app.log.error('Postfach polling failed'));
     }, 5 * 60 * 1000).unref();
     app.addHook('onClose', async () => {
       clearInterval(timer);

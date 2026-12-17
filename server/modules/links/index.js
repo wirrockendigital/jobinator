@@ -35,7 +35,7 @@ const BROWSERS = [[/Edg(e|A|iOS)?\//, 'Edge'], [/OPR\/|Opera/, 'Opera'], [/Samsu
 const browserOf = (ua) => BROWSERS.find(([pattern]) => pattern.test(ua))?.[1] ?? '';
 const deviceOf = (ua) => (!ua ? '' : /iPad|Tablet|Android(?!.*Mobi)/.test(ua) ? 'Tablet' : /Mobi|iPhone/.test(ua) ? 'Handy' : 'Computer');
 
-export function routes(app, { db, store, dataDir, modules, fetch }) {
+export function routes(app, { db, store, dataDir, modules, fetch, primary }) {
   const schema = { tags: [id] };
   const human = { config: { sessionOnly: true }, schema };
   const enabled = () => getSettings(store, modules).modules.links;
@@ -203,7 +203,7 @@ export function routes(app, { db, store, dataDir, modules, fetch }) {
 
   const timer = process.env.NODE_TEST_CONTEXT ? null : setInterval(() => {
     const row = connection();
-    if (closing || !enabled() || !row?.url || !row.secret_sealed) return;
+    if (closing || !enabled() || !primary() || !row?.url || !row.secret_sealed) return;
     poll(row).catch(() => {}); // errors are kept on the connection
   }, INTERVAL);
   timer?.unref();

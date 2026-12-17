@@ -10,5 +10,6 @@ import * as initiativ from './initiativ/index.js';
 import * as links from './links/index.js';
 import * as gespraeche from './gespraeche/index.js';
 import * as automation from './automation/index.js';
+import * as abgleich from './abgleich/index.js';
 
-export const modules = [verwaltung, stimme, studio, postfach, radar, quellen, browser, scout, initiativ, links, gespraeche, automation];
+export const modules = [verwaltung, stimme, studio, postfach, radar, quellen, browser, scout, initiativ, links, gespraeche, automation, abgleich];
