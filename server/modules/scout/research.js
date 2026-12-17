@@ -35,9 +35,12 @@ export function candidate({ name, website, address, origin }) {
   if (name && key) return { key, name, website: url ? url.origin + '/' : null, address: label(address) || null, origin };
 }
 
+// "example.org" and "www.example.org" count as one site: most sites redirect from one to the other.
+const site = (host) => host.replace(/^www\./, '');
+
 function sameHost(expected, value) {
   const url = webUrl(value);
-  if (!url || url.host !== expected || portals.test(url.hostname.replace(/\.$/, ''))) throw new Error('URL outside allowed host');
+  if (!url || site(url.host) !== site(expected) || portals.test(url.hostname.replace(/\.$/, ''))) throw new Error('URL outside allowed host');
 }
 
 export async function fetchJson(fetch, url) {
@@ -96,7 +99,7 @@ async function readPages(fetch, website) {
     const links = new Set();
     for (const link of DomUtils.findAll((el) => el.name === 'a', home.doc.children)) {
       const url = webUrl(link.attribs.href, home.url);
-      if (url?.host !== host || pages.has(url.href)) continue;
+      if (!url || site(url.host) !== site(host) || pages.has(url.href)) continue;
       if (!relevantPage.test(`${url.pathname} ${DomUtils.getText(link)}`) && !relevantPage.test(url.pathname.replace(/%C3%(?:BC|9C)/gi, 'ü'))) continue;
       links.add(url.href);
       if (links.size === 3) break;
