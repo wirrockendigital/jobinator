@@ -5,7 +5,7 @@ import http from 'node:http';
 import { safeFetch, isPublicIp } from '../server/fetch.js';
 
 test('only public addresses count as public', () => {
-  for (const ip of ['127.0.0.1', '10.1.2.3', '192.168.131.11', '172.20.0.5', '169.254.169.254', '100.100.1.1', '0.0.0.0',
+  for (const ip of ['127.0.0.1', '10.1.2.3', '192.168.1.10', '172.20.0.5', '169.254.169.254', '100.100.1.1', '0.0.0.0',
     '::1', 'fd00::1', 'fe80::1', '::ffff:192.168.1.1', '::ffff:c0a8:101', '::192.168.1.1', '2002:c0a8:101::1', '64:ff9b:1::1', 'feff::1']) {
     assert.equal(isPublicIp(ip), false, ip);
   }
@@ -18,7 +18,7 @@ test('a page on this computer or the home network is never fetched, by name, by 
   t.after(() => server.close());
   await new Promise((resolve) => server.once('listening', resolve));
   const { port } = server.address();
-  for (const url of [`http://127.0.0.1:${port}/`, `http://localhost:${port}/`, `http://[::1]:${port}/`, 'http://192.168.131.11/', 'file:///etc/passwd']) {
+  for (const url of [`http://127.0.0.1:${port}/`, `http://localhost:${port}/`, `http://[::1]:${port}/`, 'http://192.168.1.10/', 'file:///etc/passwd']) {
     await assert.rejects(safeFetch(url), undefined, url);
   }
   assert.equal(hits, 0);
