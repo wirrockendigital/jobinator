@@ -23,7 +23,7 @@ async function sources(t, fetch, ai = failAi) {
   const store = createStore(db), bus = new EventEmitter(), app = Fastify();
   const events = [];
   for (const name of ['job.found', 'job.removed']) bus.on(name, (job) => events.push([name, job.source_ref]));
-  routes(app, { store, bus, fetch, ai });
+  routes(app, { store, bus, fetch, ai, primary: () => true });
   t.after(async () => { await app.close(); db.close(); rmSync(dir, { recursive: true }); });
   const call = (method, url, payload) => app.inject({ method, url, payload });
   const create = async (type, payload) => {

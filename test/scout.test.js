@@ -24,7 +24,7 @@ async function setup(t, overrides = {}) {
   const store = createStore(db);
   migrate(db);
   app.removeContentTypeParser('text/plain');
-  routes(app, { store, bus, modules: [{ id }], wait: async () => {}, fetch: async (url) => response(url, '', 404), search: { search: async () => [] },
+  routes(app, { store, bus, primary: () => true, modules: [{ id }], wait: async () => {}, fetch: async (url) => response(url, '', 404), search: { search: async () => [] },
     ai: { complete: async () => answer() }, ...overrides });
   t.after(async () => { await app.close(); db.close(); rmSync(dir, { recursive: true, force: true }); });
   const call = async (method, url, payload, headers) => {

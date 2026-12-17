@@ -162,12 +162,18 @@ export function sendRoutes(app, ctx) {
     ...human,
     schema: {
       body: object({
-        ...manualFields, account_id: str(64, 1), cc: email, subject: str(998, 1), text: str(20000), again: { type: 'boolean' },
+        ...manualFields, account_id: str(64, 1), cc: email, subject: str(998, 1), text: str(20000), again: { type: 'boolean' }, offline_ok: { type: 'boolean' },
       }, ['account_id', 'to', 'subject', 'text', 'mappe_id']),
     },
   }, async (request, reply) => {
     const { id } = request.params;
-    const { account_id, to, cc, subject, text, mappe_id, again } = request.body;
+    const { account_id, to, cc, subject, text, mappe_id, again, offline_ok } = request.body;
+    // a paired device first learns whether it was already sent elsewhere
+    try {
+      await ctx.sync();
+    } catch {
+      if (!offline_ok) return reply.code(409).send({ error: 'sync failed' });
+    }
     get('applications', id);
     if (sending.has(id)) return reply.code(409).send({ error: 'mail_sending' });
     if (!again && alreadySent(id)) return reply.code(409).send({ error: 'already_sent' });
@@ -213,6 +219,7 @@ export function sendRoutes(app, ctx) {
         last_error = 'imap_append_failed';
       }
       store.update(ACCOUNTS, account.id, { last_error });
+      ctx.sync().catch(() => {}); // tell the hub soon that this one is sent
       return reply.code(201).send({ id: mail.id, last_error });
     } finally {
       sending.delete(id);

@@ -9,8 +9,11 @@ export const defaultDataDir = () =>
   process.env.JOBINATOR_DATA ||
   (process.platform === 'darwin' ? path.join(homedir(), 'Library/Application Support/Jobinator') : path.resolve('data'));
 
+/** Bumped with every change of the synced tables: instances only sync with the same version. */
+export const SCHEMA_VERSION = 1;
+
 // Never copied into the change log.
-const SECRET = new Set(['password_hash', 'totp_secret', 'totp_pending', 'key_hash', 'password_sealed', 'secret_sealed']);
+const SECRET = new Set(['password_hash', 'totp_secret', 'totp_pending', 'key_hash', 'token_hash', 'password_sealed', 'secret_sealed']);
 
 /** Creates a synced table (id, timestamps, soft delete) if missing. */
 // shortcut: no schema migrations yet, add PRAGMA user_version steps with the first column change.
@@ -59,10 +62,10 @@ export function createStore(db) {
   }
 
   const bind = (v) => (v === undefined ? null : typeof v === 'boolean' ? Number(v) : v);
-  const log = (entity, entityId, op, data, at) => {
+  const log = (entity, entityId, op, data, at, from = device) => {
     const visible = Object.fromEntries(Object.entries(data).filter(([k]) => !SECRET.has(k)));
     db.prepare('INSERT INTO changes (entity, entity_id, op, data, at, device) VALUES (?, ?, ?, ?, ?, ?)')
-      .run(entity, entityId, op, JSON.stringify(visible), at, device);
+      .run(entity, entityId, op, JSON.stringify(visible), at, from);
   };
 
   const store = {
@@ -91,6 +94,20 @@ export function createStore(db) {
       db.prepare(`UPDATE ${table} SET ${keys.map((k) => `${k} = ?`).join(', ')}, updated_at = ? WHERE id = ?`).run(...keys.map((k) => bind(changed[k])), at, id);
       log(table, id, 'update', changed, at);
       return store.get(table, id);
+    }),
+    /** Sync only: writes a whole row as it is (timestamps, deleted_at) and logs it as `from`. Columns not given stay. */
+    put: (table, row, from) => tx(() => {
+      const old = db.prepare(`SELECT * FROM ${table} WHERE id = ?`).get(row.id);
+      const changed = Object.keys(row).filter((k) => !old || bind(row[k]) !== old[k]);
+      if (!changed.length) return;
+      const keys = Object.keys(row);
+      db.prepare(`INSERT INTO ${table} (${keys.join(', ')}) VALUES (${keys.map(() => '?').join(', ')})
+        ON CONFLICT(id) DO UPDATE SET ${keys.map((k) => `${k} = excluded.${k}`).join(', ')}`).run(...keys.map((k) => bind(row[k])));
+      const { id, created_at, updated_at, deleted_at, ...fields } = row;
+      const at = new Date().toISOString();
+      if (!old) log(table, id, 'insert', fields, at, from);
+      if (deleted_at && !old?.deleted_at) return log(table, id, 'delete', { deleted_at }, at, from);
+      if (old) log(table, id, 'update', Object.fromEntries(changed.filter((k) => k !== 'updated_at').map((k) => [k, row[k]])), at, from);
     }),
     remove: (table, id) => tx(() => {
       if (!store.get(table, id)) return false;

@@ -258,7 +258,7 @@ export function routes(app, ctx) {
   }));
 
   const timer = setInterval(async () => {
-    if (closing || running || !enabled()) return;
+    if (closing || running || !enabled() || !ctx.primary()) return;
     for (const { id } of store.list(PROFILES)) {
       if (closing || !enabled()) return;
       const profile = store.get(PROFILES, id);

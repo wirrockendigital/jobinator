@@ -31,7 +31,11 @@ export async function buildApp({ dataDir = defaultDataDir(), setupCode = process
   const ctx = { db, store, modules, files, dataDir, ai: ai ?? createAi({ store, dataDir }), mail, browser,
     fetch: fetch ?? safeFetch,
     // Modules never call each other; they announce events here (see the contract in modules/radar/index.js).
-    bus: new EventEmitter() };
+    bus: new EventEmitter(),
+    // primary: false on a device paired with a hub, whose background services then rest (the hub does the work).
+    // sync: module abgleich replaces it; on a device it syncs with the hub now and rejects if that fails.
+    primary: () => !db.prepare("SELECT 1 FROM meta WHERE key = 'abgleich'").get(),
+    sync: async () => {} };
   ctx.search = search ?? createSearch(ctx);
 
   let setupFile;

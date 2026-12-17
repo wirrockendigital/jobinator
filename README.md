@@ -46,6 +46,7 @@ Each one can be switched on or off in Settings.
 | `links` | Your own short links per application (Shlink) and their clicks. |
 | `gespraeche` | Interviews with preparation, notes and calendar files. |
 | `automation` | Signed webhooks, for example to n8n. |
+| `abgleich` | Sync between this server and a paired desktop app; conflicts are kept and can be restored. |
 
 ## Run locally
 
