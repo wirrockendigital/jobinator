@@ -36,7 +36,7 @@ export function publicLookup(hostname, options, callback) {
   });
 }
 
-function once(url, { headers = {}, method = 'GET', trustedOrigin }) {
+function once(url, { headers = {}, method = 'GET', trustedOrigin, body }) {
   return new Promise((resolve, reject) => {
     const target = new URL(url);
     if (!['http:', 'https:'].includes(target.protocol)) return reject(new Error('only http and https'));
@@ -62,7 +62,7 @@ function once(url, { headers = {}, method = 'GET', trustedOrigin }) {
     request.once('close', () => clearTimeout(deadline));
     request.on('timeout', () => request.destroy(new Error('timeout')));
     request.on('error', reject);
-    request.end();
+    request.end(body);
   });
 }
 
@@ -70,14 +70,15 @@ function once(url, { headers = {}, method = 'GET', trustedOrigin }) {
  * GET a public page. Resolves { url, status, headers, body: Buffer, text() }; rejects on private addresses,
  * other protocols, more than 5 redirects, more than 5 MB, 15 s of inactivity or 60 s per request.
  * checkUrl(url) runs before every request, redirects included, and throws to refuse one (e.g. a job portal).
- * @param {string} url @param {{ headers?: Record<string, string>, checkUrl?: (url: string) => void, trustedOrigin?: string }} [options]
+ * Another method (POST with a body) is sent once and its redirect is returned, not followed.
+ * @param {string} url @param {{ headers?: Record<string, string>, checkUrl?: (url: string) => void, trustedOrigin?: string, method?: string, body?: string | Buffer }} [options]
  */
 export async function safeFetch(url, options = {}) {
   let current = url;
   for (let hop = 0; hop <= REDIRECTS; hop++) {
     options.checkUrl?.(current);
     const response = await once(current, options);
-    if (response.status >= 300 && response.status < 400 && response.headers.location) {
+    if ((options.method ?? 'GET') === 'GET' && response.status >= 300 && response.status < 400 && response.headers.location) {
       current = new URL(response.headers.location, current).href;
       continue;
     }
