@@ -29,3 +29,7 @@ The image contains the Sand templates, the fonts and `wordcraft-cli` (WordCraft 
 5. Check: the login page loads over HTTPS with a valid certificate, and `/api/v1/modules` answers 401 without signing in.
 
 Claude Code is built into the image. Sign in once inside the container: `docker exec -it jobinator claude`.
+
+## Browser-Dienst
+
+Der Nebencontainer öffnet öffentliche Seiten für Bildschirmfotos und Stellenvorschläge. Seine Playwright-Version muss genau zu `playwright-core` in `package.json` passen. Der Dienst veröffentlicht keinen eigenen Port. Nur öffentliche Seiten sind erlaubt; Jobportale bleiben ausgeschlossen. JavaScript der geöffneten Seite läuft im Nebencontainer; WebSockets sind gesperrt. Die DNS-Prüfung vor Browseranfragen kann DNS-Rebinding nicht vollständig verhindern.
