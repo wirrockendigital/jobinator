@@ -1,4 +1,4 @@
-// Fictional demo data for every module. Refuses to touch a database that already has applications.
+// Fictional demo data for every module. Refuses to touch a database that already has data of its own.
 // Nothing here may reach out: connections have no password or key, sources, scout and webhook are off.
 import { createHash, randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -205,7 +205,9 @@ export async function seed(dataDir) {
       folder: await pdf('Bewerbung von Erika Beispiel', ['Prozessautomatisierung bei Muster Solar GmbH']),
     };
     return store.tx(() => {
-      if (store.list('applications').length) throw new Error('database already has applications, not seeding');
+      // own data (an application, a company, a profile, evidence, a mail account): never mix demo data into it
+      const own = ['applications', 'companies', 'stimme_profile', 'stimme_evidence', 'postfach_accounts'].find((table) => store.list(table).length);
+      if (own) throw new Error(`database already has ${own}, not seeding`);
       fillModules(store, files, dataDir, fill(store), pdfs);
       return APPLICATIONS.length;
     });

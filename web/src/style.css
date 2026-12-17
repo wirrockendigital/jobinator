@@ -16,7 +16,7 @@ button{cursor:pointer}button.p{background:var(--acc);border-color:var(--acc);col
 .rail svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .sub{width:190px;flex:none;position:sticky;top:0;height:100vh;border-right:1px solid var(--line);padding:16px 10px;display:flex;flex-direction:column;gap:2px}
 .sub b{padding:0 8px 10px;font-size:15px}.sub a{padding:.35rem .7rem;border-radius:8px}.sub a.on{background:var(--accs);color:var(--acc);font-weight:600}
-main{flex:1;min-width:0;padding:18px 24px;overflow-wrap:break-word}
+main{flex:1;min-width:0;padding:18px 24px;overflow-wrap:break-word;hyphens:auto}
 h1{font-size:20px;margin:0 0 14px}h3{margin:0 0 8px;font-size:14px}
 .row{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:12px;align-items:flex-start}
 .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;flex:1;min-width:250px}
@@ -50,7 +50,7 @@ code{overflow-wrap:anywhere}
 .btn{display:inline-flex;align-items:center}summary{align-content:center}.rail a{width:44px;height:44px}.sub a{min-height:40px;align-content:center;flex:none}
 input[type=checkbox]{width:20px;height:20px;min-height:0;flex:none}label:has(>input[type=checkbox]){display:flex;align-items:center;gap:8px;min-height:40px}
 :where(td,.nowrap,.actions,h3,.card>p) a:not(.btn){display:inline-block;min-width:40px;padding:10px 0}a.li,.col .card>a{min-height:40px}.col .card>a{display:block}}
-@media(min-width:701px){.rail{width:calc(56px + env(safe-area-inset-left));padding-left:env(safe-area-inset-left);padding-bottom:max(10px,env(safe-area-inset-bottom))}}
+@media(min-width:701px){main{padding-right:max(24px,env(safe-area-inset-right))}.rail{width:calc(56px + env(safe-area-inset-left));padding-left:env(safe-area-inset-left);padding-bottom:max(10px,env(safe-area-inset-bottom))}}
 @media print{.rail,.sub,.noprint{display:none}body,.card{background:#fff;color:#000;border:0}}
 fieldset.card{margin:0}legend{font-weight:600;float:left;width:100%;margin-bottom:8px}legend+*{clear:both}
 textarea{resize:vertical}label>input[type=range],label>input[type=file]{display:block;width:100%}

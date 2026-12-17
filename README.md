@@ -86,7 +86,7 @@ npm run seed
 npm start       # http://127.0.0.1:8750
 ```
 
-Without `JOBINATOR_DATA` the seed writes into your real data folder. It refuses a database that already has applications.
+Without `JOBINATOR_DATA` the seed writes into your real data folder. It refuses a database that already has your own data (applications, companies, profile, evidence or a mail account).
 
 ## Mail
 
@@ -112,7 +112,7 @@ The REST API is at `/api/v1` with `Authorization: Bearer <key>` (keys are made i
 
 - The app listens on 127.0.0.1 only. Never expose it without HTTPS in front; set the app address to the `https` address so the session cookie is `Secure`.
 - API keys cannot send, and cannot read your photo or signature.
-- Back up the whole data folder (database, files, `secret.key`, `ai-litellm-key`). `npm run backup` copies only the database.
+- Back up the whole data folder (database, files, `secret.key`, `ai-litellm-key`). `npm run backup` copies all of it, keys included, so keep backups as private as the data folder.
 
 ## Development
 

@@ -23,6 +23,7 @@ async function receive(event) {
   stop(); // exactly one message
   const jobPostings = (Array.isArray(data.jobPostings) ? data.jobPostings : []).filter((v) => v && typeof v === 'object').slice(0, 20);
   const page = { url: text(data.url, 4096), title: text(data.title, 500), text: text(data.text, 20000), jobPostings };
+  form.description = page.text; // kept if the server cannot read the job data
   try {
     Object.assign(form, await api('/browser/parse', { method: 'POST', body: page }), { url: page.url });
     received.value = true;

@@ -29,6 +29,16 @@ test('demo seed: fills every module table once, the app serves it, a second run 
   db.close();
 });
 
+test('demo seed: refuses a database with a profile but no application yet', async (t) => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'jobinator-seed-'));
+  t.after(() => rmSync(dataDir, { recursive: true, force: true }));
+  const db = openDb(dataDir);
+  for (const m of modules) m.migrate(db);
+  createStore(db).insert('stimme_evidence', { statement: 'Eigener Beleg', source: 'Zeugnis' });
+  db.close();
+  await assert.rejects(seed(dataDir), /stimme_evidence/);
+});
+
 test('demo seed: the app shows the data', async (t) => {
   const { call, dataDir } = await signedIn(t);
   await seed(dataDir);

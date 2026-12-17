@@ -130,3 +130,33 @@ test('parse maps data handed over by the bookmarklet, without a browser and with
   assert.equal((await parse({ text: 'x'.repeat(20001) })).status, 400);
   assert.deepEqual((await call('GET', '/api/v1/radar/finds')).body, []);
 });
+
+test('the bookmark hands the page data over to the Jobinator window only', async () => {
+  const { bookmarklet } = await import('../web/src/modules/browser/bookmarklet.js');
+  const origin = 'https://jobs.example.org';
+  const href = bookmarklet(origin);
+  assert.ok(href.startsWith('javascript:') && !/[#]/.test(href.slice(11)));
+  const job = { '@type': 'JobPosting', title: 'Prozessautomatisierung 100% #1', hiringOrganization: { name: 'Muster Solar GmbH' } };
+  const listeners = [];
+  const sent = [];
+  const opened = { postMessage: (data, to) => sent.push([data, to]) };
+  let openedUrl;
+  const page = {
+    location: { href: 'https://example.com/stelle?a=1#top' },
+    document: { title: 'Stelle', querySelectorAll: () => [{ textContent: JSON.stringify({ '@graph': [job] }) }, { textContent: '{kaputt' }] },
+    getSelection: () => 'markiert',
+    open: (url) => { openedUrl = url; return opened; },
+    addEventListener: (_type, fn) => listeners.push(fn),
+    removeEventListener: () => {},
+    setTimeout: () => {},
+    URLSearchParams,
+  };
+  const { runInNewContext } = await import('node:vm');
+  runInNewContext(decodeURIComponent(href.slice('javascript:'.length)), page);
+  assert.ok(openedUrl.startsWith(`${origin}/#/bookmark/?`));
+  listeners[0]({ source: {}, data: 'jobinator-ready' }); // another window: ignored
+  listeners[0]({ source: opened, data: 'something else' });
+  assert.equal(sent.length, 0);
+  listeners[0]({ source: opened, data: 'jobinator-ready' });
+  assert.deepEqual(JSON.parse(JSON.stringify(sent)), [[{ url: 'https://example.com/stelle?a=1#top', title: 'Stelle', text: 'markiert', jobPostings: [job] }, origin]]);
+});

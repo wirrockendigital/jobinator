@@ -7,16 +7,17 @@ import { startBrowserProxy } from './proxy.js';
 export const id = 'browser';
 export function migrate() {}
 
-function postings(value) {
-  if (Array.isArray(value)) return value.flatMap(postings);
+function postings(value, depth = 0) {
+  if (depth > 20) return []; // a page may nest without end
+  if (Array.isArray(value)) return value.flatMap((v) => postings(v, depth + 1));
   if (!value || typeof value !== 'object') return [];
-  return [value, ...postings(value['@graph'])].filter((v) => [].concat(v['@type'] ?? []).some((type) => typeof type === 'string' && /(?:^|\/)JobPosting$/.test(type)));
+  return [value, ...postings(value['@graph'], depth + 1)].filter((v) => [].concat(v['@type'] ?? []).some((type) => typeof type === 'string' && /(?:^|\/)JobPosting$/.test(type)));
 }
 const string = (value) => (typeof value === 'string' || typeof value === 'number' ? String(value) : '');
 function plain(html) {
   let out = '';
   const block = (name) => { if (/^(p|br|div|li|ul|ol|h[1-6]|tr)$/.test(name)) out += '\n'; };
-  new Parser({ onopentagname: block, ontext: (part) => { out += part; }, onclosetag: block }).end(html);
+  new Parser({ onopentagname: block, ontext: (part) => { out += part; }, onclosetag: block }).end(html.slice(0, 100000)); // a hostile page may send endless tags
   return out.replace(/[^\S\n]+/g, ' ').replace(/ ?\n[ \n]*/g, '\n').trim();
 }
 function salary(base) {
