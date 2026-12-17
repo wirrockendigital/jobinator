@@ -55,7 +55,7 @@ export function coreRoutes(app, { db, store, modules }) {
     return modules.map((m) => ({ id: m.id, enabled: enabled[m.id] }));
   };
   app.get('/api/v1/modules', moduleList);
-  app.put('/api/v1/modules/:id', { schema: { body: object({ enabled: { type: 'boolean' } }, ['enabled']) } }, (request) => {
+  app.put('/api/v1/modules/:id', { config: { sessionOnly: true }, schema: { body: object({ enabled: { type: 'boolean' } }, ['enabled']) } }, (request) => {
     if (!modules.some((m) => m.id === request.params.id)) throw httpError(404, 'not found');
     setSetting(store, `module.${request.params.id}`, request.body.enabled ? '1' : '0');
     return moduleList();

@@ -1,0 +1,329 @@
+{
+  "name": "Jobinator Beispiel",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "jobinator",
+        "options": {
+          "rawBody": true
+        }
+      },
+      "id": "jbn-webhook",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "jobinator-example"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Raw Body is on, so the request body arrives as binary data.\nconst raw = (await this.helpers.getBinaryDataBuffer(0, 'data')).toString('utf8');\nreturn [{ json: { raw, received: $input.first().json.headers['x-jobinator-signature'] ?? '' } }];"
+      },
+      "id": "jbn-rohtext-lesen",
+      "name": "Rohtext lesen",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "action": "hmac",
+        "type": "SHA256",
+        "value": "={{ $json.raw }}",
+        "dataPropertyName": "expected",
+        "encoding": "hex"
+      },
+      "id": "jbn-hmac-berechnen",
+      "name": "HMAC berechnen",
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const { raw, received, expected } = $input.first().json;\nif (received !== `sha256=${expected}`) throw new Error('Signatur passt nicht: Anfrage verworfen');\nreturn [{ json: JSON.parse(raw) }];"
+      },
+      "id": "jbn-signatur-pruefen",
+      "name": "Signatur pruefen",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "rule-application-status",
+                    "leftValue": "={{ $json.event }}",
+                    "rightValue": "application.status",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "application.status"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "rule-link-clicked",
+                    "leftValue": "={{ $json.event }}",
+                    "rightValue": "link.clicked",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "link.clicked"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "jbn-ereignis",
+      "name": "Ereignis",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        880,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "nur-abgeschickt-1",
+              "leftValue": "={{ $json.data.to }}",
+              "rightValue": "sent",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "jbn-nur-abgeschickt",
+      "name": "Nur abgeschickt",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.2,
+      "position": [
+        1100,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://jobinator.example.org/api/v1/tasks",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBearerAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ application_id: $json.data.application_id, title: 'Nachfassen', due_at: $now.plus({ days: 14 }).toFormat('yyyy-MM-dd') }) }}",
+        "options": {}
+      },
+      "id": "jbn-nachfassen-anlegen",
+      "name": "Nachfassen anlegen",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1320,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "nur-mit-bewerbung-1",
+              "leftValue": "={{ $json.data.application_id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "jbn-nur-mit-bewerbung",
+      "name": "Nur mit Bewerbung",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.2,
+      "position": [
+        1100,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://jobinator.example.org/api/v1/tasks",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBearerAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ application_id: $json.data.application_id, title: 'Link wurde geöffnet: bald nachfassen', due_at: $now.plus({ days: 2 }).toFormat('yyyy-MM-dd') }) }}",
+        "options": {}
+      },
+      "id": "jbn-aufgabe-nach-klick",
+      "name": "Aufgabe nach Klick",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1320,
+        100
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Rohtext lesen",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Rohtext lesen": {
+      "main": [
+        [
+          {
+            "node": "HMAC berechnen",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HMAC berechnen": {
+      "main": [
+        [
+          {
+            "node": "Signatur pruefen",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Signatur pruefen": {
+      "main": [
+        [
+          {
+            "node": "Ereignis",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ereignis": {
+      "main": [
+        [
+          {
+            "node": "Nur abgeschickt",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Nur mit Bewerbung",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Nur abgeschickt": {
+      "main": [
+        [
+          {
+            "node": "Nachfassen anlegen",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Nur mit Bewerbung": {
+      "main": [
+        [
+          {
+            "node": "Aufgabe nach Klick",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false,
+  "pinData": {}
+}

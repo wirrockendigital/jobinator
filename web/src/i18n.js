@@ -98,7 +98,7 @@ const WORDS = {
   sourceInvalidListing: ['Die Quelle liefert keine lesbare Stellenliste.', 'The source did not return a readable job listing.'],
   sourceIncompleteListing: ['Die Stellenliste war unvollständig.', 'The job listing was incomplete.'],
   sourceFetchError: ['Die Quelle konnte nicht abgerufen werden.', 'Could not fetch the source.'],
-  attachments: ['Anlagen', 'Attachments'], mail: ['Mail', 'Mail'], accounts: ['Mailkonten', 'Mail accounts'], inbox: ['Nicht zugeordnet', 'Unassigned mail'], radar: ['Radar', 'Radar'], profiles: ['Suchprofile', 'Search profiles'], sources: ['Quellen', 'Sources'], browser: ['Browser', 'Browser'], scout: ['Firmen-Scout', 'Company scout'], scoutProfiles: ['Scout-Vorgaben', 'Scout settings'], targets: ['Zielfirmen', 'Target companies'], search: ['Websuche', 'Web search'], anschreiben: ['Anschreiben', 'Cover letter'], lebenslauf: ['Lebenslauf', 'CV'], motivation: ['Motivationsschreiben', 'Motivation letter'],
+  attachments: ['Anlagen', 'Attachments'], mail: ['Mail', 'Mail'], accounts: ['Mailkonten', 'Mail accounts'], inbox: ['Nicht zugeordnet', 'Unassigned mail'], radar: ['Radar', 'Radar'], profiles: ['Suchprofile', 'Search profiles'], sources: ['Quellen', 'Sources'], browser: ['Browser', 'Browser'], scout: ['Firmen-Scout', 'Company scout'], scoutProfiles: ['Scout-Vorgaben', 'Scout settings'], targets: ['Zielfirmen', 'Target companies'], search: ['Websuche', 'Web search'], links: ['Links', 'Links'], linksSettings: ['Kurzlinks', 'Short links'], meetings: ['Gespräche', 'Interviews'], meeting: ['Gespräch', 'Interview'], automation: ['Automation', 'Automation'], anschreiben: ['Anschreiben', 'Cover letter'], lebenslauf: ['Lebenslauf', 'CV'], motivation: ['Motivationsschreiben', 'Motivation letter'],
   zeugnis: ['Zeugnis', 'Reference letter'], zertifikat: ['Zertifikat', 'Certificate'], referenz: ['Referenz', 'Reference'], arbeitsprobe: ['Arbeitsprobe', 'Work sample'],
   placeholders: ['Platzhalter', 'placeholders'], openWordCraft: ['In WordCraft öffnen', 'Open in WordCraft'], download: ['Herunterladen', 'Download'],
   uploadTemplate: ['Eigene Vorlage hochladen', 'Upload own template'], docType: ['Art', 'Type'], file: ['Datei', 'File'], kind: ['Art', 'Kind'],
@@ -191,6 +191,32 @@ const WORDS = {
   mailImapLogoutFailed: ['Abmelden vom Postfach fehlgeschlagen.', 'Could not log out of the mailbox.'],
   mailImportFailed: ['.eml konnte nicht importiert werden.', 'Could not import .eml.'],
   mailAssignFailed: ['Mail konnte nicht zugeordnet werden.', 'Could not assign mail.'],
+  mtNone: ['Noch kein Termin. Lege ihn in der Übersicht unter „Aufgaben & Termine“ an.', 'No appointment yet. Add it in the overview under “Tasks & appointments”.'],
+  mtNoUpcoming: ['Keine kommenden Termine.', 'No upcoming appointments.'], mtMode: ['Art', 'Mode'], mt_onsite: ['Vor Ort', 'On site'], mt_video: ['Video', 'Video'], mt_phone: ['Telefon', 'Phone'],
+  mtPlace: ['Ort oder Video-Link', 'Place or video link'], mtPeople: ['Personen', 'People'], mtPrep: ['Vorbereitung', 'Preparation'], mtPrepare: ['Vorbereitung erstellen', 'Create preparation'],
+  mtCheck: ['Vorschlag der KI – bitte prüfen', 'AI suggestion – please check'], mtOverwrite: ['Die vorhandene Vorbereitung wird ersetzt. Weiter?', 'The existing preparation will be replaced. Continue?'],
+  mtIcs: ['Kalenderdatei', 'Calendar file'], mtIcsAll: ['Alle in den Kalender', 'Add all to calendar'], mtPrepared: ['Vorbereitung da', 'Prepared'], mtUnprepared: ['Noch keine Vorbereitung', 'Not prepared yet'],
+  linkTarget: ['Ziel-Adresse', 'Target URL'], linkLabel: ['Bezeichnung', 'Label'], linkCreate: ['Kurzlink anlegen', 'Create short link'],
+  linkCopy: ['Kopieren', 'Copy'], linkCopied: ['Kopiert', 'Copied'], linkCopyFailed: ['Kopieren geht hier nicht. Bitte den Link markieren und kopieren.', 'Copying is not available here. Please select the link and copy it.'],
+  linkClicks: ['Klicks', 'Clicks'], linkLastClick: ['zuletzt', 'last'], linkOpened: ['Link geöffnet', 'Link opened'],
+  linkHint: ['Klicks sind ein Hinweis, kein Beweis.', 'Clicks are a hint, not proof.'],
+  linkRemoveConfirm: ['Link samt Klicks aus der App entfernen? In Shlink bleibt er und funktioniert weiter.', 'Remove this link and its clicks from the app? It stays in Shlink and keeps working.'],
+  linkShlinkUrl: ['Shlink-Adresse', 'Shlink address'], linkDomain: ['Kurzlink-Domain (optional)', 'Short link domain (optional)'],
+  linkKey: ['API-Schlüssel', 'API key'], linkKeyKeep: ['leer = unverändert', 'empty = unchanged'], linkTest: ['Testen', 'Test'],
+  linkTestOk: ['Verbindung funktioniert.', 'Connection works.'], linkLastPoll: ['Letzter Abruf:', 'Last check:'], linkNewClicks: ['Neue Klicks:', 'New clicks:'],
+  linkKeyHelp: ['Eigenen Schlüssel in Shlink erzeugen (sieht nur eigene Links):', 'Create a key of its own in Shlink (it only sees its own links):'],
+  linkNotConfigured: ['Bitte zuerst Shlink unter Einstellungen → Kurzlinks einrichten.', 'Please set up Shlink under Settings → Short links first.'],
+  linkInvalidUrl: ['Gib eine Adresse mit http oder https ein.', 'Enter an address with http or https.'],
+  linkInvalidTarget: ['Die Ziel-Adresse muss mit http oder https beginnen.', 'The target URL must start with http or https.'],
+  linkUnreachable: ['Shlink ist nicht erreichbar.', 'Shlink cannot be reached.'],
+  linkBadResponse: ['Shlink hat unerwartet geantwortet.', 'Shlink sent an unexpected response.'],
+  linkFetchFailed: ['Der Abruf ist fehlgeschlagen.', 'The check failed.'], linkFailed: ['Die Aktion ist fehlgeschlagen.', 'The action failed.'],
+  hookHint: ['Jobinator meldet Ereignisse an n8n. n8n antwortet über die normale Schnittstelle mit einem API-Schlüssel (Einstellungen → API-Schlüssel); senden kann n8n nicht.', 'Jobinator reports events to n8n. n8n answers through the normal API with an API key (Settings → API keys); n8n cannot send anything.'],
+  hookNew: ['Neuer Webhook', 'New webhook'], hookList: ['Webhooks', 'Webhooks'], hookName: ['Name', 'Name'], hookUrl: ['Adresse', 'Address'], hookEvents: ['Ereignisse', 'Events'],
+  'application.created': ['Bewerbung angelegt', 'Application created'], 'application.status': ['Status geändert', 'Status changed'], 'appointment.saved': ['Termin gespeichert', 'Appointment saved'], 'job.found': ['Stelle gefunden', 'Job found'], 'link.clicked': ['Link geklickt', 'Link clicked'],
+  hookSecret: ['Geheimnis', 'Secret'], hookSecretOnce: ['Nur jetzt sichtbar – in n8n eintragen', 'Visible only now – enter it in n8n'], hookCopy: ['Kopieren', 'Copy'], hookCopied: ['Kopiert', 'Copied'],
+  hookLastSent: ['Letzte Zustellung:', 'Last delivery:'], hookError: ['Letzter Fehler:', 'Last error:'], hookTest: ['Testen', 'Test'], hookTestOk: ['Testnachricht angekommen', 'Test message delivered'], hookTestFailed: ['Test fehlgeschlagen:', 'Test failed:'],
+  hookRemoveConfirm: ['Webhook löschen?', 'Delete this webhook?'], hookInvalidUrl: ['Die Adresse muss mit http:// oder https:// beginnen und darf keine Zugangsdaten enthalten.', 'The address must start with http:// or https:// and must not contain credentials.'],
 };
 
 export const t = (key) => WORDS[key]?.[lang.value === 'de' ? 0 : 1] ?? key;
@@ -198,6 +224,7 @@ export const fmt = (iso) => (iso ? new Date(iso.length === 10 ? `${iso}T00:00` :
 export const eventText = (e) => {
   if (e.type === 'status') return `${e.from_status ? t(e.from_status) : t('created')} → ${t(e.to_status)}`;
   if (e.type === 'mail_in') return [t('mailAssigned'), e.text].filter(Boolean).join(' · ');
+  if (e.type === 'link_click') return [t('linkOpened'), e.text].filter(Boolean).join(' · ');
   if (e.type === 'mail_out' || e.type === 'mail_self') return [t(e.type), e.text].filter(Boolean).join(' · ');
   return e.text;
 };

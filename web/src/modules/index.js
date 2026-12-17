@@ -7,5 +7,8 @@ import quellen from './quellen/index.js';
 import browser from './browser/index.js';
 import scout from './scout/index.js';
 import initiativ from './initiativ/index.js';
+import links from './links/index.js';
+import gespraeche from './gespraeche/index.js';
+import automation from './automation/index.js';
 
-export const views = [verwaltung, stimme, studio, postfach, radar, quellen, browser, scout, initiativ].flatMap((m) => m.views.map((v) => ({ ...v, module: m.id })));
+export const views = [verwaltung, stimme, studio, postfach, radar, quellen, browser, scout, initiativ, links, gespraeche, automation].flatMap((m) => m.views.map((v) => ({ ...v, module: m.id })));

@@ -64,3 +64,18 @@ test('trusted origin permits only that origin, including on redirects', async (t
   await assert.rejects(safeFetch(`${origin}/redirect`, { trustedOrigin: origin }), { code: 'ENOTPUBLIC' });
   assert.equal(otherHits, 0);
 });
+
+test('a POST sends its body once and returns a redirect instead of following it', async (t) => {
+  const seen = [];
+  const server = http.createServer((req, res) => {
+    let body = '';
+    req.on('data', (c) => { body += c; });
+    req.on('end', () => { seen.push([req.method, req.url, body]); res.writeHead(302, { location: '/elsewhere' }); res.end(); });
+  }).listen(0, '127.0.0.1');
+  t.after(() => server.close());
+  await new Promise((resolve) => server.once('listening', resolve));
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  const res = await safeFetch(`${origin}/hook`, { trustedOrigin: origin, method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"a":1}' });
+  assert.equal(res.status, 302);
+  assert.deepEqual(seen, [['POST', '/hook', '{"a":1}']]);
+});

@@ -10,7 +10,7 @@ export const defaultDataDir = () =>
   (process.platform === 'darwin' ? path.join(homedir(), 'Library/Application Support/Jobinator') : path.resolve('data'));
 
 // Never copied into the change log.
-const SECRET = new Set(['password_hash', 'totp_secret', 'totp_pending', 'key_hash', 'password_sealed']);
+const SECRET = new Set(['password_hash', 'totp_secret', 'totp_pending', 'key_hash', 'password_sealed', 'secret_sealed']);
 
 /** Creates a synced table (id, timestamps, soft delete) if missing. */
 // shortcut: no schema migrations yet, add PRAGMA user_version steps with the first column change.
