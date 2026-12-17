@@ -3,8 +3,9 @@ import { reactive, ref, onMounted } from 'vue';
 import { api } from '../api.js';
 import { t, fmt, eventText, STATUSES } from '../i18n.js';
 import Studio from '../modules/studio/Studio.vue';
+import MailTab from '../modules/postfach/MailTab.vue';
 
-const props = defineProps({ arg: String, studioEnabled: Boolean });
+const props = defineProps({ arg: String, studioEnabled: Boolean, postfachEnabled: Boolean });
 const app = ref(null);
 const tab = ref('overview');
 const contacts = ref([]);
@@ -80,8 +81,9 @@ async function remove() {
   <template v-if="app">
     <h1>{{ app.company_name }}<template v-if="app.job_title"> · {{ app.job_title }}</template> <span class="tag">{{ t(app.status) }}</span>
     </h1>
-    <nav class="tabs"><button v-for="name in ['overview', ...(studioEnabled ? ['documents'] : []), 'history']" :key="name" :class="{ on: tab === name }" @click="tab = name">{{ t(name) }}</button></nav>
+    <nav class="tabs"><button v-for="name in ['overview', ...(studioEnabled ? ['documents'] : []), ...(postfachEnabled ? ['mail'] : []), 'history']" :key="name" :class="{ on: tab === name }" @click="tab = name">{{ t(name) }}</button></nav>
     <Studio v-if="tab === 'documents'" :arg="app.id" embedded />
+    <MailTab v-else-if="tab === 'mail'" :application-id="app.id" />
     <section v-else-if="tab === 'history'" class="card">
       <h3>{{ t('history') }}</h3>
       <form class="inline" @submit.prevent="addNote"><input v-model="note" required :aria-label="t('note')" :placeholder="t('note')" /><button>{{ t('add') }}</button></form>
