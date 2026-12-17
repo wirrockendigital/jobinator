@@ -191,6 +191,21 @@ const WORDS = {
   mailImapLogoutFailed: ['Abmelden vom Postfach fehlgeschlagen.', 'Could not log out of the mailbox.'],
   mailImportFailed: ['.eml konnte nicht importiert werden.', 'Could not import .eml.'],
   mailAssignFailed: ['Mail konnte nicht zugeordnet werden.', 'Could not assign mail.'],
+  linkTarget: ['Ziel-Adresse', 'Target URL'], linkLabel: ['Bezeichnung', 'Label'], linkCreate: ['Kurzlink anlegen', 'Create short link'],
+  linkCopy: ['Kopieren', 'Copy'], linkCopied: ['Kopiert', 'Copied'], linkCopyFailed: ['Kopieren geht hier nicht. Bitte den Link markieren und kopieren.', 'Copying is not available here. Please select the link and copy it.'],
+  linkClicks: ['Klicks', 'Clicks'], linkLastClick: ['zuletzt', 'last'], linkOpened: ['Link geöffnet', 'Link opened'],
+  linkHint: ['Klicks sind ein Hinweis, kein Beweis.', 'Clicks are a hint, not proof.'],
+  linkRemoveConfirm: ['Link samt Klicks aus der App entfernen? In Shlink bleibt er und funktioniert weiter.', 'Remove this link and its clicks from the app? It stays in Shlink and keeps working.'],
+  linkShlinkUrl: ['Shlink-Adresse', 'Shlink address'], linkDomain: ['Kurzlink-Domain (optional)', 'Short link domain (optional)'],
+  linkKey: ['API-Schlüssel', 'API key'], linkKeyKeep: ['leer = unverändert', 'empty = unchanged'], linkTest: ['Testen', 'Test'],
+  linkTestOk: ['Verbindung funktioniert.', 'Connection works.'], linkLastPoll: ['Letzter Abruf:', 'Last check:'], linkNewClicks: ['Neue Klicks:', 'New clicks:'],
+  linkKeyHelp: ['Eigenen Schlüssel in Shlink erzeugen (sieht nur eigene Links):', 'Create a key of its own in Shlink (it only sees its own links):'],
+  linkNotConfigured: ['Bitte zuerst Shlink unter Einstellungen → Kurzlinks einrichten.', 'Please set up Shlink under Settings → Short links first.'],
+  linkInvalidUrl: ['Gib eine Adresse mit http oder https ein.', 'Enter an address with http or https.'],
+  linkInvalidTarget: ['Die Ziel-Adresse muss mit http oder https beginnen.', 'The target URL must start with http or https.'],
+  linkUnreachable: ['Shlink ist nicht erreichbar.', 'Shlink cannot be reached.'],
+  linkBadResponse: ['Shlink hat unerwartet geantwortet.', 'Shlink sent an unexpected response.'],
+  linkFetchFailed: ['Der Abruf ist fehlgeschlagen.', 'The check failed.'], linkFailed: ['Die Aktion ist fehlgeschlagen.', 'The action failed.'],
 };
 
 export const t = (key) => WORDS[key]?.[lang.value === 'de' ? 0 : 1] ?? key;
@@ -198,6 +213,7 @@ export const fmt = (iso) => (iso ? new Date(iso.length === 10 ? `${iso}T00:00` :
 export const eventText = (e) => {
   if (e.type === 'status') return `${e.from_status ? t(e.from_status) : t('created')} → ${t(e.to_status)}`;
   if (e.type === 'mail_in') return [t('mailAssigned'), e.text].filter(Boolean).join(' · ');
+  if (e.type === 'link_click') return [t('linkOpened'), e.text].filter(Boolean).join(' · ');
   if (e.type === 'mail_out' || e.type === 'mail_self') return [t(e.type), e.text].filter(Boolean).join(' · ');
   return e.text;
 };
