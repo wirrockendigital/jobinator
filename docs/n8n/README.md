@@ -15,7 +15,7 @@ Jobinator meldet Ereignisse per Webhook an n8n. n8n kann darauf über die normal
 6. In den HTTP-Request-Knoten `https://jobinator.example.org` durch deine Jobinator-Adresse ersetzen.
 7. Workflow veröffentlichen/aktivieren. In Jobinator **Testen** drücken: Es kommt ein `ping` an.
 
-Das Beispiel legt bei Status *abgeschickt* eine Aufgabe „Nachfassen“ in 14 Tagen an und notiert Klicks auf Kurzlinks an der Bewerbung.
+Das Beispiel legt bei Status *abgeschickt* eine Aufgabe „Nachfassen“ in 14 Tagen an und nach einem Klick auf einen Kurzlink eine Aufgabe „bald nachfassen“ in 2 Tagen (den Klick selbst trägt Jobinator schon in den Verlauf ein).
 
 Braucht n8n 2.7 oder neuer mit Crypto-Knoten Version 2 (Geheimnis im Credential).
 

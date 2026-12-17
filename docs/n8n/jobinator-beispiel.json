@@ -217,16 +217,16 @@
     {
       "parameters": {
         "method": "POST",
-        "url": "https://jobinator.example.org/api/v1/events",
+        "url": "https://jobinator.example.org/api/v1/tasks",
         "authentication": "genericCredentialType",
         "genericAuthType": "httpBearerAuth",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ application_id: $json.data.application_id, text: 'Kurzlink geklickt: ' + DateTime.fromISO($json.data.at).toFormat('dd.MM.yyyy HH:mm') }) }}",
+        "jsonBody": "={{ JSON.stringify({ application_id: $json.data.application_id, title: 'Link wurde geöffnet: bald nachfassen', due_at: $now.plus({ days: 2 }).toFormat('yyyy-MM-dd') }) }}",
         "options": {}
       },
-      "id": "jbn-klick-notieren",
-      "name": "Klick notieren",
+      "id": "jbn-aufgabe-nach-klick",
+      "name": "Aufgabe nach Klick",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
@@ -313,7 +313,7 @@
       "main": [
         [
           {
-            "node": "Klick notieren",
+            "node": "Aufgabe nach Klick",
             "type": "main",
             "index": 0
           }

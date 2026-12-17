@@ -84,7 +84,7 @@ test('settings and links: the key stays secret, humans only, Shlink is called as
 });
 
 test('polling stores clicks once, without bots, and writes the history; errors never name the key', async (t) => {
-  const { stub, api, connect, create, call, application } = await setup(t);
+  const { stub, api, connect, create, call, application, dataDir } = await setup(t);
   await connect();
   const link = (await create()).body;
   stub.pages = [
@@ -101,6 +101,9 @@ test('polling stores clicks once, without bots, and writes the history; errors n
 
   assert.equal((await api('POST', '/poll')).body.added, 0);
   assert.equal(stub.calls.at(-1).url.searchParams.get('startDate'), '2026-12-17T09:00:00.000Z');
+  // Shlink may add the place later: still the same click
+  stub.pages = [[visit('2026-12-17T10:00:00+01:00', { userAgent: DESKTOP })]];
+  assert.equal((await api('POST', '/poll')).body.added, 0);
   const [row] = (await api('GET', `/links?application_id=${application.id}`)).body;
   assert.equal(row.visits, 2);
   assert.equal(row.last_visit_at, '2026-12-17T09:00:00.000Z');
@@ -115,6 +118,11 @@ test('polling stores clicks once, without bots, and writes the history; errors n
   assert.equal(failed.body.last_error, 'HTTP 500');
   assert.equal(failed.body.last_poll_at !== null, true);
   assert.ok(!JSON.stringify(failed.body).includes(KEY));
+  stub.status = 404; // a link deleted in Shlink is skipped, not an error
+  assert.equal((await api('POST', '/poll')).body.last_error, null);
   stub.status = 200;
   assert.equal((await api('POST', '/poll')).body.last_error, null);
+  const db = openDb(dataDir);
+  t.after(() => db.close());
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM changes WHERE entity = 'links_shlink'").get().n, 1); // polls stay out of the change log
 });

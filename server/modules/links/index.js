@@ -14,7 +14,7 @@ export function migrate(db) {
   // one row: the Shlink connection (secret_sealed: the API key, secrets.seal() as base64, never in a response or the change log)
   createTable(db, SHLINK, ['url', 'domain', 'secret_sealed', 'last_poll_at', 'last_error']);
   createTable(db, LINKS, ['application_id', 'label', 'target_url', 'short_url', 'short_code', 'domain', 'visits',
-    'last_visit_at', 'last_checked_at']);
+    'last_visit_at']);
   // key: dedup of a visit (Shlink visits carry no id); bots are never stored
   createTable(db, VISITS, ['link_id', 'application_id', 'at', 'place', 'browser', 'device', 'referer', 'key']);
 }
@@ -35,7 +35,7 @@ const BROWSERS = [[/Edg(e|A|iOS)?\//, 'Edge'], [/OPR\/|Opera/, 'Opera'], [/Samsu
 const browserOf = (ua) => BROWSERS.find(([pattern]) => pattern.test(ua))?.[1] ?? '';
 const deviceOf = (ua) => (!ua ? '' : /iPad|Tablet|Android(?!.*Mobi)/.test(ua) ? 'Tablet' : /Mobi|iPhone/.test(ua) ? 'Handy' : 'Computer');
 
-export function routes(app, { store, dataDir, modules, fetch }) {
+export function routes(app, { db, store, dataDir, modules, fetch }) {
   const schema = { tags: [id] };
   const human = { config: { sessionOnly: true }, schema };
   const enabled = () => getSettings(store, modules).modules.links;
@@ -94,7 +94,7 @@ export function routes(app, { store, dataDir, modules, fetch }) {
         const at = time.toISOString();
         const ua = String(visit.userAgent ?? '');
         const place = [visit.visitLocation?.cityName, visit.visitLocation?.countryName].filter(Boolean).join(', ');
-        const key = createHash('sha256').update(JSON.stringify([link.short_code, visit.date, ua, place])).digest('hex');
+        const key = createHash('sha256').update(JSON.stringify([link.short_code, visit.date, ua])).digest('hex'); // not the place: Shlink may add it later
         if (store.list(VISITS, { link_id: link.id, key }).length) continue;
         const browser = browserOf(ua), device = deviceOf(ua);
         store.insert(VISITS, { link_id: link.id, application_id: link.application_id, at, place, browser, device,
@@ -116,11 +116,14 @@ export function routes(app, { store, dataDir, modules, fetch }) {
       try {
         added += save(link.id, await visitsOf(row, link));
       } catch (error) {
+        if (error.message === 'HTTP 404') continue; // deleted in Shlink: no clicks to come, not an error of the others
         failure = error.statusCode ? error.message : 'linkFetchFailed';
         if (failure === 'linkUnreachable') break; // the others would only time out too
       }
     }
-    store.update(SHLINK, row.id, failure ? { last_error: failure } : { last_error: null, last_poll_at: new Date().toISOString() });
+    // status only: past the change log, which would otherwise grow every 5 minutes (and feed the webhooks)
+    if (failure) db.prepare(`UPDATE ${SHLINK} SET last_error = ? WHERE id = ?`).run(failure, row.id);
+    else db.prepare(`UPDATE ${SHLINK} SET last_error = NULL, last_poll_at = ? WHERE id = ?`).run(new Date().toISOString(), row.id);
     return added;
   }
 
