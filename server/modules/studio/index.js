@@ -30,6 +30,12 @@ const clean = (s) => String(s ?? '').replace(/[äöüÄÖÜß]/g, (c) => ({ ä: 
 const str = (max = 500) => ({ type: 'string', maxLength: max });
 const object = (properties, required = []) => ({ type: 'object', additionalProperties: false, properties, ...(required.length && { required }) });
 
+export function finalizeMappe(store, id, applicationId) {
+  const mappe = store.get('studio_mappen', id);
+  if (!mappe || (applicationId && mappe.application_id !== applicationId)) throw httpError(404, 'not found');
+  return store.update('studio_mappen', id, { final: true });
+}
+
 /** First JSON object in a model answer. */
 function parseJson(text) {
   try {
@@ -421,7 +427,7 @@ export function routes(app, ctx) {
     });
 
     scope.post('/mappen/:id/final', { ...human, schema: { tags, summary: 'Freeze the folder: it cannot be changed or deleted afterwards' } }, (request) =>
-      mappeView(store.update('studio_mappen', mappe(request.params.id).id, { final: true })));
+      mappeView(finalizeMappe(store, request.params.id)));
 
     scope.delete('/mappen/:id', { ...human, schema: { tags } }, (request, reply) => {
       if (mappe(request.params.id).final) throw httpError(409, 'this folder is final');

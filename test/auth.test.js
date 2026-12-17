@@ -78,7 +78,7 @@ test('nothing is reachable without login', async (t) => {
   const urls = ['/api/v1/applications', '/api/v1/companies', '/api/v1/settings', '/api/v1/modules', '/api/v1/keys',
     '/api/v1/verwaltung/today', '/api/openapi.json', '/%61pi/v1/applications'];
   for (const url of urls) assert.equal((await app.inject(url)).statusCode, 401, url);
-  const send = await app.inject({ method: 'POST', url: '/api/v1/applications/x/send' });
+  const send = await app.inject({ method: 'POST', url: '/api/v1/postfach/applications/x/send' });
   assert.equal(send.statusCode, 401);
 });
 
@@ -96,11 +96,11 @@ test('API keys: create, use, revoke; sending is for humans only', async (t) => {
 
   const company = (await call('POST', '/api/v1/companies', { name: 'Musterwerk GmbH' }, auth)).body;
   const application = (await call('POST', '/api/v1/applications', { company_id: company.id }, auth)).body;
-  const sendUrl = `/api/v1/applications/${application.id}/send`;
+  const sendUrl = `/api/v1/postfach/applications/${application.id}/send`;
   const byKey = await call('POST', sendUrl, undefined, auth);
   assert.deepEqual([byKey.status, byKey.body], [403, { error: 'human_only' }]);
   const byHuman = await call('POST', sendUrl);
-  assert.deepEqual([byHuman.status, byHuman.body], [501, { error: 'not_implemented' }]);
+  assert.equal(byHuman.status, 400, 'the session passes the guard and reaches validation');
 
   assert.equal((await call('DELETE', `/api/v1/keys/${created.body.id}`)).status, 204);
   assert.equal((await call('GET', '/api/v1/applications', undefined, auth)).status, 401);

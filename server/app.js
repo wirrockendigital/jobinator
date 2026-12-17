@@ -54,6 +54,10 @@ export async function buildApp({ dataDir = defaultDataDir(), setupCode = process
     if (!/^\/(api|wordcraft|fonts)\//.test(url ?? '') || config.public) return;
     request.auth = auth.identify(request);
     if (!request.auth) return reply.code(401).send({ error: 'unauthorized' });
+    const moduleId = url.startsWith('/api/v1/') && url.split('/')[3];
+    if (modules.some((m) => m.id === moduleId) && !getSettings(store, modules).modules[moduleId]) {
+      return reply.code(404).send({ error: 'module_disabled' });
+    }
     if (config.sessionOnly && request.auth !== 'session') return reply.code(403).send({ error: 'human_only' });
     // Photo and signature never leave through an API key (agents, MCP), not even via the generic file routes.
     if (request.auth !== 'session' && url.startsWith('/api/v1/files/:id') && sessionFile(files.meta(request.params.id))) {
@@ -75,12 +79,7 @@ export async function buildApp({ dataDir = defaultDataDir(), setupCode = process
   fileContentRoutes(app, ctx);
   const wordcraftPolicy = await wordcraftRoutes(app, { dataDir, dir: wordcraftDir });
   for (const m of modules) {
-    await app.register(async (child) => {
-      child.addHook('onRequest', async (request, reply) => {
-        if (!getSettings(store, modules).modules[m.id]) return reply.code(404).send({ error: 'module_disabled' });
-      });
-      m.routes(child, ctx);
-    }, { prefix: `/api/v1/${m.id}` });
+    await app.register(async (child) => m.routes(child, ctx), { prefix: `/api/v1/${m.id}` });
   }
   app.get('/api/openapi.json', { schema: { hide: true } }, () => app.swagger());
   if (existsSync(WEB)) await app.register(fastifyStatic, { root: WEB });
