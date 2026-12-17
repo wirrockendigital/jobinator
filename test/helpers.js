@@ -9,13 +9,13 @@ export const CODE = 'test-setup-code';
 
 /** An app on a fresh data folder with a controllable clock, cleaned up after the test. */
 /** @param {{ ai?: import('../server/ai.js').Ai, wordcraftDir?: string, mail?: object, fetch?: Function, browser?: object }} [options] */
-export async function start(t, dataDir, { ai, wordcraftDir, mail, fetch, browser } = {}) {
+export async function start(t, dataDir, { ai, wordcraftDir, mail, fetch, browser, search } = {}) {
   if (!dataDir) {
     dataDir = mkdtempSync(path.join(tmpdir(), 'jobinator-'));
     t.after(() => rmSync(dataDir, { recursive: true, force: true }));
   }
   const clock = { ms: Date.now() };
-  const app = await buildApp({ dataDir, setupCode: CODE, now: () => clock.ms, print() {}, ai, wordcraftDir, mail, fetch, browser });
+  const app = await buildApp({ dataDir, setupCode: CODE, now: () => clock.ms, print() {}, ai, wordcraftDir, mail, fetch, browser, search });
   t.after(() => app.close().catch(() => {}));
   return { app, clock, dataDir };
 }

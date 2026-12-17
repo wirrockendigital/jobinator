@@ -16,12 +16,13 @@ import { fileContentRoutes } from './file-content.js';
 import { wordcraftRoutes } from './wordcraft.js';
 import { EventEmitter } from 'node:events';
 import { safeFetch } from './fetch.js';
+import { createSearch } from './search.js';
 
 const WEB = new URL('../web/dist', import.meta.url).pathname;
 
-/** @param {{ ai?: import('./ai.js').Ai, mail?: object, fetch?: typeof safeFetch, browser?: object }} [options]
+/** @param {{ ai?: import('./ai.js').Ai, mail?: object, fetch?: typeof safeFetch, browser?: object, search?: import('./search.js').Search }} [options]
  * ai, mail, fetch, browser: tests pass stand-ins for the model, mail connections (postfach/connect.js), web fetches and the browser. */
-export async function buildApp({ dataDir = defaultDataDir(), setupCode = process.env.JOBINATOR_SETUP_CODE, now = Date.now, print = console.log, ai, wordcraftDir, mail, fetch, browser } = {}) {
+export async function buildApp({ dataDir = defaultDataDir(), setupCode = process.env.JOBINATOR_SETUP_CODE, now = Date.now, print = console.log, ai, wordcraftDir, mail, fetch, browser, search } = {}) {
   const db = openDb(dataDir);
   for (const m of modules) m.migrate(db);
   const store = createStore(db);
@@ -31,6 +32,7 @@ export async function buildApp({ dataDir = defaultDataDir(), setupCode = process
     fetch: fetch ?? safeFetch,
     // Modules never call each other; they announce events here (see the contract in modules/radar/index.js).
     bus: new EventEmitter() };
+  ctx.search = search ?? createSearch(ctx);
 
   let setupFile;
   if (!setupCode && auth.setupRequired()) {
