@@ -52,7 +52,7 @@ function safeLink(value) {
       <p v-if="target.reason">{{ target.reason }}</p>
       <ul v-if="target.occasions.length"><li v-for="(occasion, i) in target.occasions" :key="i">{{ occasion.text }} <a v-if="safeLink(occasion.url)" :href="safeLink(occasion.url)" target="_blank" rel="noopener noreferrer">{{ t('source') }}</a></li></ul>
       <label>{{ t('initiativContact') }}
-        <select :value="target.contact_id || ''" :disabled="busy || !!target.application_id" @change="patch(target, { contact_id: $event.target.value || null })">
+        <select :value="target.contact_id || ''" :disabled="busy || !!target.application_id" @change="patch(target, { contact_id: $event.target.value || null, notes: target.notes })">
           <option value="">{{ t('initiativNoContact') }}</option>
           <option v-for="contact in target.contacts" :key="contact.id" :value="contact.id">{{ [contact.name, contact.role].filter(Boolean).join(' · ') }}</option>
         </select>
@@ -65,9 +65,9 @@ function safeLink(value) {
       <div class="inline">
         <a v-if="target.application_id" class="btn" :href="`#/application/${target.application_id}`">{{ t('radarApplication') }}</a>
         <template v-else>
-          <button v-if="target.status !== 'ready'" :disabled="busy" @click="patch(target, { status: 'ready' }, 'ready')">{{ t('initiativReady') }}</button>
-          <button v-if="target.status !== 'dropped'" :disabled="busy" @click="patch(target, { status: 'dropped' }, 'dropped')">{{ t('initiativDrop') }}</button>
-          <button class="p" :disabled="busy" @click="run(() => api(`/initiativ/targets/${target.id}/apply`, { method: 'POST' }), 'applied')">{{ t('initiativApply') }}</button>
+          <button v-if="target.status !== 'ready'" :disabled="busy" @click="patch(target, { status: 'ready', notes: target.notes }, 'ready')">{{ t('initiativReady') }}</button>
+          <button v-if="target.status !== 'dropped'" :disabled="busy" @click="patch(target, { status: 'dropped', notes: target.notes }, 'dropped')">{{ t('initiativDrop') }}</button>
+          <button class="p" :disabled="busy" @click="run(async () => { await api(`/initiativ/targets/${target.id}`, { method: 'PATCH', body: { notes: target.notes } }); await api(`/initiativ/targets/${target.id}/apply`, { method: 'POST' }); }, 'applied')">{{ t('initiativApply') }}</button>
         </template>
       </div>
     </article>

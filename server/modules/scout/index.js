@@ -46,7 +46,7 @@ const list = { type: 'array', items: text, maxItems: 50 };
 const coordinate = (range) => ({ type: ['number', 'null'], minimum: -range, maximum: range });
 const profileFields = {
   name: text, active: { type: 'boolean' }, place: text, lat: coordinate(90), lon: coordinate(180),
-  radius_km: { type: 'number', minimum: 0.001 }, per_week: { type: 'integer', minimum: 1, maximum: 50 },
+  radius_km: { type: 'number', minimum: 0.001, maximum: 200 }, per_week: { type: 'integer', minimum: 1, maximum: 50 },
   osm_tags: { ...list, items: { ...text, pattern: '^[a-zA-Z0-9_:.-]+=(?:[a-zA-Z0-9_:.-]+|\\*)$', maxLength: 100 } },
   keywords: list, size: { type: ['string', 'null'], maxLength: 500 }, excluded: list,
 };
@@ -155,6 +155,7 @@ export function routes(app, ctx) {
       }
       const blocked = blockedFor(profile);
       for (const item of store.list(CANDIDATES, { profile_id: profile.id })) {
+        if (closing || !enabled()) break;
         if (blocked(item)) {
           store.remove(CANDIDATES, item.id);
           continue;
@@ -205,12 +206,17 @@ export function routes(app, ctx) {
     const profile = row(PROFILES, request.params.id);
     checkEditable(profile);
     store.tx(() => {
-      for (const item of store.list(CANDIDATES, { profile_id: profile.id })) store.remove(CANDIDATES, item.id);
+      for (const table of [CANDIDATES, SUGGESTIONS]) {
+        for (const item of store.list(table, { profile_id: profile.id })) store.remove(table, item.id);
+      }
       store.remove(PROFILES, profile.id);
     });
     return reply.code(204).send();
   });
-  app.post('/profiles/:id/run', { config: human }, (request) => run(row(PROFILES, request.params.id)));
+  app.post('/profiles/:id/run', { config: human }, (request, reply) => {
+    run(row(PROFILES, request.params.id)).catch(() => {});
+    return reply.code(202).send({ started: true });
+  });
 
   app.addContentTypeParser('text/plain', { parseAs: 'string' }, (_request, body, done) => done(null, body));
   app.post('/profiles/:id/import', { config: human, bodyLimit: 256_000 }, (request, reply) => {
@@ -230,17 +236,21 @@ export function routes(app, ctx) {
   app.get('/suggestions', { schema: { querystring: object({ status: { type: 'string', enum: [...statuses, 'taken'] },
     profile_id: { type: 'string', minLength: 1, maxLength: 64 } }) } }, (request) =>
     store.list(SUGGESTIONS, request.query).sort((a, b) => (b.fit ?? -1) - (a.fit ?? -1)).map(suggestionView));
-  app.patch('/suggestions/:id', { config: human, schema: { body: object({ status: { type: 'string', enum: statuses } }, ['status']) } },
+  app.patch('/suggestions/:id', { config: human, schema: { body: object({ status: { type: 'string', enum: statuses }, name: text }) } },
     (request) => {
       const item = row(SUGGESTIONS, request.params.id);
       if (item.status === 'taken') throw httpError(409, 'scoutAlreadyTaken');
-      return suggestionView(store.update(SUGGESTIONS, item.id, { status: request.body.status }));
+      const patch = { ...request.body, ...(request.body.name !== undefined && { name: request.body.name.trim() }),
+        ...(request.body.status === 'dismissed' && { contacts: '[]' }) };
+      return suggestionView(store.update(SUGGESTIONS, item.id, patch));
     });
   app.post('/suggestions/:id/take', { config: human }, (request) => store.tx(() => {
     const item = row(SUGGESTIONS, request.params.id);
     if (item.status === 'taken') throw httpError(409, 'scoutAlreadyTaken');
     if (getSettings(store, modules).modules.initiativ === false) throw httpError(409, 'scoutInitiativDisabled');
-    const taken = suggestionView(store.update(SUGGESTIONS, item.id, { status: 'taken' }));
+    const taken = suggestionView(item);
+    store.update(SUGGESTIONS, item.id, { status: 'taken', contacts: '[]' });
+    taken.status = 'taken';
     const { name, website, address, reason, occasions, sources, contacts } = taken;
     bus.emit('target.taken', { name, ...(website && { website }), ...(address && { address }), ...(reason && { reason }),
       occasions, sources, contacts, suggestion_id: item.id });

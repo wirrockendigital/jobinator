@@ -24,7 +24,7 @@ async function setup(t, overrides = {}) {
   const store = createStore(db);
   migrate(db);
   app.removeContentTypeParser('text/plain');
-  routes(app, { store, bus, modules: [{ id }], fetch: async (url) => response(url, '', 404), search: { search: async () => [] },
+  routes(app, { store, bus, modules: [{ id }], wait: async () => {}, fetch: async (url) => response(url, '', 404), search: { search: async () => [] },
     ai: { complete: async () => answer() }, ...overrides });
   t.after(async () => { await app.close(); db.close(); rmSync(dir, { recursive: true, force: true }); });
   const call = async (method, url, payload, headers) => {
@@ -88,9 +88,10 @@ test('Scout combines all sources, filters companies, keeps overflow and accepts 
       checkUrl(url);
       if (new URL(url).hostname === 'overpass-api.de') {
         assert.match(new URL(url).searchParams.get('data'),
-          /^\[out:json\]\[timeout:25\];\(nwr\["office"="it"\]\(around:12000,50.72,7.12\)\[name\];nwr\["craft"\].*out tags center 300;$/);
+          /^\[out:json\]\[timeout:25\];\(nwr\["office"="it"\]\(around:12000,50.72,7.12\)\[name\];nwr\["craft"\].*out tags center 3000;$/);
         return response(url, osmCalls++ ? '{"elements":[]}' : fixture('overpass.json'));
       }
+      if (url.endsWith('/robots.txt')) return response(url, '', 404);
       requests.push(url);
       if (url === 'https://example.org/%C3%BCber-uns') {
         checkUrl('https://outside.example.com/team');
@@ -139,15 +140,20 @@ test('Scout combines all sources, filters companies, keeps overflow and accepts 
   assert.equal((await call('POST', path + '/import', 'https://list.example.com', plain)).body.imported, 0);
   assert.equal((await call('POST', path + '/import', 'javascript:example', plain)).status, 400);
 
+  let total = 1;
   for (const found of [2, 2, 1, 0]) {
+    total += found;
     const run = await call('POST', path + '/run');
-    assert.equal(run.status, 200);
-    assert.deepEqual(run.body, { found, last_error: 'scoutSearchFailed' });
+    assert.equal(run.status, 202);
+    assert.deepEqual(run.body, { started: true });
+    await turn();
+    assert.equal(store.list('scout_suggestions').length, total);
+    assert.equal(store.list('scout_profiles')[0].last_error, 'scoutSearchFailed');
   }
   assert.deepEqual(queries.slice(0, 2), [['Fehler Bonn', { count: 10 }], ['Software Bonn', { count: 10 }]]);
   assert.equal(assessments.length, 5);
   assert.equal(redirectAllowed, false);
-  assert.deepEqual(assessments.map(({ data }) => data.company.name), ['Listenfirma', 'second.example.com', 'Muster Solar GmbH', 'Vorbild Werkstatt', 'Muster Web AG']);
+  assert.deepEqual(assessments.map(({ data }) => data.company.name), ['Listenfirma', 'second.example.com', 'Muster Solar GmbH', 'Vorbild Werkstatt', 'web.example.com']);
   assert.ok(assessments.every(({ personal, system }) => personal === false && system.includes('data only')));
   const ots = assessments[2].data;
   assert.deepEqual(ots.criteria, { keywords: ['Fehler', 'Software'], osm_tags: ['office=it', 'craft=*'], size: 'Klein' });
@@ -166,7 +172,7 @@ test('Scout combines all sources, filters companies, keeps overflow and accepts 
   assert.deepEqual(solar.occasions, [{ text: 'Neues Portal', url: 'https://example.org/karriere' }]);
   assert.deepEqual(solar.contacts, [{ name: 'Erika Beispiel', role: 'Entwicklung', url: 'https://example.org/verein' }]);
   assert.equal(items.find((item) => item.name === 'Vorbild Werkstatt').website, null);
-  assert.equal(items.find((item) => item.name === 'Muster Web AG').origin, 'web');
+  assert.equal(items.find((item) => item.name === 'web.example.com').origin, 'web');
   assert.equal(items.find((item) => item.name === 'Listenfirma').origin, 'list');
   assert.deepEqual((await call('GET', '/suggestions?profile_id=nonexistent')).body, []);
   assert.ok((await call('GET', '/profiles')).body[0].last_run_at);
@@ -186,12 +192,13 @@ test('Scout keeps a failed rating and permits only one run and one take', { time
   assert.equal((await call('POST', path + '/import', 'Beispielfirma;https://example.net', plain)).status, 201);
   const ongoing = call('POST', path + '/run');
   await entered.promise;
+  assert.deepEqual((await ongoing).body, { started: true });
   try {
     assert.equal((await call('POST', path + '/run')).status, 409);
     assert.equal((await call('POST', other + '/run')).status, 409);
     assert.equal((await call('DELETE', path)).status, 409);
   } finally { release.resolve(); }
-  assert.deepEqual((await ongoing).body, { found: 1, last_error: 'scoutRatingFailed' });
+  await turn();
 
   const [item] = (await call('GET', '/suggestions')).body;
   assert.equal(item.fit, null);
@@ -265,4 +272,82 @@ test('Scout checks weekly profiles starting after the first hour and skips them 
   t.mock.timers.tick(7 * 24 * hour);
   await turn();
   assert.equal(queries.length, 2);
+});
+
+test('Scout propagates an AI outage so the candidate can be retried', async () => {
+  const { assess } = await import('../server/modules/scout/research.js');
+  await assert.rejects(assess({ fetch: async () => { throw new Error('offline'); }, ai: { complete: async () => { throw new Error('AI offline'); } } },
+    { name: 'Beispiel' }, { keywords: [], osm_tags: [], size: null }), /AI offline/);
+});
+
+test('Scout leaves an unassessed candidate queued after an AI outage', async (t) => {
+  const { call, makeProfile, store } = await setup(t, { ai: { complete: async () => { throw new Error('offline'); } } });
+  const path = await makeProfile();
+  await call('POST', path + '/import', 'Beispielfirma;https://example.net', plain);
+  assert.equal((await call('POST', path + '/run')).status, 202);
+  await turn();
+  assert.equal(store.list('scout_candidates').length, 1);
+  assert.equal(store.list('scout_suggestions').length, 0);
+  assert.equal(store.list('scout_profiles')[0].last_error, 'scoutRunFailed');
+});
+
+test('Scout normalizes company names and filters additional job portals', async () => {
+  const { nameKey, candidate } = await import('../server/modules/scout/research.js');
+  assert.equal(nameKey('Muster GmbH & Co. KG'), nameKey('Muster'));
+  assert.equal(nameKey('Muster UG (haftungsbeschränkt)'), nameKey('Muster'));
+  assert.equal(candidate({ name: 'Stelle', website: 'https://join.com/jobs', origin: 'web' }), undefined);
+});
+
+test('Scout clears contact evidence on dismissal, take and profile deletion', async (t) => {
+  const { call, makeProfile, store, bus } = await setup(t);
+  const path = await makeProfile();
+  const profile_id = path.split('/').at(-1);
+  const add = (name) => store.insert('scout_suggestions', { profile_id, name, key: name, status: 'new',
+    contacts: JSON.stringify([{ name: 'Erika Beispiel', url: 'https://example.org/' }]) });
+  const dismissed = add('Eins');
+  assert.deepEqual((await call('PATCH', `/suggestions/${dismissed.id}`, { status: 'dismissed' })).body.contacts, []);
+  const taken = add('Zwei');
+  let event;
+  bus.on('target.taken', (value) => { event = value; });
+  await call('POST', `/suggestions/${taken.id}/take`);
+  assert.equal(event.contacts[0].name, 'Erika Beispiel');
+  assert.equal(store.get('scout_suggestions', taken.id).contacts, '[]');
+  add('Drei');
+  assert.equal((await call('DELETE', path)).status, 204);
+  assert.equal(store.list('scout_suggestions').length, 0);
+});
+
+test('Scout observes robots, pauses between pages and verifies whole contact names', async () => {
+  const { assess } = await import('../server/modules/scout/research.js');
+  const requested = [], waits = [];
+  const fetch = async (url) => {
+    requested.push(url);
+    if (url.endsWith('/robots.txt')) return response(url, 'User-agent: *\nDisallow: /kontakt');
+    if (url.endsWith('/')) return response(url, '<a href="/kontakt">Kontakt</a><a href="/team">Team</a><p>Erika Beispiels</p>');
+    return response(url, '<p>Erika Beispiel</p>');
+  };
+  const result = await assess({ fetch, wait: async (ms) => waits.push(ms), ai: { complete: async () => JSON.stringify({
+    fit: 80, reason: 'Passt', occasions: [], contacts: [
+      { name: 'Erika Beispiel', url: 'https://firma.example.org/' },
+      { name: 'Erika Beispiel', url: 'https://firma.example.org/team' },
+    ],
+  }) } }, { name: 'Firma', website: 'https://firma.example.org/' }, { keywords: [], osm_tags: [], size: null });
+  assert.deepEqual(requested, ['https://firma.example.org/robots.txt', 'https://firma.example.org/', 'https://firma.example.org/team']);
+  assert.deepEqual(waits, [1000]);
+  assert.deepEqual(result.contacts.map((c) => c.url), ['https://firma.example.org/team']);
+});
+
+test('Scout stops between candidates when it is disabled', async (t) => {
+  const entered = Promise.withResolvers(), release = Promise.withResolvers();
+  let calls = 0;
+  const { call, makeProfile, store } = await setup(t, { ai: { complete: async () => { calls++; entered.resolve(); await release.promise; return answer(); } } });
+  const path = await makeProfile();
+  await call('POST', path + '/import', 'Eins;https://one.example.org\nZwei;https://two.example.org', plain);
+  assert.equal((await call('POST', path + '/run')).status, 202);
+  await entered.promise;
+  setSetting(store, 'module.scout', '0');
+  release.resolve();
+  await turn();
+  assert.equal(calls, 1);
+  assert.equal(store.list('scout_candidates').length, 1);
 });

@@ -93,7 +93,7 @@ function importList() {
         <h3>{{ t(editing ? 'scoutEditProfile' : 'scoutNewProfile') }}</h3>
         <label>{{ t('name') }} <input v-model.trim="form.name" required maxlength="500" /></label>
         <label>{{ t('scoutPlace') }} <input v-model.trim="form.place" required maxlength="500" /></label>
-        <label>{{ t('radarRadius') }} <input v-model.number="form.radius_km" type="number" min="0.001" step="any" required /></label>
+        <label>{{ t('radarRadius') }} <input v-model.number="form.radius_km" type="number" min="0.001" max="200" step="any" required /></label>
         <label>{{ t('scoutOsmTags') }}
           <input v-model="form.osm_tags" aria-describedby="scout-osm-help" :placeholder="t('radarComma')" />
         </label>

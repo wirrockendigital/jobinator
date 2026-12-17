@@ -50,3 +50,21 @@ test('settings normalize URLs and changes and test search require a session', as
   assert.equal((await call('PUT', '/api/v1/search/settings', { duckduckgo: false }, headers)).status, 403);
   assert.equal((await call('POST', '/api/v1/search/test', { query: 'x' }, headers)).status, 403);
 });
+
+test('search rejects an HTTP 202 blocking page', async () => {
+  const search = createSearch({ store: store({ 'search.duckduckgo': '1' }), fetch: async () => response('blocked', 202) });
+  await assert.rejects(search.search('x'), { code: 'SEARCH_FAILED' });
+});
+
+test('trusted requests do not reuse their HTTP connection', async (t) => {
+  const http = await import('node:http');
+  const { safeFetch } = await import('../server/fetch.js');
+  const sockets = new Set();
+  const server = http.createServer((request, reply) => { sockets.add(request.socket); reply.end('ok'); });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  await safeFetch(origin, { trustedOrigin: origin });
+  await safeFetch(origin, { trustedOrigin: origin });
+  assert.equal(sockets.size, 2);
+});

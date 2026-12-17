@@ -59,9 +59,9 @@ export function routes(app, { store, bus, modules }) {
   const human = { config: { sessionOnly: true }, schema };
   app.get('/targets', { schema: { ...schema, querystring: object({ status: { type: 'string', enum: ['new', 'researching', 'ready', 'applied', 'dropped'] } }) } },
     (req) => store.list(TABLE, req.query).reverse().map(view));
-  app.post('/targets', { schema: { ...schema, body: object({ name, website: text, reason: text }, ['name']) } }, (req, reply) =>
+  app.post('/targets', { config: { sessionOnly: true }, schema: { ...schema, body: object({ name, website: text, reason: text }, ['name']) } }, (req, reply) =>
     reply.code(201).send(view(store.tx(() => save(req.body)))));
-  app.patch('/targets/:id', { schema: { ...schema, body: object({ status: { type: 'string', enum: ['new', 'researching', 'ready', 'dropped'] },
+  app.patch('/targets/:id', { config: { sessionOnly: true }, schema: { ...schema, body: object({ status: { type: 'string', enum: ['new', 'researching', 'ready', 'dropped'] },
     reason: text, notes: text, contact_id: { type: ['string', 'null'], maxLength: 64 } }) } }, (req) => store.tx(() => {
     const row = get(req.params.id);
     if (row.application_id) throw httpError(409, 'already applied');

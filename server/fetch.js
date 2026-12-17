@@ -45,7 +45,7 @@ function once(url, { headers = {}, method = 'GET', trustedOrigin }) {
       return reject(Object.assign(new Error('address not public'), { code: 'ENOTPUBLIC' }));
     }
     const request = (target.protocol === 'https:' ? https : http).request(target, {
-      method, lookup: trusted ? dnsLookup : publicLookup, timeout: TIMEOUT,
+      method, lookup: trusted ? dnsLookup : publicLookup, timeout: TIMEOUT, ...(trusted && { agent: false }),
       headers: { 'user-agent': 'Jobinator (job search assistant)', accept: '*/*', ...headers },
     }, (response) => {
       const chunks = [];

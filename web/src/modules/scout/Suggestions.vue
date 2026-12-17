@@ -1,5 +1,5 @@
 <script setup>
-import { onMounted, ref } from 'vue';
+import { onMounted, onUnmounted, ref } from 'vue';
 import { api } from '../../api.js';
 import { fmt, t } from '../../i18n.js';
 
@@ -9,6 +9,8 @@ const profiles = ref(null);
 const error = ref('');
 const busy = ref(false);
 const running = ref(null);
+let refreshTimer;
+onUnmounted(() => clearTimeout(refreshTimer));
 const tabs = ['new', 'kept', 'dismissed', 'taken'];
 
 async function update(action, tab = status.value) {
@@ -32,15 +34,20 @@ onMounted(() => update());
 
 function search(profile) {
   return update(async () => {
+    await api(`/scout/profiles/${profile.id}/run`, { method: 'POST' });
     running.value = profile.id;
-    try {
-      await api(`/scout/profiles/${profile.id}/run`, { method: 'POST' });
-    } catch (e) {
-      profiles.value = await api('/scout/profiles');
-      throw e;
-    } finally {
-      running.value = null;
-    }
+    const previous = profile.last_run_at;
+    const refresh = async () => {
+      try {
+        const list = await api('/scout/profiles');
+        profiles.value = list;
+        if (!list.find((p) => p.id === profile.id) || list.find((p) => p.id === profile.id).last_run_at !== previous) {
+          running.value = null;
+          await update();
+        } else refreshTimer = setTimeout(refresh, 2000);
+      } catch { running.value = null; error.value = 'scoutError'; }
+    };
+    refreshTimer = setTimeout(refresh, 2000);
   }, 'new');
 }
 
@@ -48,8 +55,11 @@ function change(id, next) {
   return update(() => api(`/scout/suggestions/${id}`, { method: 'PATCH', body: { status: next } }));
 }
 
-function take(id) {
-  return update(() => api(`/scout/suggestions/${id}/take`, { method: 'POST' }), 'taken');
+function take(item) {
+  return update(async () => {
+    await api(`/scout/suggestions/${item.id}`, { method: 'PATCH', body: { name: item.name } });
+    await api(`/scout/suggestions/${item.id}/take`, { method: 'POST' });
+  }, 'taken');
 }
 </script>
 
@@ -57,7 +67,7 @@ function take(id) {
   <div>
     <h1>{{ t('scout') }}</h1>
     <p v-if="error" role="alert">{{ t(error) }}</p>
-    <p v-if="running" role="status">{{ t('scoutSearching') }}</p>
+    <p v-if="running" role="status">{{ t('scoutStarted') }}</p>
     <section v-if="profiles?.length" class="card" :aria-label="t('scoutProfiles')">
       <div v-for="profile in profiles" :key="profile.id" class="search-profile">
         <div>
@@ -68,7 +78,7 @@ function take(id) {
           </div>
           <p v-if="profile.last_error" class="mut">{{ t(profile.last_error) }}</p>
         </div>
-        <button :disabled="busy" @click="search(profile)">{{ t('scoutRun') }}</button>
+        <button :disabled="busy || !!running" @click="search(profile)">{{ t('scoutRun') }}</button>
       </div>
     </section>
     <p v-else-if="profiles" class="mut"><a href="#/scoutProfiles">{{ t('scoutNewProfile') }}</a></p>
@@ -79,7 +89,8 @@ function take(id) {
     </nav>
     <p v-if="suggestions?.length === 0" class="mut">{{ t('empty') }}</p>
     <article v-for="item in suggestions" :key="item.id" class="card suggestion">
-      <h3>{{ item.name }}</h3>
+      <h3 v-if="item.status === 'taken'">{{ item.name }}</h3>
+      <label v-else>{{ t('name') }} <input v-model.trim="item.name" required maxlength="500" /></label>
       <p v-if="item.address" class="mut">{{ item.address }}</p>
       <p v-if="item.website"><a :href="item.website" target="_blank" rel="noopener noreferrer">{{ item.website }}</a></p>
       <p>
@@ -102,7 +113,7 @@ function take(id) {
       <div v-if="item.status !== 'taken'" class="inline">
         <button v-if="item.status !== 'kept'" :disabled="busy" @click="change(item.id, 'kept')">{{ t('radarKeep') }}</button>
         <button v-if="item.status !== 'dismissed'" :disabled="busy" @click="change(item.id, 'dismissed')">{{ t('radarDismiss') }}</button>
-        <button class="p" :disabled="busy" @click="take(item.id)">{{ t('radarTake') }}</button>
+        <button class="p" :disabled="busy || !item.name.trim()" @click="take(item)">{{ t('radarTake') }}</button>
       </div>
     </article>
   </div>

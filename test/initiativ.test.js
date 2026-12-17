@@ -54,3 +54,10 @@ test('manual targets validate contacts and create a human-only application', asy
   assert.equal((await call('DELETE', url)).status, 204);
   assert.equal((await call('GET', `/api/v1/companies/${target.body.company_id}`)).status, 200);
 });
+
+test('deleting a company also deletes its target', async (t) => {
+  const { call } = await signedIn(t, { mail: {} });
+  const target = (await call('POST', '/api/v1/initiativ/targets', { name: 'Beispiel GmbH' })).body;
+  assert.equal((await call('DELETE', `/api/v1/companies/${target.company_id}`)).status, 204);
+  assert.deepEqual((await call('GET', '/api/v1/initiativ/targets')).body, []);
+});

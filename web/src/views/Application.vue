@@ -74,6 +74,9 @@ const addContact = () => run(async () => {
   await api('/contacts', { method: 'POST', body: { company_id: app.value.company_id, name: contact.name, email: contact.email || null, phone: contact.phone || null } });
   Object.assign(contact, { name: '', email: '', phone: '' });
 });
+const removeContact = (c) => {
+  if (confirm(t('confirmDelete'))) return run(() => api(`/contacts/${c.id}`, { method: 'DELETE' }));
+};
 async function remove() {
   if (!confirm(t('confirmDelete'))) return;
   await api(`/applications/${props.arg}`, { method: 'DELETE' });
@@ -122,7 +125,7 @@ async function remove() {
         </section>
         <section class="card">
           <h3>{{ t('contacts') }}</h3>
-          <div v-for="c in contacts" :key="c.id" class="li"><b>{{ c.name }}</b><span class="mut">{{ [c.email, c.phone].filter(Boolean).join(' · ') }}</span></div>
+          <div v-for="c in contacts" :key="c.id" class="li"><b>{{ c.name }}</b><span><span class="mut">{{ [c.email, c.phone].filter(Boolean).join(' · ') }}</span> <button :aria-label="`${t('delete')}: ${c.name}`" @click="removeContact(c)">×</button></span></div>
           <form class="inline" @submit.prevent="addContact">
             <input v-model="contact.name" required :aria-label="t('name')" :placeholder="t('name')" />
             <input v-model="contact.email" type="email" :aria-label="t('email')" :placeholder="t('email')" />

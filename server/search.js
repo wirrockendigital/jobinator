@@ -51,7 +51,7 @@ export function createSearch({ store, fetch }) {
           url.searchParams.set('q', query);
           if (provider === 'searxng') url.searchParams.set('format', 'json');
           const res = await fetch(url.href, provider === 'searxng' ? { trustedOrigin: new URL(c.searxng_url).origin } : {});
-          if (res.status < 200 || res.status >= 300) throw new Error('search provider failed');
+          if (res.status !== 200) throw new Error('search provider failed');
           let rows;
           if (provider === 'searxng') {
             const data = JSON.parse(res.text());
