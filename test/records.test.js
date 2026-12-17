@@ -116,7 +116,8 @@ test('the OpenAPI document lists the application routes and the send route', asy
   const keys = Object.keys(paths);
   assert.ok(keys.some((k) => /^\/api\/v1\/applications\/?$/.test(k)));
   assert.ok(paths['/api/v1/applications/{id}'].patch);
-  assert.ok(paths['/api/v1/applications/{id}/send'].post);
+  assert.ok(paths['/api/v1/postfach/applications/{id}/send'].post);
+  assert.equal(paths['/api/v1/applications/{id}/send'], undefined);
   for (const k of ['/api/v1/settings', '/api/v1/modules/{id}', '/api/v1/verwaltung/import']) assert.ok(paths[k], k);
 });
 

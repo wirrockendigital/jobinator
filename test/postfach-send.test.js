@@ -1,0 +1,252 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import nodemailer from 'nodemailer';
+import { simpleParser } from 'mailparser';
+import { PDFDocument } from 'pdf-lib';
+import { signedIn } from './helpers.js';
+import { createStore } from '../server/db.js';
+import { createFiles } from '../server/files.js';
+
+const POSTFACH = '/api/v1/postfach';
+const ACCOUNTS = `${POSTFACH}/accounts`;
+const FROM = 'bewerbung@example.com';
+const TO = 'eingang@example.com';
+const APP_PASSWORD = 'test-app-pass-only';
+
+async function setup(t, overrides = {}) {
+  const sent = [];
+  const appended = [];
+  const logins = [];
+  const mail = {
+    smtp: (account, password) => ({
+      async sendMail(message) {
+        logins.push([account.id, password]);
+        const result = await nodemailer.createTransport({ streamTransport: true, buffer: true }).sendMail(message);
+        sent.push(result);
+        return result;
+      },
+    }),
+    imap: () => ({
+      async connect() {},
+      async append(...args) { appended.push(args); },
+      async logout() {},
+    }),
+    ...overrides,
+  };
+  const ctx = await signedIn(t, { mail });
+  const db = new DatabaseSync(join(ctx.dataDir, 'jobinator.sqlite'));
+  const store = createStore(db);
+  const files = createFiles(db, store, ctx.dataDir);
+  t.after(() => db.close());
+  return { ...ctx, db, store, files, sent, appended, logins };
+}
+
+async function makeAccount({ call }) {
+  const result = await call('POST', ACCOUNTS, {
+    address: FROM, password: APP_PASSWORD,
+    smtp_host: 'smtp.example.com', smtp_port: 587, imap_host: 'imap.example.com', imap_port: 993, sent_folder: 'Bewerbungen',
+  });
+  assert.equal(result.status, 201);
+  return result.body;
+}
+
+async function makeApplication({ call }) {
+  const company = (await call('POST', '/api/v1/companies', { name: 'Fiktives Kieselwerk' })).body;
+  const job = (await call('POST', '/api/v1/jobs', { company_id: company.id, title: 'Technische Redaktion' })).body;
+  assert.equal((await call('POST', '/api/v1/contacts', { company_id: company.id, name: 'Fiktives Bewerbungsbüro', email: TO })).status, 201);
+  return (await call('POST', '/api/v1/applications', { company_id: company.id, job_id: job.id })).body;
+}
+
+async function makeMappe({ store, files }, application) {
+  const doc = await PDFDocument.create();
+  doc.addPage();
+  const pdf = Buffer.from(await doc.save());
+  const file = files.put(pdf, { name: 'Bewerbung_FiktivesKieselwerk.pdf', mime: 'application/pdf', kind: 'mappe' });
+  return store.insert('studio_mappen', {
+    application_id: application.id, file_id: file.id, parts: '[]', missing: '[]', pages: 1, size: pdf.length, final: false,
+  });
+}
+
+test('account credentials are sealed, kept on an empty patch and omitted from responses and changes', async (t) => {
+  const ctx = await setup(t);
+  const { call, db, store, logins, sent } = ctx;
+  const account = await makeAccount(ctx);
+  assert.equal(account.has_password, true);
+  assert.equal(account.read_folder, 'INBOX');
+  const patched = await call('PATCH', `${ACCOUNTS}/${account.id}`, { display_name: 'Bewerbung', password: '' });
+  assert.equal(patched.status, 200);
+  assert.equal(patched.body.has_password, true);
+  const listed = await call('GET', ACCOUNTS);
+  assert.deepEqual(listed.body, [patched.body]);
+  const sealed = store.get('postfach_accounts', account.id).password_sealed;
+  assert.ok(sealed && sealed !== APP_PASSWORD);
+  const visible = JSON.stringify([account, patched.body, listed.body, db.prepare('SELECT data FROM changes').all()]);
+  for (const secret of [APP_PASSWORD, sealed, 'password_sealed']) assert.ok(!visible.includes(secret));
+
+  assert.equal((await call('POST', `${ACCOUNTS}/${account.id}/test`)).status, 200);
+  assert.deepEqual(logins, [[account.id, APP_PASSWORD]]);
+  assert.deepEqual(sent[0].envelope.to, [FROM]);
+  assert.equal((await call('DELETE', `${ACCOUNTS}/${account.id}`)).status, 204);
+  assert.deepEqual((await call('GET', ACCOUNTS)).body, []);
+  assert.ok(db.prepare('SELECT deleted_at FROM postfach_accounts WHERE id = ?').get(account.id).deleted_at);
+});
+
+test('SMTP sends the latest attached PDF, stores and appends the identical .eml, and requires again on repeat', async (t) => {
+  const ctx = await setup(t);
+  const { call, app, cookies, store, files, sent, appended } = ctx;
+  const account = await makeAccount(ctx);
+  const application = await makeApplication(ctx);
+  await makeMappe(ctx, application);
+  const mappe = await makeMappe(ctx, application);
+  const path = `${POSTFACH}/applications/${application.id}`;
+  const draft = (await call('GET', `${path}/draft`)).body;
+  assert.equal(draft.to, TO);
+  assert.equal(draft.subject, 'Bewerbung als Technische Redaktion');
+  assert.equal(draft.text, '');
+  assert.equal(draft.account.id, account.id);
+  assert.deepEqual(draft.mappe, { id: mappe.id, file_id: mappe.file_id, name: files.meta(mappe.file_id).name, final: false, missing: [] });
+  assert.equal(draft.already_sent, false);
+
+  const body = { account_id: account.id, mappe_id: mappe.id, to: draft.to, cc: 'kopie@example.com', subject: draft.subject, text: 'Fiktive Testnachricht.' };
+  const result = await call('POST', `${path}/send`, body);
+  assert.equal(result.status, 201, JSON.stringify(result.body));
+  assert.equal(result.body.last_error, null);
+  const row = store.get('postfach_mails', result.body.id);
+  assert.deepEqual([row.direction, row.source, row.mappe_id, row.text], ['out', 'send', mappe.id, body.text]);
+  assert.equal(files.meta(row.file_id).kind, 'mail');
+  const raw = files.read(row.file_id);
+  const parsed = await simpleParser(raw);
+  assert.equal(parsed.messageId, row.message_id);
+  assert.equal(parsed.subject, draft.subject);
+  assert.equal(parsed.from.value[0].address, FROM);
+  assert.equal(parsed.to.value[0].address, TO);
+  assert.equal(parsed.cc.value[0].address, body.cc);
+  assert.equal(parsed.text.trim(), body.text);
+  assert.deepEqual(parsed.attachments[0].content, files.read(mappe.file_id));
+  assert.deepEqual(sent[0].message, raw);
+  assert.deepEqual(appended, [['Bewerbungen', raw, ['\\Seen']]]);
+  const fileUrl = `/api/v1/files/${row.file_id}`;
+  assert.match((await app.inject({ url: fileUrl, cookies })).headers['content-disposition'], /^attachment/);
+  const { body: { key } } = await call('POST', '/api/v1/keys', { name: 'Fiktiver Dateizugriff' });
+  assert.equal((await app.inject({ url: fileUrl, headers: { authorization: `Bearer ${key}` } })).statusCode, 403);
+  const updated = (await call('GET', `/api/v1/applications/${application.id}`)).body;
+  assert.equal(updated.status, 'sent');
+  assert.match(updated.applied_at, /^\d{4}-\d{2}-\d{2}$/);
+  assert.equal(store.get('studio_mappen', mappe.id).final, 1);
+  assert.ok(store.list('events', { application_id: application.id }).some((event) => event.type === 'mail_out' && event.text === body.subject));
+
+  assert.deepEqual(await call('POST', `${path}/send`, body), { status: 409, body: { error: 'already_sent' } });
+  assert.equal((await call('GET', `${path}/draft`)).body.already_sent, true);
+  assert.equal((await call('POST', `${path}/send`, { ...body, again: true })).status, 201);
+  assert.equal(sent.length, 2);
+});
+
+test('API keys cannot send, mark as sent, configure accounts, or read the draft; disabled postfach returns 404', async (t) => {
+  const { call } = await setup(t);
+  const { body: { key } } = await call('POST', '/api/v1/keys', { name: 'Fiktiver Schlüssel' });
+  const auth = { authorization: `Bearer ${key}` };
+  const path = `${POSTFACH}/applications/fake`;
+  for (const [method, url] of [
+    ['POST', `${path}/send`], ['POST', `${path}/sent-manually`], ['GET', `${path}/draft`],
+    ['POST', ACCOUNTS], ['PATCH', `${ACCOUNTS}/fake`], ['POST', `${ACCOUNTS}/fake/test`],
+  ]) assert.deepEqual(await call(method, url, undefined, auth), { status: 403, body: { error: 'human_only' } });
+
+  assert.equal((await call('PUT', '/api/v1/modules/postfach', { enabled: false })).status, 200);
+  for (const headers of [undefined, auth]) {
+    assert.deepEqual(await call('POST', `${path}/send`, undefined, headers), { status: 404, body: { error: 'module_disabled' } });
+  }
+});
+
+test('manual sending works without a mail account and leaves the PDF available in Studio', async (t) => {
+  const ctx = await setup(t);
+  const { call, app, cookies, files, store, sent } = ctx;
+  const application = await makeApplication(ctx);
+  const mappe = await makeMappe(ctx, application);
+  const path = `${POSTFACH}/applications/${application.id}`;
+  assert.equal((await call('GET', `${path}/draft`)).body.account, null);
+  const result = await call('POST', `${path}/sent-manually`, { mappe_id: mappe.id });
+  assert.equal(result.status, 201);
+  const row = store.get('postfach_mails', result.body.id);
+  assert.deepEqual([row.direction, row.source, row.mappe_id, row.text, row.file_id], ['out', 'self', mappe.id, null, null]);
+  assert.equal(store.get('applications', application.id).status, 'sent');
+  assert.equal(store.get('studio_mappen', mappe.id).final, 1);
+  assert.equal(store.list('events', { application_id: application.id, type: 'mail_self' }).length, 1);
+  assert.equal(sent.length, 0);
+  const download = await app.inject({ url: `/api/v1/studio/mappen/${mappe.id}/pdf`, cookies });
+  assert.equal(download.statusCode, 200);
+  assert.deepEqual(download.rawPayload, files.read(mappe.file_id));
+});
+
+test('iCloud presets use the known servers and standard TLS ports', async (t) => {
+  const { call } = await setup(t);
+  const response = await call('GET', `${ACCOUNTS}/preset?address=fixture-no-send@icloud.com`);
+  assert.deepEqual(response, { status: 200, body: { imap_host: 'imap.mail.me.com', imap_port: 993, smtp_host: 'smtp.mail.me.com', smtp_port: 587 } });
+});
+
+test('IMAP errors stay out of responses and history while SMTP success is recorded', async (t) => {
+  const ctx = await setup(t, {
+    imap: () => ({
+      async connect() {},
+      async append() { throw new Error(APP_PASSWORD); },
+      async logout() {},
+    }),
+  });
+  const { call, store, sent } = ctx;
+  const account = await makeAccount(ctx);
+  const application = await makeApplication(ctx);
+  const mappe = await makeMappe(ctx, application);
+  const path = `${POSTFACH}/applications/${application.id}/send`;
+  const payload = { account_id: account.id, mappe_id: mappe.id, to: TO, subject: 'Fiktive Bewerbung', text: '' };
+  const result = await call('POST', path, payload);
+  assert.equal(result.status, 201);
+  assert.equal(result.body.last_error, 'imap_append_failed');
+  assert.equal(store.get('postfach_accounts', account.id).last_error, 'imap_append_failed');
+  assert.equal(store.get('applications', application.id).status, 'sent');
+  assert.equal((await call('POST', path, payload)).status, 409);
+  assert.equal(sent.length, 1);
+});
+
+test('SMTP failure is sanitized, leaves no outgoing mail, and permits retry', async (t) => {
+  const ctx = await setup(t, { smtp: () => ({ async sendMail() { throw new Error(APP_PASSWORD); } }) });
+  const { call, store, files, appended } = ctx;
+  const account = await makeAccount(ctx);
+  const application = await makeApplication(ctx);
+  const mappe = await makeMappe(ctx, application);
+  const path = `${POSTFACH}/applications/${application.id}/send`;
+  const payload = { account_id: account.id, mappe_id: mappe.id, to: TO, subject: 'Fiktive Bewerbung', text: '' };
+  const failure = { status: 502, body: { error: 'smtp_failed' } };
+  assert.deepEqual(await call('POST', `${ACCOUNTS}/${account.id}/test`), failure);
+  assert.deepEqual(await call('POST', path, payload), failure);
+  assert.deepEqual(await call('POST', path, payload), failure);
+  assert.equal(store.get('postfach_accounts', account.id).last_error, 'smtp_failed');
+  assert.equal(store.get('applications', application.id).status, 'new');
+  assert.deepEqual(store.list('postfach_mails'), []);
+  assert.deepEqual(files.list('mail'), []);
+  assert.deepEqual(appended, []);
+});
+
+test('a send in flight blocks another SMTP send and a manual mark for the same application', async (t) => {
+  const entered = Promise.withResolvers();
+  const finish = Promise.withResolvers();
+  const ctx = await setup(t, {
+    smtp: () => ({ async sendMail() { entered.resolve(); await finish.promise; } }),
+  });
+  const { call } = ctx;
+  const account = await makeAccount(ctx);
+  const application = await makeApplication(ctx);
+  const mappe = await makeMappe(ctx, application);
+  const path = `${POSTFACH}/applications/${application.id}`;
+  const payload = { account_id: account.id, mappe_id: mappe.id, to: TO, subject: 'Fiktive Bewerbung', text: '' };
+  const first = call('POST', `${path}/send`, payload);
+  await Promise.race([entered.promise, first.then(() => assert.fail('SMTP was not called'))]);
+  try {
+    const conflict = { status: 409, body: { error: 'mail_sending' } };
+    assert.deepEqual(await call('POST', `${path}/send`, { ...payload, again: true }), conflict);
+    assert.deepEqual(await call('POST', `${path}/sent-manually`, { mappe_id: mappe.id }), conflict);
+  } finally {
+    finish.resolve();
+  }
+  assert.equal((await first).status, 201);
+});

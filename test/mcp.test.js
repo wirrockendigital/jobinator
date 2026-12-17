@@ -58,7 +58,7 @@ test('MCP server works against a running app and cannot send', async (t) => {
   assert.equal(send.isError, true);
   assert.match(send.content[0].text, /not found/);
 
-  const direct = await fetch(`${url}/api/v1/applications/${created.id}/send`, { method: 'POST', headers: { authorization: `Bearer ${key}` } });
+  const direct = await fetch(`${url}/api/v1/postfach/applications/${created.id}/send`, { method: 'POST', headers: { authorization: `Bearer ${key}` } });
   assert.equal(direct.status, 403);
   assert.deepEqual(await direct.json(), { error: 'human_only' });
 });

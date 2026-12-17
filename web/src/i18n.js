@@ -46,6 +46,38 @@ const WORDS = {
   leaveUnsaved: ['Ungespeicherte Änderungen verwerfen?', 'Discard unsaved changes?'],
   locked: ['Zu viele Fehlversuche. 15 Minuten gesperrt.', 'Too many attempts. Locked for 15 minutes.'],
   wrong: ['Das war falsch.', 'That was wrong.'],
+  // module postfach: accounts and sending
+  mailAccountHint: ['Nutze eine eigene Adresse nur für Bewerbungen und verwende ein App-Passwort.', 'Use a separate address for job applications and use an app password.'],
+  mailSavedAccounts: ['Gespeicherte Konten', 'Saved accounts'], mailNewAccount: ['Neues Mailkonto', 'New mail account'],
+  mailEditAccount: ['Mailkonto bearbeiten', 'Edit mail account'], mailLoadPreset: ['Vorschlag laden', 'Load suggested settings'],
+  mailDisplayName: ['Absendername', 'Sender name'], mailUsername: ['Benutzername', 'Username'],
+  mailKeepPassword: ['Leer lassen, um das gespeicherte Passwort zu behalten.', 'Leave blank to keep the saved password.'],
+  mailSmtpHost: ['SMTP-Server (Versand)', 'SMTP server (outgoing)'], mailImapHost: ['IMAP-Server (Empfang)', 'IMAP server (incoming)'],
+  mailPort: ['Port', 'Port'], mailReadFolder: ['Leseordner', 'Folder to read'], mailSentFolder: ['Gesendet-Ordner', 'Sent folder'],
+  mailTest: ['Testmail senden', 'Send test email'], mailTestSent: ['Testmail an die eigene Adresse gesendet.', 'Test email sent to your own address.'],
+  mailAccountsLoadFailed: ['Mailkonten konnten nicht geladen werden.', 'Could not load mail accounts.'],
+  mailPresetFailed: ['Der Servervorschlag konnte nicht geladen werden.', 'Could not load suggested server settings.'],
+  mailRemoveConfirm: ['Dieses Mailkonto entfernen?', 'Remove this mail account?'],
+  mailRemoveFailed: ['Das Mailkonto konnte nicht entfernt werden.', 'Could not remove the mail account.'],
+  mailCompose: ['Bewerbung per E-Mail', 'Application by email'], mailFrom: ['Von', 'From'], mailTo: ['An', 'To'],
+  mailSubject: ['Betreff', 'Subject'], mailText: ['Nachricht', 'Message'], mailSend: ['Senden', 'Send'], mailSendAgain: ['Erneut senden', 'Send again'],
+  mailConfirmSend: ['Jetzt wirklich an {address} senden?', 'Send to {address} now?'],
+  mailConfirmAgain: ['Die Bewerbung wurde schon gesendet. Noch einmal an {address} senden?', 'This application was already sent. Send to {address} again?'],
+  mailConfirmSelf: ['Hast du die Bewerbung selbst versendet?', 'Have you sent this application yourself?'],
+  mailMarkSelf: ['Als selbst gesendet markieren', 'Mark as sent manually'], mailDownloadMappe: ['Mappe herunterladen', 'Download application PDF'],
+  mailNoAccount: ['Kein Mailkonto eingerichtet. Du kannst die Bewerbung selbst verschicken.', 'No mail account is configured. You can send the application yourself.'],
+  mailNoMappe: ['Erstelle zuerst eine Mappe im Reiter „Dokumente“.', 'Build an application PDF in the Documents tab first.'],
+  mailMappeUnfinal: ['Die Mappe ist noch nicht final. Beim Senden oder Markieren wird sie festgeschrieben.', 'The PDF is not final yet. Sending or marking it as sent finalizes it.'],
+  mailDraftFailed: ['Die Mailvorschau konnte nicht geladen werden.', 'Could not load the email preview.'],
+  mailSendFailed: ['Der Versand konnte nicht gespeichert werden. Lade den Mail-Reiter neu und prüfe den Status.', 'Could not save the send result. Reload the Mail tab and check the status.'],
+  already_sent: ['Die Bewerbung wurde bereits gesendet.', 'This application has already been sent.'],
+  mail_sending: ['Für diese Bewerbung läuft bereits ein Versand.', 'This application is already being sent.'],
+  mail_password_missing: ['Für das Mailkonto fehlt ein Passwort.', 'The mail account needs a password.'],
+  mail_mappe_incomplete: ['In der Mappe sind noch Platzhalter offen.', 'The PDF still contains unfilled placeholders.'],
+  smtp_failed: ['Der SMTP-Versand ist fehlgeschlagen. Prüfe Server, Port und App-Passwort.', 'SMTP sending failed. Check the server, port, and app password.'],
+  imap_append_failed: ['Die Mail wurde gesendet. Die Kopie konnte im Gesendet-Ordner nicht abgelegt werden.', 'The email was sent. The copy could not be saved in the Sent folder.'],
+  mail_out: ['Bewerbung per E-Mail gesendet', 'Application sent by email'],
+  mail_self: ['Bewerbung selbst gesendet', 'Application sent manually'],
   // module studio
   studio: ['Studio', 'Studio'], studioTab: ['Studio: Dokumente & Mappe', 'Studio: documents & folder'], templates: ['Vorlagen', 'Templates'],
   attachments: ['Anlagen', 'Attachments'], mail: ['Mail', 'Mail'], accounts: ['Mailkonten', 'Mail accounts'], inbox: ['Nicht zugeordnet', 'Unassigned mail'], anschreiben: ['Anschreiben', 'Cover letter'], lebenslauf: ['Lebenslauf', 'CV'], motivation: ['Motivationsschreiben', 'Motivation letter'],
@@ -93,4 +125,8 @@ const WORDS = {
 
 export const t = (key) => WORDS[key]?.[lang.value === 'de' ? 0 : 1] ?? key;
 export const fmt = (iso) => (iso ? new Date(iso.length === 10 ? `${iso}T00:00` : iso).toLocaleDateString(lang.value === 'de' ? 'de-DE' : 'en-GB') : '');
-export const eventText = (e) => (e.type === 'status' ? `${e.from_status ? t(e.from_status) : t('created')} → ${t(e.to_status)}` : e.text);
+export const eventText = (e) => {
+  if (e.type === 'status') return `${e.from_status ? t(e.from_status) : t('created')} → ${t(e.to_status)}`;
+  if (e.type === 'mail_out' || e.type === 'mail_self') return [t(e.type), e.text].filter(Boolean).join(' · ');
+  return e.text;
+};

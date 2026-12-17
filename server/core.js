@@ -40,12 +40,6 @@ export function coreRoutes(app, { db, store, modules }) {
     });
   }
 
-  // Send guard: only a human may ever send. Nothing in this code base sends anything.
-  app.post('/api/v1/applications/:id/send', {
-    config: { sessionOnly: true },
-    schema: { tags: ['applications'], summary: 'Send an application. Humans only: API keys get 403. Not implemented yet.' },
-  }, (request, reply) => reply.code(501).send({ error: 'not_implemented' }));
-
   app.get('/api/v1/settings', () => getSettings(store, modules));
   // Browser session only: the app address decides the Secure cookie flag.
   app.patch('/api/v1/settings', {
