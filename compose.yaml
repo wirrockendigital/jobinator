@@ -7,5 +7,34 @@ services:
     restart: unless-stopped
     ports:
       - "127.0.0.1:${JOBINATOR_PORT:-8743}:8743"
+    environment:
+      JOBINATOR_BROWSER_WS: ws://browser:3000/
+      JOBINATOR_BROWSER_PROXY: http://jobinator:8744
+      JOBINATOR_BROWSER_PROXY_PORT: "8744"
+    networks:
+      - default
+      - browser_net
     volumes:
       - "${JOBINATOR_HOST_DATA:-./data}:/data"
+  browser:
+    # The browser network has no way out, so the Playwright CLI is installed at build time.
+    # Its version must match playwright-core in package.json.
+    build:
+      dockerfile_inline: |
+        FROM mcr.microsoft.com/playwright:v1.57.0-noble
+        RUN npm install -g playwright@1.57.0
+    image: jobinator-browser:local
+    command: playwright run-server --port 3000 --host 0.0.0.0
+    depends_on:
+      - jobinator
+    networks:
+      - browser_net
+    init: true
+    shm_size: 1gb
+    restart: unless-stopped
+
+networks:
+  browser_net:
+    internal: true
+    driver_opts:
+      com.docker.network.bridge.gateway_mode_ipv4: isolated

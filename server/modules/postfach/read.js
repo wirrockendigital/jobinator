@@ -81,8 +81,9 @@ async function saveMail(ctx, raw, { source, accountId, applicationId }) {
   }
 
   let file;
+  let result;
   try {
-    return store.tx(() => {
+    result = store.tx(() => {
       if (applicationId) application(store, applicationId);
       const messageId = parsed.messageId || null;
       const duplicate = messageId
@@ -111,6 +112,12 @@ async function saveMail(ctx, raw, { source, accountId, applicationId }) {
     if (file) rmSync(join(ctx.dataDir, 'files', file.id), { force: true });
     throw error;
   }
+  // A new incoming mail no application claimed: other modules may take it (module quellen reads job alerts).
+  // claim(by) keeps it out of "Nicht zugeordnet". Listeners must not throw (the mail is saved already).
+  if (result.created && result.mail.direction === 'in' && !result.mail.application_id) {
+    ctx.bus.emit('mail.received', { mail: result.mail, raw, claim: (by) => store.update(MAILS, result.mail.id, { matched_by: by }) });
+  }
+  return result;
 }
 
 export async function fetchAccount(ctx, account) {
@@ -219,7 +226,7 @@ export function readRoutes(app, ctx) {
     application(store, request.params.id);
     return mails(request.params.id, request.auth);
   });
-  app.get('/unassigned', { schema }, (request) => mails(null, request.auth));
+  app.get('/unassigned', { schema }, (request) => mails(null, request.auth).filter((mail) => !mail.matched_by));
   app.get('/mails/:id/eml', human, (request, reply) => {
     const mail = getMail(request.params.id);
     if (!mail.file_id) throw httpError(404, 'EML not found');

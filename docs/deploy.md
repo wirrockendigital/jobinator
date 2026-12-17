@@ -29,3 +29,9 @@ The image contains the Sand templates, the fonts and `wordcraft-cli` (WordCraft 
 5. Check: the login page loads over HTTPS with a valid certificate, and `/api/v1/modules` answers 401 without signing in.
 
 Claude Code is built into the image. Sign in once inside the container: `docker exec -it jobinator claude`.
+
+## Browser-Dienst
+
+Der Nebencontainer öffnet öffentliche Seiten für Bildschirmfotos und Stellenvorschläge. Bei einem Playwright-Update müssen das Browser-Image, `playwright-core` in `package.json` und die Playwright-Version im `build` des Dienstes `browser` in `compose.yaml` zur selben Version passen. Der Dienst veröffentlicht keinen eigenen Port. JavaScript der geöffneten Seite läuft im Nebencontainer und WebSockets sind gesperrt.
+
+In der lokalen Compose-Datei hängt der Browser ausschließlich am internen Docker-Netz `browser_net` und erreicht öffentliche Seiten über den unveröffentlichten App-Proxy auf Port 8744. Der Proxy lässt nur die Zielports 80 und 443 zu, blockiert Jobportale und verbindet sich mit einer geprüften öffentlichen IP-Adresse, auch nach Weiterleitungen.
