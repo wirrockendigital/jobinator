@@ -2,6 +2,9 @@
 import { reactive, ref } from 'vue';
 import { api } from '../../api.js';
 import { t } from '../../i18n.js';
+import { bookmarklet } from './bookmarklet.js';
+
+const link = bookmarklet(location.origin);
 
 const url = ref('');
 const capture = ref(null);
@@ -51,10 +54,21 @@ async function take() {
         </form>
       </template>
     </section>
+    <section class="card">
+      <h3>{{ t('bookmarkSection') }}</h3>
+      <p>{{ t('bookmarkDrag') }}</p>
+      <!-- to be dragged: a click here would be blocked by the app's own content policy -->
+      <p><a class="btn" :href="link" draggable="true" @click.prevent>→ Jobinator</a></p>
+      <p>{{ t('bookmarkBrowsers') }}</p>
+      <p>{{ t('bookmarkIos') }}</p>
+      <label>{{ t('bookmarkCode') }} <textarea readonly rows="3" :value="link" @focus="$event.target.select()" /></label>
+      <p class="mut">{{ t('bookmarkLogin') }}</p>
+    </section>
   </div>
 </template>
 
 <style scoped>
+.card + .card { margin-top: 12px; }
 img { display: block; max-width: 100%; max-height: 700px; object-fit: contain; object-position: top left; border: 1px solid var(--line); }
 .body { white-space: pre-wrap; overflow-wrap: anywhere; }
 form:not(.inline) label { display: block; margin: .75rem 0; }

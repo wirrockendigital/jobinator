@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { Parser } from 'htmlparser2';
 import { getSettings } from '../../records.js';
 import { createBrowser, publicUrl } from './playwright.js';
 import { startBrowserProxy } from './proxy.js';
@@ -11,6 +12,19 @@ function postings(value) {
   if (!value || typeof value !== 'object') return [];
   return [value, ...postings(value['@graph'])].filter((v) => [].concat(v['@type'] ?? []).some((type) => typeof type === 'string' && /(?:^|\/)JobPosting$/.test(type)));
 }
+const string = (value) => (typeof value === 'string' || typeof value === 'number' ? String(value) : '');
+function plain(html) {
+  let out = '';
+  const block = (name) => { if (/^(p|br|div|li|ul|ol|h[1-6]|tr)$/.test(name)) out += '\n'; };
+  new Parser({ onopentagname: block, ontext: (part) => { out += part; }, onclosetag: block }).end(html);
+  return out.replace(/[^\S\n]+/g, ' ').replace(/ ?\n[ \n]*/g, '\n').trim();
+}
+function salary(base) {
+  const value = base?.value ?? base;
+  const amount = typeof value === 'object' && value
+    ? string(value.value) || [string(value.minValue), string(value.maxValue)].filter(Boolean).join('–') : string(value);
+  return amount && [amount, string(base?.currency), value?.unitText && `/ ${string(value.unitText)}`].filter(Boolean).join(' ').slice(0, 500);
+}
 function suggestion(result) {
   const found = postings(result.jobPostings)[0];
   const job = found ?? {};
@@ -20,7 +34,7 @@ function suggestion(result) {
     company_name: typeof job.hiringOrganization?.name === 'string' ? job.hiringOrganization.name.slice(0, 500) : '',
     location: typeof location === 'string' ? location : [location?.addressLocality, location?.addressRegion, location?.addressCountry].filter((v) => typeof v === 'string').join(', '),
     remote: job.jobLocationType === 'TELECOMMUTE' ? 'remote' : '',
-    description: typeof job.description === 'string' ? job.description.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 30000) : !found ? (result.text ?? '').slice(0, 30000) : '',
+    description: typeof job.description === 'string' ? plain(job.description).slice(0, 30000) : !found ? (result.text ?? '').slice(0, 30000) : '',
   };
 }
 export async function routes(app, ctx) {
@@ -29,6 +43,15 @@ export async function routes(app, ctx) {
   const browser = ctx.browser ?? (process.env.JOBINATOR_BROWSER_WS ? createBrowser(process.env.JOBINATOR_BROWSER_WS) : null);
   const captures = new Map();
   if (!ctx.browser && browser) app.addHook('onClose', async () => browser.close());
+  // Data the person's own browser handed over (bookmarklet): same mapping as /open, nothing fetched, nothing stored.
+  app.post('/parse', { schema: { body: { type: 'object', required: ['url', 'title', 'text', 'jobPostings'], properties: {
+    url: { type: 'string', maxLength: 4096 }, title: { type: 'string', maxLength: 500 }, text: { type: 'string', maxLength: 20000 }, jobPostings: { type: 'array', maxItems: 20 },
+  } } } }, async (request) => {
+    const job = postings(request.body.jobPostings)[0];
+    const found = suggestion(request.body);
+    return { ...found, location: found.location.slice(0, 500), description: (found.description || request.body.text).slice(0, 20000),
+      salary: salary(job?.baseSalary), posted_at: string(job?.datePosted).slice(0, 50) };
+  });
   app.post('/open', { schema: { body: { type: 'object', required: ['url'], properties: { url: { type: 'string', maxLength: 4096 } } } } }, async (request, reply) => {
     if (!await publicUrl(request.body.url)) return reply.code(400).send({ error: 'public_url_required' });
     if (!browser) return reply.code(503).send({ error: 'browser_unavailable' });
