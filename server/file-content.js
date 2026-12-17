@@ -23,7 +23,7 @@ export function fileContentRoutes(app, { db, files }) {
       const meta = files.meta(id);
       if (!meta) throw httpError(404, 'not found');
       if (!Buffer.isBuffer(request.body) || !request.body.length) throw httpError(400, 'empty body');
-      if (MAPPE_KINDS.has(meta.kind) || ['photo', 'signature'].includes(meta.kind)) throw httpError(409, 'this file is managed by its module');
+      if (MAPPE_KINDS.has(meta.kind) || ['photo', 'signature', 'mail'].includes(meta.kind)) throw httpError(409, 'this file is managed by its module');
       const document = versioned(id);
       if (document) return reply.code(409).send({ error: 'versioned', ...document });
       if (/\.docx$/i.test(meta.name)) check(request.body, meta.kind === 'template');

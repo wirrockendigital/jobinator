@@ -9,8 +9,8 @@ import { httpError } from './records.js';
 const LIMIT = 50 * 1024 * 1024;
 // Only these open in the browser; anything else (HTML, SVG, scripts) is a download, so an uploaded file can never run as the app.
 const INLINE = new Set(['image/jpeg', 'image/png', 'application/pdf']);
-// Photo and signature come only through their own browser-only routes in module stimme.
-const PRIVATE_KINDS = new Set(['photo', 'signature']);
+// Photo and signature come only through their own browser-only routes in module stimme, raw mails through module postfach.
+const PRIVATE_KINDS = new Set(['photo', 'signature', 'mail']);
 export const MAPPE_KINDS = new Set(['mappe', 'mappe-part']);
 // Existing studio files may already embed the photo or signature, including in their PDF exports.
 export const sessionFile = (file) => PRIVATE_KINDS.has(file?.kind) || MAPPE_KINDS.has(file?.kind)
@@ -71,7 +71,7 @@ export function fileRoutes(app, files) {
       schema: { tags, summary: 'Upload a file as the raw request body', querystring: { type: 'object', required: ['name'], properties: { name: { type: 'string', minLength: 1, maxLength: 300 }, kind: { type: 'string', maxLength: 50 } } } },
     }, (request, reply) => {
       if (!Buffer.isBuffer(request.body) || !request.body.length) throw httpError(400, 'empty body');
-      if (PRIVATE_KINDS.has(request.query.kind)) throw httpError(400, 'use the stimme routes for photos and the signature');
+      if (PRIVATE_KINDS.has(request.query.kind)) throw httpError(400, 'use the stimme or postfach routes for this kind');
       const mime = String(request.headers['content-type'] || 'application/octet-stream').split(';')[0];
       return reply.code(201).send(files.put(request.body, { name: request.query.name, mime, kind: request.query.kind ?? null }));
     });

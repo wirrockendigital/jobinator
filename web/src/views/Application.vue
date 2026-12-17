@@ -1,5 +1,5 @@
 <script setup>
-import { reactive, ref, onMounted } from 'vue';
+import { reactive, ref, onMounted, watch } from 'vue';
 import { api } from '../api.js';
 import { t, fmt, eventText, STATUSES } from '../i18n.js';
 import Studio from '../modules/studio/Studio.vue';
@@ -16,6 +16,8 @@ const note = ref('');
 const task = reactive({ title: '', due_at: '', kind: 'task' });
 const contact = reactive({ name: '', email: '', phone: '' });
 const message = ref('');
+const loadEvents = () => api(`/events?application_id=${props.arg}`)
+  .then((list) => list.sort((x, y) => y.at.localeCompare(x.at)));
 
 async function load() {
   app.value = await api(`/applications/${props.arg}`);
@@ -26,11 +28,14 @@ async function load() {
   });
   [contacts.value, events.value, tasks.value] = await Promise.all([
     api(`/contacts?company_id=${a.company_id}`),
-    api(`/events?application_id=${a.id}`).then((list) => list.sort((x, y) => y.at.localeCompare(x.at))),
+    loadEvents(),
     api(`/tasks?application_id=${a.id}`),
   ]);
 }
 onMounted(() => load().catch(() => (message.value = t('notFound'))));
+watch(tab, (name) => {
+  if (name === 'history') loadEvents().then((list) => { events.value = list; }).catch((e) => { message.value = e.message; });
+});
 
 async function run(action) {
   message.value = '';
