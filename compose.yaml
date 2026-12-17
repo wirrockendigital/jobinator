@@ -16,17 +16,19 @@ services:
       - browser_net
     volumes:
       - "${JOBINATOR_HOST_DATA:-./data}:/data"
-      - playwright_core_1_57_0:/app/node_modules/playwright-core:ro
   browser:
-    image: mcr.microsoft.com/playwright:v1.57.0-noble
-    # Docker copies the matching CLI from the app image before the browser starts.
-    command: node /opt/jobinator-playwright/cli.js run-server --port 3000 --host 0.0.0.0
+    # The browser network has no way out, so the Playwright CLI is installed at build time.
+    # Its version must match playwright-core in package.json.
+    build:
+      dockerfile_inline: |
+        FROM mcr.microsoft.com/playwright:v1.57.0-noble
+        RUN npm install -g playwright@1.57.0
+    image: jobinator-browser:local
+    command: playwright run-server --port 3000 --host 0.0.0.0
     depends_on:
       - jobinator
     networks:
       - browser_net
-    volumes:
-      - playwright_core_1_57_0:/opt/jobinator-playwright:ro
     init: true
     shm_size: 1gb
     restart: unless-stopped
@@ -36,6 +38,3 @@ networks:
     internal: true
     driver_opts:
       com.docker.network.bridge.gateway_mode_ipv4: isolated
-
-volumes:
-  playwright_core_1_57_0:
