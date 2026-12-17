@@ -17,7 +17,9 @@ const checkPassword = (password, stored) => same(hashPassword(password, stored.s
 const str = (minLength = 1) => ({ type: 'string', minLength, maxLength: 200 });
 const body = (properties) => ({ type: 'object', required: Object.keys(properties), additionalProperties: false, properties });
 
-export function createAuth({ db, store, now }) {
+/** `desktopToken`: the desktop app signs its own window in with it, there is no password there (docs/desktop.md). */
+export function createAuth({ db, store, now, desktopToken }) {
+  if (desktopToken && desktopToken.length < 32) throw new Error('JOBINATOR_DESKTOP_TOKEN needs at least 32 characters');
   const account = () => store.list('account')[0];
   const setupRequired = () => !account()?.confirmed;
 
@@ -34,14 +36,11 @@ export function createAuth({ db, store, now }) {
   };
   const succeed = (ip) => throttle.delete(ip);
 
-  function startSession(reply) {
+  function startSession(reply, lasts = SESSION_MS, secure = getSettings(store, []).app_url.startsWith('https')) {
     const token = randomBytes(32).toString('base64url');
     db.prepare('DELETE FROM sessions WHERE expires_at < ?').run(now());
-    db.prepare('INSERT INTO sessions VALUES (?, ?)').run(sha256(token), now() + SESSION_MS);
-    reply.setCookie(COOKIE, token, {
-      path: '/', httpOnly: true, sameSite: 'strict', maxAge: SESSION_MS / 1000,
-      secure: getSettings(store, []).app_url.startsWith('https'),
-    });
+    db.prepare('INSERT INTO sessions VALUES (?, ?)').run(sha256(token), now() + lasts);
+    reply.setCookie(COOKIE, token, { path: '/', httpOnly: true, sameSite: 'strict', maxAge: lasts / 1000, secure });
   }
 
   /** @returns {'session'|'key'|null} */
@@ -69,16 +68,28 @@ export function createAuth({ db, store, now }) {
     const open = { config: { public: true } };
     const sessionOnly = { config: { sessionOnly: true } };
     const checkSetup = (ip, code) => {
-      if (!setupRequired()) throw httpError(409, 'already set up');
+      if (desktopToken || !setupRequired()) throw httpError(409, 'already set up');
       checkLock(ip);
       if (!same(code, setupCode)) fail(ip, 'wrong setup code');
     };
 
     app.get('/api/v1/auth/status', open, (request) => ({
-      setup_required: setupRequired(),
+      setup_required: !desktopToken && setupRequired(),
       authenticated: identify(request) !== null,
       language: getSettings(store, []).language,
+      ...(desktopToken && { desktop: true }),
     }));
+
+    app.get('/api/v1/auth/desktop', { ...open, schema: { hide: true } }, (request, reply) => {
+      if (!desktopToken) throw httpError(404, 'not found');
+      checkLock(request.ip);
+      if (!same(String(request.query.token), desktopToken)) fail(request.ip, 'wrong token');
+      succeed(request.ip);
+      // The window stays open for days and has no login to fall back to; each start of the app signs in anew.
+      // Plain http on 127.0.0.1, so never a Secure cookie.
+      startSession(reply, 365 * 24 * 3600 * 1000, false);
+      return reply.redirect('/');
+    });
 
     app.post('/api/v1/auth/setup', { ...open, schema: { body: body({ code: str(), password: str(10) }) } }, async (request) => {
       checkSetup(request.ip, request.body.code);
@@ -122,6 +133,7 @@ export function createAuth({ db, store, now }) {
 
     // Re-enrolling 2FA: the old secret stays valid until the new one is confirmed.
     app.post('/api/v1/auth/totp/enroll', { ...sessionOnly, schema: { body: body({ password: str() }) } }, async (request) => {
+      if (desktopToken) throw httpError(409, 'no password in the desktop app');
       checkLock(request.ip);
       if (!checkPassword(request.body.password, account().password_hash)) fail(request.ip, 'wrong password');
       const secret = newSecret();

@@ -65,6 +65,10 @@ npm start       # http://127.0.0.1:8743
 | `HOST` | `127.0.0.1` |
 | `WORDCRAFT_CLI` | `wordcraft-cli` from WordCraft.app on macOS, else on `PATH`: turns Word files into PDF for the application folder |
 
+## Mac app
+
+An unsigned desktop app with its own window and data can be built from the repository: [docs/desktop.md](docs/desktop.md).
+
 ## Run with Docker
 
 ```sh

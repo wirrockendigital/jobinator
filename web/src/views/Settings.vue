@@ -116,7 +116,7 @@ async function logout() {
         <input v-model="keyName" required :aria-label="t('keyName')" :placeholder="t('keyName')" /> <button>{{ t('create') }}</button>
       </form>
     </section>
-    <section class="card">
+    <section v-if="!session.status.desktop" class="card">
       <h3>{{ t('reenroll') }}</h3>
       <form v-if="!enrollment" class="inline" @submit.prevent="enroll">
         <input v-model="totp.password" type="password" required autocomplete="current-password" :aria-label="t('passwordOnly')" :placeholder="t('passwordOnly')" />
@@ -131,5 +131,5 @@ async function logout() {
       </form>
     </section>
   </div>
-  <button @click="logout">{{ t('logout') }}</button>
+  <button v-if="!session.status.desktop" @click="logout">{{ t('logout') }}</button>
 </template>
