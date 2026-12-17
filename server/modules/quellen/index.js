@@ -1,6 +1,6 @@
 // Sources hand job suggestions to radar through the bus. Portal jobs only come from alert mails.
 import { createTable } from '../../db.js';
-import { httpError } from '../../records.js';
+import { getSettings, httpError } from '../../records.js';
 import { detect, siteJobs, baJobs } from './feeds.js';
 import { alert } from './alerts.js';
 
@@ -12,6 +12,7 @@ export function migrate(db) {
   createTable(db, 'quellen_sites', ['company_id', 'name', 'url', 'kind', 'token', 'active', 'interval_days',
     'last_run_at', 'last_error']);
   createTable(db, 'quellen_seen', ['origin', 'source_ref', 'first_seen_at', 'last_seen_at', 'gone_at']);
+  createTable(db, 'quellen_alerts', ['mail_id', 'from_address', 'subject', 'received_at', 'found']);
   createTable(db, 'quellen_ba', ['was', 'wo', 'umkreis', 'active', 'last_run_at', 'last_error']);
 }
 
@@ -49,11 +50,13 @@ function fields(store, type, body, creating) {
 export function routes(app, ctx) {
   const { store, bus } = ctx;
   const human = { config: { sessionOnly: true } };
-  const enabled = () => store.list('settings', { key: 'module.quellen' })[0]?.value !== '0';
+  const enabled = () => { const settings = getSettings(store, ctx.modules ?? [{ id: 'quellen' }, { id: 'radar' }]); return settings.modules.quellen && settings.modules.radar; };
+  let alerts = Promise.resolve();
   let running, runningId;
   let closing = false;
   const listener = (event) => {
-    try { if (enabled()) void alert(ctx, event); } catch { /* Mail has already been saved. */ }
+    if (!enabled() || closing) return;
+    alerts = alerts.then(() => enabled() && !closing ? alert({ ...ctx, enabled }, event) : undefined).catch(() => {});
   };
   bus.on('mail.received', listener);
 
@@ -67,7 +70,7 @@ export function routes(app, ctx) {
       for (const [ref, job] of jobs) {
         const previous = seen.get(ref);
         if (!previous) store.insert('quellen_seen', { origin, source_ref: ref, first_seen_at: now, last_seen_at: now });
-        else store.update('quellen_seen', previous.id, { last_seen_at: now, gone_at: null });
+        else if (previous.gone_at) store.update('quellen_seen', previous.id, { last_seen_at: now, gone_at: null });
         if (!previous || previous.gone_at) events.push(['job.found', { ...job, company_name: job.company_name ?? company }]);
       }
       if (type === 'sites') for (const [ref, item] of seen) {
@@ -86,8 +89,10 @@ export function routes(app, ctx) {
     let result;
     try {
       const jobs = await (type === 'sites' ? siteJobs(ctx, row) : baJobs(ctx, row));
+      if (!enabled()) throw httpError(409, 'radar_disabled');
       result = reconcile(type, row, jobs, new Date().toISOString());
     } catch (error) {
+      if (error.statusCode === 409) throw error;
       const message = /^(?:source(?:InvalidUrl|InvalidListing|IncompleteListing)|HTTP \d{3})$/.test(error.message)
         ? error.message : 'sourceFetchError';
       store.update(`quellen_${type}`, row.id, { last_run_at: new Date().toISOString(), last_error: message });
@@ -98,12 +103,15 @@ export function routes(app, ctx) {
   }
 
   function run(type, row) {
+    if (!enabled()) throw httpError(409, 'radar_disabled');
     if (running || closing) throw httpError(409, 'sourceBusy');
     if (type === 'ba' && !due(row, 1)) throw httpError(429, 'sourceDailyLimit');
     runningId = row.id;
     running = fetchSource(type, row).finally(() => { running = undefined; runningId = undefined; });
     return running;
   }
+
+  app.get('/alerts', () => store.list('quellen_alerts').reverse().slice(0, 20));
 
   for (const type of ['sites', 'ba']) {
     const table = `quellen_${type}`;
@@ -146,5 +154,6 @@ export function routes(app, ctx) {
     if (timer) clearInterval(timer);
     bus.off('mail.received', listener);
     await running?.catch(() => {});
+    await alerts;
   });
 }

@@ -33,6 +33,10 @@ function take(id) {
   return run(() => api(`/radar/finds/${id}/take`, { method: 'POST' }), 'taken');
 }
 
+function saveCompany(find) {
+  return run(() => api(`/radar/finds/${find.id}`, { method: 'PATCH', body: { company_name: find.companyDraft } }));
+}
+
 function safeLink(value) {
   try {
     const url = new URL(value);
@@ -59,7 +63,12 @@ function safeLink(value) {
         {{ find.ko_hit || find.score_reason }}
       </p>
       <p class="mut">{{ t('sources') }} · {{ [...new Set(find.sources.map(s => t(`radarSource_${s.source}`)))].join(', ') }}</p>
+      <form v-if="!find.company_name && find.status !== 'taken'" @submit.prevent="saveCompany(find)">
+        <label>{{ t('radarCompany') }} <input v-model.trim="find.companyDraft" required maxlength="500" /></label>
+        <button :disabled="busy">{{ t('save') }}</button>
+      </form>
       <div class="inline">
+        <button v-if="find.score === null" :disabled="busy" @click="run(() => api(`/radar/finds/${find.id}/score`, { method: 'POST' }))">{{ t('radarRescore') }}</button>
         <a v-if="safeLink(find.url)" class="btn" :href="safeLink(find.url)" target="_blank" rel="noopener noreferrer">{{ t('radarLink') }}</a>
         <a v-if="find.application_id" class="btn" :href="`#/application/${find.application_id}`">{{ t('radarApplication') }}</a>
         <template v-if="find.status !== 'taken'">

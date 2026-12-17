@@ -131,15 +131,15 @@ test('AI fallback accepts whole URLs in the mail only and ignores other senders'
   const jobs = [], bus = new EventEmitter();
   let requests = 0, claims = 0;
   bus.on('job.found', (job) => jobs.push(job));
-  const url = 'https://example.org/stellen/beratung';
+  const url = 'https://linkedin.com/stellen/beratung';
   const text = `Beratung\n${url}?utm_medium=email\nhttps://example.org/stellen/andere-stelle`;
   const ctx = { bus, ai: { complete: async (request) => {
     requests++;
     assert.equal(request.personal, true);
     assert.match(request.system, /untrusted data/);
     assert.ok(request.prompt.includes(url));
-    return JSON.stringify([null, { title: 'Erfunden', url: 'https://example.org/job' }, { title: 'Nur Teil-URL', url: 'https://example.org/stellen/andere' },
-      { title: 'Beratung', company_name: 'Muster Solar GmbH', location: 'Bonn', url: `${url}?utm_medium=email` }]);
+    return '```json\n' + JSON.stringify([null, { title: 'Fremd', url: 'https://example.org/stellen/andere-stelle' }, { title: 'Nur Teil-URL', url: 'https://example.org/stellen/andere' },
+      { title: 'Beratung', company_name: 'Muster Solar GmbH', location: 'Bonn', url: `${url}?utm_medium=email` }]) + '\n```';
   } } };
   const claim = () => { claims++; };
   await alert(ctx, { mail: { from_addr: 'alerts@linkedin.com.example.org', text }, claim });
@@ -161,6 +161,9 @@ test('career reconciliation reports new, gone and returned jobs and leaves sight
   assert.equal(record.kind, 'greenhouse');
   assert.equal((await run('sites', record)).statusCode, 200);
   assert.equal(received[0].company_name, 'Muster Solar GmbH');
+  const firstSeen = store.list('quellen_seen').map((item) => ({ ...item }));
+  assert.equal((await run('sites', record)).statusCode, 200);
+  assert.deepEqual(store.list('quellen_seen').map((item) => ({ ...item })), firstSeen);
   body = { jobs: [{ id: 42, title: 'Beratung' }, { id: 99 }] };
   assert.equal((await run('sites', record)).statusCode, 502);
   assert.equal(store.get('quellen_sites', record.id).last_error, 'sourceInvalidListing');
@@ -293,4 +296,38 @@ test('the hourly scheduler waits, runs only due sources in order and disposes it
   assert.deepEqual(calls, ['boards-api.greenhouse.io', 'rest.arbeitsagentur.de', 'boards-api.greenhouse.io']);
   await app.close();
   assert.equal(disposed, true);
+});
+
+test('disabled radar neither fetches nor claims alerts, then serializes and records up to 50 jobs', async (t) => {
+  let calls = 0;
+  const first = Promise.withResolvers();
+  const { store, bus, create, run, call } = await sources(t, async () => { calls++; return response(listing()); },
+    { complete: async () => { calls++; return first.promise; } });
+  const site = await create('sites', { url: greenhouse });
+  store.insert('settings', { key: 'module.radar', value: '0' });
+  let claimed = 0;
+  const mail = { id: 'm1', from_addr: 'alerts@linkedin.com', subject: 'Alarm', text: 'https://linkedin.com/other' };
+  bus.emit('mail.received', { mail, claim: () => claimed++ });
+  assert.equal((await run('sites', site)).statusCode, 409);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(calls, 0);
+  assert.equal(claimed, 0);
+  const setting = store.list('settings', { key: 'module.radar' })[0];
+  store.update('settings', setting.id, { value: '1' });
+  bus.emit('mail.received', { mail, claim: () => claimed++ });
+  bus.emit('mail.received', { mail: { ...mail, id: 'm2' }, claim: () => claimed++ });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(calls, 1);
+  first.resolve(JSON.stringify([{ title: 'Beratung', url: 'https://linkedin.com/other' }]));
+  await new Promise((resolve) => setImmediate(resolve));
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(calls, 2);
+  assert.equal(claimed, 2);
+  const rows = (await call('GET', '/alerts')).json();
+  assert.equal(rows.length, 2);
+  assert.equal(rows[0].found, 1);
+  const many = Array.from({ length: 60 }, (_, i) => `Job ${i} https://linkedin.com/jobs/view/${i + 1}`).join('\n');
+  bus.emit('mail.received', { mail: { ...mail, id: 'm3', text: many }, claim: () => claimed++ });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal((await call('GET', '/alerts')).json()[0].found, 50);
 });
