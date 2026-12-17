@@ -1,111 +1,150 @@
-// Module "quellen": where found jobs come from. Job alert mails (via postfach's 'mail.received'), career pages of
-// companies (applicant system APIs, JobPosting data in the page) and the BA job search. Everything found is announced
-// as 'job.found' (contract in modules/radar/index.js). Job portals (LinkedIn, Indeed, StepStone) are never scraped:
-// their jobs only come in through their alert mails. All web access goes through ctx.fetch (public addresses only).
+// Sources hand job suggestions to radar through the bus. Portal jobs only come from alert mails.
 import { createTable } from '../../db.js';
+import { httpError } from '../../records.js';
 import { detect, siteJobs, baJobs } from './feeds.js';
 import { alert } from './alerts.js';
 
 export const id = 'quellen';
+const HOUR = 60 * 60 * 1000;
+const DAY = 24 * HOUR;
 
 export function migrate(db) {
-  // kind: personio | greenhouse | lever | smartrecruiters | recruitee | jsonld. token: the board name at the ATS.
   createTable(db, 'quellen_sites', ['company_id', 'name', 'url', 'kind', 'token', 'active', 'interval_days',
     'last_run_at', 'last_error']);
-  // What a site or search listed last time, to report only new and removed jobs.
   createTable(db, 'quellen_seen', ['origin', 'source_ref', 'first_seen_at', 'last_seen_at', 'gone_at']);
-  // Saved searches at the BA job search (Bundesagentur für Arbeit).
   createTable(db, 'quellen_ba', ['was', 'wo', 'umkreis', 'active', 'last_run_at', 'last_error']);
 }
 
-export function routes(app, ctx) {
-  const { store } = ctx;
-  const human = { config: { sessionOnly: true } };
-  let busy = false;
-  const listener = (event) => { void alert(ctx, event); };
-  ctx.bus.on('mail.received', listener);
+const originOf = (type, row) => `${type === 'sites' ? 'site' : 'ba'}:${row.id}`;
+const due = (row, days) => !row.last_run_at || Date.now() >= Date.parse(row.last_run_at) + days * DAY;
 
-  function fields(type, body, old = {}) {
-    if (!body || typeof body !== 'object' || Array.isArray(body)) throw Object.assign(new Error('invalid body'), { statusCode: 400 });
-    const data = {};
-    if (type === 'sites') {
-      if (body.url !== undefined || !old.id) {
-        try {
-          const parsed = detect(body.url);
-          const host = new URL(body.url).hostname.replace(/\.$/, '');
-          if (/(^|\.)(linkedin\.com|xing\.com|stepstone\.(de|com|at|ch)|indeed\.([a-z]{2,3}|(co|com)\.[a-z]{2}))$/i.test(host)) throw new Error('portal');
-          Object.assign(data, parsed, { url: body.url });
-        } catch { throw Object.assign(new Error('invalid_url'), { statusCode: 400 }); }
-      }
-      for (const key of ['name', 'company_id']) if (body[key] !== undefined) data[key] = body[key];
-      if (body.interval_days !== undefined || !old.id) {
-        const n = Number(body.interval_days ?? 1);
-        if (!Number.isInteger(n) || n < 1 || n > 365) throw Object.assign(new Error('invalid interval'), { statusCode: 400 });
-        data.interval_days = n;
-      }
-    } else {
-      for (const key of ['was', 'wo']) if (body[key] !== undefined) {
-        if (typeof body[key] !== 'string' || body[key].length > 500) throw Object.assign(new Error('invalid search'), { statusCode: 400 });
-        data[key] = body[key];
-      }
-      if (body.umkreis !== undefined || !old.id) {
-        const n = Number(body.umkreis ?? 0);
-        if (!Number.isInteger(n) || n < 0 || n > 200) throw Object.assign(new Error('invalid radius'), { statusCode: 400 });
-        data.umkreis = n;
-      }
-    }
-    if (body.active !== undefined || !old.id) data.active = body.active === undefined ? 1 : Number(Boolean(body.active));
-    return data;
+function fields(store, type, body, creating) {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) throw httpError(400, 'sourceInvalidFields');
+  const data = {};
+  for (const key of type === 'sites' ? ['name', 'company_id'] : ['was', 'wo']) {
+    if (!(key in body)) continue;
+    if (!(key === 'company_id' && body[key] === null) && (typeof body[key] !== 'string' || body[key].length > 500)) throw httpError(400, 'sourceInvalidFields');
+    data[key] = body[key]?.trim() || null;
   }
-  async function run(type, row) {
-    if (busy) throw Object.assign(new Error('source busy'), { statusCode: 409 });
-    if (type === 'ba' && row.last_run_at && Date.now() - Date.parse(row.last_run_at) < 86400000) throw Object.assign(new Error('daily limit'), { statusCode: 429 });
-    busy = true;
-    const table = `quellen_${type}`, origin = `${type === 'sites' ? 'site' : 'ba'}:${row.id}`;
-    try {
-      const fetched = type === 'sites' ? await siteJobs(ctx, row) : await baJobs(ctx, row);
-      const jobs = [...new Map(fetched.map((job) => [job.source_ref, job])).values()];
-      const seen = store.list('quellen_seen', { origin });
-      const refs = new Set(jobs.map((j) => j.source_ref));
-      const now = new Date().toISOString();
-      for (const job of jobs) {
-        const previous = seen.find((item) => item.source_ref === job.source_ref);
-        const announce = !previous || Boolean(previous.gone_at);
-        if (!previous) store.insert('quellen_seen', { origin, source_ref: job.source_ref, first_seen_at: now, last_seen_at: now });
+  if (data.company_id && !store.get('companies', data.company_id)) throw httpError(400, 'sourceInvalidFields');
+  if (type === 'sites' && (creating || 'url' in body)) {
+    if (typeof body.url !== 'string' || body.url.length > 4096) throw httpError(400, 'sourceInvalidUrl');
+    try { Object.assign(data, detect(body.url), { url: new URL(body.url).href }); }
+    catch { throw httpError(400, 'sourceInvalidUrl'); }
+  }
+  const [key, min, max] = type === 'sites' ? ['interval_days', 1, 365] : ['umkreis', 0, 200];
+  if (creating || key in body) {
+    const value = key in body ? body[key] : min;
+    if (!Number.isInteger(value) || value < min || value > max) throw httpError(400, 'sourceInvalidFields');
+    data[key] = value;
+  }
+  if (creating || 'active' in body) {
+    const active = 'active' in body ? body.active : true;
+    if (![true, false, 1, 0].includes(active)) throw httpError(400, 'sourceInvalidFields');
+    data.active = Number(active);
+  }
+  return data;
+}
+
+export function routes(app, ctx) {
+  const { store, bus } = ctx;
+  const human = { config: { sessionOnly: true } };
+  const enabled = () => store.list('settings', { key: 'module.quellen' })[0]?.value !== '0';
+  let running, runningId;
+  let closing = false;
+  const listener = (event) => {
+    try { if (enabled()) void alert(ctx, event); } catch { /* Mail has already been saved. */ }
+  };
+  bus.on('mail.received', listener);
+
+  function reconcile(type, row, incoming, now) {
+    const origin = originOf(type, row);
+    const jobs = new Map(incoming.map((job) => [job.source_ref, job]));
+    const company = (row.company_id && store.get('companies', row.company_id)?.name) || row.name || undefined;
+    return store.tx(() => {
+      const seen = new Map(store.list('quellen_seen', { origin }).map((item) => [item.source_ref, item]));
+      const events = [];
+      for (const [ref, job] of jobs) {
+        const previous = seen.get(ref);
+        if (!previous) store.insert('quellen_seen', { origin, source_ref: ref, first_seen_at: now, last_seen_at: now });
         else store.update('quellen_seen', previous.id, { last_seen_at: now, gone_at: null });
-        if (announce) ctx.bus.emit('job.found', job);
+        if (!previous || previous.gone_at) events.push(['job.found', { ...job, company_name: job.company_name ?? company }]);
       }
-      if (type === 'sites') for (const previous of seen) if (!previous.gone_at && !refs.has(previous.source_ref)) {
-        store.update('quellen_seen', previous.id, { gone_at: now });
-        ctx.bus.emit('job.removed', { source: 'career', source_ref: previous.source_ref });
+      if (type === 'sites') for (const [ref, item] of seen) {
+        if (item.gone_at || jobs.has(ref)) continue;
+        store.update('quellen_seen', item.id, { gone_at: now });
+        if (!store.list('quellen_seen', { source_ref: ref, gone_at: null }).length) {
+          events.push(['job.removed', { source: 'career', source_ref: ref }]);
+        }
       }
-      store.update(table, row.id, { last_run_at: now, last_error: null });
-      return { found: jobs.length };
-    } catch (error) {
-      store.update(table, row.id, { last_run_at: new Date().toISOString(), last_error: String(error.message).slice(0, 300) });
-      throw error;
-    } finally { busy = false; }
+      store.update(`quellen_${type}`, row.id, { last_run_at: now, last_error: null });
+      return { found: jobs.size, events };
+    });
   }
+
+  async function fetchSource(type, row) {
+    let result;
+    try {
+      const jobs = await (type === 'sites' ? siteJobs(ctx, row) : baJobs(ctx, row));
+      result = reconcile(type, row, jobs, new Date().toISOString());
+    } catch (error) {
+      const message = /^(?:source(?:InvalidUrl|InvalidListing|IncompleteListing)|HTTP \d{3})$/.test(error.message)
+        ? error.message : 'sourceFetchError';
+      store.update(`quellen_${type}`, row.id, { last_run_at: new Date().toISOString(), last_error: message });
+      throw httpError(502, message);
+    }
+    for (const [event, job] of result.events) bus.emit(event, job);
+    return { found: result.found };
+  }
+
+  function run(type, row) {
+    if (running || closing) throw httpError(409, 'sourceBusy');
+    if (type === 'ba' && !due(row, 1)) throw httpError(429, 'sourceDailyLimit');
+    runningId = row.id;
+    running = fetchSource(type, row).finally(() => { running = undefined; runningId = undefined; });
+    return running;
+  }
+
   for (const type of ['sites', 'ba']) {
     const table = `quellen_${type}`;
     const row = (request) => {
-      const found = store.get(table, request.params.id);
-      if (!found) throw Object.assign(new Error('not found'), { statusCode: 404 });
-      return found;
+      const record = store.get(table, request.params.id);
+      if (!record) throw httpError(404, 'not found');
+      return record;
+    };
+    const editable = (request) => {
+      const record = row(request);
+      if (runningId === record.id) throw httpError(409, 'sourceBusy');
+      return record;
     };
     app.get(`/${type}`, () => store.list(table));
-    app.post(`/${type}`, human, (request, reply) => reply.code(201).send(store.insert(table, fields(type, request.body))));
-    app.patch(`/${type}/:id`, human, (request) => store.update(table, row(request).id, fields(type, request.body, row(request))));
-    app.delete(`/${type}/:id`, human, (request) => ({ removed: store.remove(table, row(request).id) }));
+    app.post(`/${type}`, human, (request, reply) => reply.code(201).send(store.insert(table, fields(store, type, request.body, true))));
+    app.patch(`/${type}/:id`, human, (request) => store.update(table, editable(request).id, fields(store, type, request.body, false)));
+    app.delete(`/${type}/:id`, human, (request) => store.tx(() => {
+      const record = editable(request);
+      for (const item of store.list('quellen_seen', { origin: originOf(type, record) })) store.remove('quellen_seen', item.id);
+      return { removed: store.remove(table, record.id) };
+    }));
     app.post(`/${type}/:id/run`, human, (request) => run(type, row(request)));
   }
+
   const timer = process.env.NODE_TEST_CONTEXT ? null : setInterval(async () => {
-    if (busy || store.list('settings', { key: 'module.quellen' })[0]?.value === '0') return;
-    for (const type of ['sites', 'ba']) for (const row of store.list(`quellen_${type}`)) {
-      if (!row.active || (row.last_run_at && Date.now() - Date.parse(row.last_run_at) < (type === 'ba' ? 1 : Number(row.interval_days) || 1) * 86400000)) continue;
-      try { await run(type, row); } catch { /* The error is kept on the source. */ }
+    if (running || closing || !enabled()) return;
+    for (const type of ['sites', 'ba']) {
+      const table = `quellen_${type}`;
+      for (const { id } of store.list(table)) {
+        if (closing || !enabled()) return;
+        const row = store.get(table, id);
+        if (!row?.active || !due(row, type === 'ba' ? 1 : row.interval_days || 1)) continue;
+        try { await run(type, row); } catch { /* Fetch errors are kept on the source. */ }
+      }
     }
-  }, 3600000);
+  }, HOUR);
   timer?.unref();
-  app.addHook('onClose', () => { if (timer) clearInterval(timer); ctx.bus.off('mail.received', listener); });
+  app.addHook('onClose', async () => {
+    closing = true;
+    if (timer) clearInterval(timer);
+    bus.off('mail.received', listener);
+    await running?.catch(() => {});
+  });
 }
