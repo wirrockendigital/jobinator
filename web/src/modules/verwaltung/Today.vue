@@ -24,6 +24,20 @@ const ROWS = {
   mail: ['M3 6h18v12H3zM3 7l9 7 9-7', 'mailAssign', () => '#/inbox'],
   meetings: ['M4 5h16v11H9l-5 4zM8 9h8M8 12h5', 'open', toApplication('/gespraech')],
 };
+// the next 7 days: appointments, tasks, follow-ups (the calendar's own route)
+const week = ref(null);
+const dayKey = (d) => d.toLocaleDateString('sv');
+onMounted(async () => {
+  const from = new Date(), to = new Date(Date.now() + 6 * 864e5);
+  try { week.value = await api(`/verwaltung/calendar?from=${dayKey(from)}&to=${dayKey(to)}`); } catch { week.value = []; }
+});
+const days = computed(() => Array.from({ length: 7 }, (_, n) => {
+  const d = new Date(Date.now() + n * 864e5), key = dayKey(d);
+  return { key, label: d.toLocaleDateString(lang.value === 'de' ? 'de-DE' : 'en-GB', { weekday: 'short', day: 'numeric' }),
+    items: (week.value ?? []).filter((e) => e.date?.slice(0, 10) === key && !e.done) };
+}));
+const entryLink = (e) => (e.application_id ? `#/application/${e.application_id}${e.type === 'appointment' ? '/gespraech' : ''}` : '#/calendar');
+const entryText = (e) => e.title || [e.company_name, t(e.type === 'followup' ? 'followUp' : e.type)].filter(Boolean).join(' · ');
 const SETUP = { profile: '#/stimme', mail: '#/accounts' };
 
 const total = computed(() => data.value.rows.reduce((n, r) => n + r.count, 0));
@@ -35,8 +49,20 @@ const groups = computed(() => STATUS_GROUPS.map((g) => ({ ...g, count: g.statuse
   <p class="mut">{{ date }}<template v-if="data && total"> · {{ total === 1 ? t('waitingOne') : t('waitingMany').replace('{n}', total) }}</template></p>
   <p v-if="error" role="alert">{{ error }}</p>
   <p v-else-if="!data" class="mut" role="status">{{ t('loading') }}</p>
-  <div v-else class="row">
+  <template v-else>
+  <section class="card week">
+    <h3>{{ t('week') }} <a class="mut" href="#/calendar">{{ t('fullCalendar') }}</a></h3>
+    <div class="days">
+      <div v-for="d in days" :key="d.key">
+        <b>{{ d.label }}</b>
+        <a v-for="(e, n) in d.items" :key="n" :href="entryLink(e)" class="tag" :class="{ w: e.type === 'appointment' }">{{ e.date.length > 10 ? e.date.slice(11, 16) + ' ' : '' }}{{ entryText(e) }}</a>
+      </div>
+    </div>
+    <p v-if="week && !week.length" class="mut">{{ t('weekEmpty') }}</p>
+  </section>
+  <div class="row">
     <section class="card work">
+      <p v-if="data.setup.some((s) => s.key === 'profile' && !s.done)"><a class="btn p" href="#/stimme">{{ t('startAtMe') }}</a></p>
       <h3>{{ t('todo') }}</h3>
       <div v-for="r in data.rows" :key="r.key" class="li">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="ROWS[r.key][0]" /></svg>
@@ -76,4 +102,14 @@ const groups = computed(() => STATUS_GROUPS.map((g) => ({ ...g, count: g.statuse
       </section>
     </div>
   </div>
+  </template>
 </template>
+
+<style scoped>
+.week { margin-bottom: 12px; }
+.week h3 a { font-size: 13px; font-weight: 400; margin-left: .5rem; }
+.days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+.days b { display: block; font-size: 12px; color: var(--mut); }
+.days .tag { display: block; white-space: normal; margin-top: 4px; overflow-wrap: anywhere; }
+@media (max-width: 700px) { .days { grid-template-columns: 1fr; } .days > div { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; } .days b { width: 4.5em; } .days .tag { margin: 0; } }
+</style>

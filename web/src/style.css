@@ -14,7 +14,8 @@ button{cursor:pointer}button:disabled{opacity:.5;cursor:not-allowed}button.p,.bt
 .rail a.bottom{margin-top:auto}
 .rail svg,.sub svg{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .sub svg{width:16px;height:16px;vertical-align:-3px;margin-right:6px}
-.rail .more,.rail .narrow{display:none}
+.rail .more{display:none}
+.rail .no{position:absolute;top:2px;left:calc(50% + 7px);width:15px;height:15px;border:1px solid currentColor;border-radius:50%;font:700 10px/13px system-ui,sans-serif;font-style:normal;text-align:center;color:var(--mut)}.rail a.on .no{color:var(--acc)}
 .sub{width:190px;flex:none;position:sticky;top:0;height:100vh;border-right:1px solid var(--line);padding:16px 10px;display:flex;flex-direction:column;gap:2px}
 .sub b{padding:0 8px 10px;font-size:15px}.sub a{padding:.35rem .7rem;border-radius:8px}.sub a.on{background:var(--accs);color:var(--acc);font-weight:600}
 main{flex:1;min-width:0;padding:18px 24px;overflow-wrap:break-word;hyphens:auto}
@@ -42,7 +43,7 @@ code{overflow-wrap:anywhere}
 .btn{display:inline-block;border:1px solid var(--line);background:var(--card);border-radius:8px;padding:.35rem .6rem;font-size:14px;font-weight:400}
 .nowrap{white-space:nowrap}.drag{cursor:grab}
 @media(max-width:700px){#app{display:block;padding-bottom:calc(58px + env(safe-area-inset-bottom))}.rail{position:fixed;top:auto;bottom:0;left:0;right:0;width:auto;height:calc(56px + env(safe-area-inset-bottom));z-index:2;flex-direction:row;justify-content:space-around;gap:0;padding:0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);border:0;border-top:1px solid var(--line)}
-.logo,.rail .wide{display:none}.rail .more{display:flex}.rail .narrow{display:inline}.rail a,.rail button{flex:1;width:auto;height:52px;align-self:center}.sub.wide{display:none}
+.logo,.rail .wide{display:none}.rail .more{display:flex}.rail a,.rail button{flex:1;width:auto;height:52px;align-self:center}.sub.wide{display:none}
 .sub{position:static;width:auto;height:auto;flex-direction:row;flex-wrap:wrap;gap:4px;padding:8px 10px;border:0;border-bottom:1px solid var(--line)}.sub b{display:none}.sub a{white-space:nowrap}main{padding:14px max(14px,env(safe-area-inset-right)) 14px max(14px,env(safe-area-inset-left))}
 .li{flex-wrap:wrap}.li .nowrap{white-space:normal}.inline>label,.inline>input:not([type=file]),.inline>select{flex:1 1 12em}
 .top .btn,.top>button{flex:1;justify-content:center;text-align:center}.cards th button{border:1px solid var(--line);border-radius:99px;padding:.2rem .7rem;font-weight:400}
