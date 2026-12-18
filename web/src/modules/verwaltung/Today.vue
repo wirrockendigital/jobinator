@@ -38,7 +38,7 @@ const days = computed(() => Array.from({ length: 7 }, (_, n) => {
 }));
 const entryLink = (e) => (e.application_id ? `#/application/${e.application_id}${e.type === 'appointment' ? '/gespraech' : ''}` : '#/calendar');
 const entryText = (e) => e.title || [e.company_name, t(e.type === 'followup' ? 'followUp' : e.type)].filter(Boolean).join(' · ');
-const SETUP = { profile: '#/stimme', mail: '#/accounts' };
+const SETUP = { profile: '#/me', mail: '#/accounts' };
 
 const total = computed(() => data.value.rows.reduce((n, r) => n + r.count, 0));
 const groups = computed(() => STATUS_GROUPS.map((g) => ({ ...g, count: g.statuses.reduce((n, s) => n + (data.value.by_status[s] ?? 0), 0) })));
@@ -62,7 +62,7 @@ const groups = computed(() => STATUS_GROUPS.map((g) => ({ ...g, count: g.statuse
   </section>
   <div class="row">
     <section class="card work">
-      <p v-if="data.setup.some((s) => s.key === 'profile' && !s.done)"><a class="btn p" href="#/stimme">{{ t('startAtMe') }}</a></p>
+      <p v-if="data.setup.some((s) => s.key === 'profile' && !s.done)"><a class="btn p" href="#/me">{{ t('startAtMe') }}</a></p>
       <h3>{{ t('todo') }}</h3>
       <div v-for="r in data.rows" :key="r.key" class="li">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="ROWS[r.key][0]" /></svg>

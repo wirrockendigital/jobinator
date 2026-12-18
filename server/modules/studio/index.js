@@ -94,7 +94,7 @@ export function routes(app, ctx) {
     if (templateId) return get('studio_templates', templateId);
     const all = store.list('studio_templates', { doc_type: docType });
     const used = current(applicationId, docType)?.template_id;
-    const tpl = all.find((t) => t.id === used) ?? all.find((t) => t.family === 'Sand') ?? all[0];
+    const tpl = all.find((t) => t.id === used) ?? all.find((t) => t.id === setting(`studio.default.${docType}`)) ?? all.find((t) => t.family === 'Sand') ?? all[0];
     if (!tpl) throw httpError(409, `no template for ${docType}`);
     return tpl;
   }
@@ -134,7 +134,22 @@ export function routes(app, ctx) {
 
     // ---------- templates
     scope.get('/templates', { schema: { tags, summary: 'Word templates with the placeholders they contain' } }, () =>
-      store.list('studio_templates').map((t) => ({ ...t, placeholders: docx.placeholders(docx.open(files.read(t.file_id))) })));
+      store.list('studio_templates').map((t) => ({ ...t, is_default: setting(`studio.default.${t.doc_type}`) === t.id, placeholders: docx.placeholders(docx.open(files.read(t.file_id))) })));
+
+    scope.put('/templates/:id/default', { schema: { tags, summary: 'Make this the default template of its document type' } }, (request, reply) => {
+      const tpl = get('studio_templates', request.params.id);
+      setSetting(store, `studio.default.${tpl.doc_type}`, tpl.id);
+      return reply.code(204).send();
+    });
+
+    // The template filled with the person's own data (no application), as PDF.
+    scope.get('/templates/:id/preview', { ...human, schema: { tags, summary: 'Preview of a template with the profile data (PDF). Humans only.' } }, async (request, reply) => {
+      const zip = docx.open(files.read(get('studio_templates', request.params.id).file_id));
+      const profile = placeholders(store);
+      docx.fillText(zip, { ...profile, NAME: profile.Name.toUpperCase(), EMail: profile.Email, FACHGEBIET: profile.Headline, Anrede: profile.Anrede || 'Sehr geehrte Damen und Herren,' });
+      docx.setPhoto(zip, defaultPhoto(ctx));
+      return reply.type('application/pdf').send(await pdf.docxToPdf(docx.save(docx.blankSignature(zip))));
+    });
 
     scope.post('/templates', {
       bodyLimit: LIMIT,

@@ -269,3 +269,17 @@ test('a folder with open placeholders cannot be made final; file names lose acce
   assert.equal(final.body.message, 'folder has open fields');
   assert.equal(clean('Zoë <b>Ñandú</b> Müller GmbH'), 'Zoe_Nandu_Mueller_GmbH');
 });
+
+test('default template: set per document type, flagged in the list, used for new documents; preview needs a known template', async (t) => {
+  const { call, raw, base } = await setup(t);
+  const list = (await call('GET', '/api/v1/studio/templates')).body;
+  const sand = list.find((x) => x.doc_type === 'anschreiben');
+  const own = (await raw('POST', '/api/v1/studio/templates?name=Eigene&doc_type=anschreiben', (await raw('GET', `/api/v1/files/${sand.file_id}`)).bytes, { 'content-type': DOCX })).json();
+  assert.equal((await call('GET', '/api/v1/studio/templates')).body.some((x) => x.is_default), false);
+  assert.equal((await call('PUT', `/api/v1/studio/templates/${own.id}/default`)).status, 204);
+  const after = (await call('GET', '/api/v1/studio/templates')).body;
+  assert.deepEqual(after.filter((x) => x.is_default).map((x) => x.name), ['Eigene']);
+  assert.equal((await call('POST', `${base}/documents`, { doc_type: 'anschreiben' })).body.template_id, own.id);
+  assert.equal((await call('PUT', '/api/v1/studio/templates/nope/default')).status, 404);
+  assert.equal((await call('GET', '/api/v1/studio/templates/nope/preview')).status, 404);
+});
