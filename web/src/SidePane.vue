@@ -10,7 +10,7 @@ onUnmounted(() => removeEventListener('keydown', escape));
 </script>
 
 <template>
-  <aside v-if="pane" class="pane noprint" :class="{ wide: pane.props.wide }" :aria-label="pane.props.title">
+  <aside v-if="pane" class="pane noprint" :class="{ wide: pane.props.wide, sheet: pane.props.sheet }" :aria-label="pane.props.title">
     <header><b>{{ pane.props.title }}</b><button type="button" :aria-label="t('closeIt')" @click="closePane">✕</button></header>
     <component :is="pane.component" v-bind="pane.props" @close="closePane" />
   </aside>

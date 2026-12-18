@@ -2,116 +2,69 @@
 import { onMounted, reactive, ref } from 'vue';
 import { api } from '../../api.js';
 import { lang, t } from '../../i18n.js';
-import ListState from '../../ListState.vue';
+import { openPane } from '../../pane.js';
+import SettingsPage from '../../SettingsPage.vue';
+import RowMenu from '../../RowMenu.vue';
+import SourcePanel from './SourcePanel.vue';
 
 defineOptions({ inheritAttrs: false });
 
-const headings = { sites: 'sourceSites', ba: 'sourceBA' };
-const empty = (type) => type === 'sites' ? { url: '', name: '', interval_days: 1 } : { was: '', wo: '', umkreis: 25 };
-const forms = reactive({ sites: empty('sites'), ba: empty('ba') });
-const entries = reactive({ sites: [], ba: [] });
-const editing = reactive({ sites: null, ba: null });
+const entries = reactive({ sites: null, ba: null });
 const busy = ref(false), error = ref(''), message = ref('');
-const alerts = ref(null);
-const path = (type, id) => `/quellen/${type}${id ? `/${id}` : ''}`;
 const kinds = { personio: 'Personio', greenhouse: 'Greenhouse', lever: 'Lever', smartrecruiters: 'SmartRecruiters', recruitee: 'Recruitee', jsonld: 'JSON-LD' };
 const formatRun = (iso) => new Date(iso).toLocaleString(lang.value === 'de' ? 'de-DE' : 'en-GB', { dateStyle: 'short', timeStyle: 'short' });
-
+const path = (type, id) => `/quellen/${type}${id ? `/${id}` : ''}`;
+const load = async () => { for (const type of Object.keys(entries)) entries[type] = await api(path(type)); };
 async function action(fn) {
   if (busy.value) return;
   busy.value = true;
-  error.value = '';
-  message.value = '';
-  try { await fn(); }
-  catch (e) { error.value = e.text; }
-  finally { busy.value = false; }
+  error.value = message.value = '';
+  try { await fn(); } catch (e) { error.value = e.text; }
+  busy.value = false;
 }
-const load = async (type) => { entries[type] = await api(path(type)); };
-onMounted(() => action(() => Promise.all([...Object.keys(headings).map(load), api('/quellen/alerts').then((rows) => { alerts.value = rows; })])));
+onMounted(() => action(load));
 
-function edit(type, item) {
-  editing[type] = item?.id ?? null;
-  const form = empty(type);
-  for (const key of Object.keys(form)) form[key] = item?.[key] ?? form[key];
-  forms[type] = form;
-}
-const save = (type) => action(async () => {
-  const id = editing[type];
-  await api(path(type, id), { method: id ? 'PATCH' : 'POST', body: forms[type] });
-  edit(type);
-  await load(type);
-  message.value = t('saved');
-});
+const edit = (type, item) => openPane(SourcePanel, { title: t(item ? `set_${type}Edit` : `set_${type}New`), type, item, sheet: true, onSaved: load });
 const run = (type, item) => action(async () => {
-  try {
-    const { found } = await api(`${path(type, item.id)}/run`, { method: 'POST' });
-    message.value = `${t('sourceFetched')} ${found}`;
-  } finally { await load(type); }
+  try { message.value = `${t('sourceFetched')} ${(await api(`${path(type, item.id)}/run`, { method: 'POST' })).found}`; } finally { await load(); }
 });
-const toggle = (type, item) => action(async () => {
-  await api(path(type, item.id), { method: 'PATCH', body: { active: !item.active } });
-  await load(type);
-});
-function remove(type, item) {
-  if (!confirm(t('sourceRemoveConfirm'))) return;
-  return action(async () => {
-    await api(path(type, item.id), { method: 'DELETE' });
-    if (editing[type] === item.id) edit(type);
-    await load(type);
-  });
-}
+const toggle = (type, item) => action(async () => { await api(path(type, item.id), { method: 'PATCH', body: { active: !item.active } }); await load(); });
+const remove = (type, item) => confirm(t('sourceRemoveConfirm')) && action(async () => { await api(path(type, item.id), { method: 'DELETE' }); await load(); });
+const title = (type, item) => (type === 'sites' ? item.name || item.url : [item.was, item.wo].filter(Boolean).join(' · ') || t('sourceAllJobs'));
+const facts = (type, item) => (type === 'sites' ? [kinds[item.kind], t('set_srcEveryN').replace('{n}', item.interval_days)].filter(Boolean).join(' · ') : `${item.umkreis} km`);
 </script>
 
 <template>
-  <h1>{{ t('sources') }}</h1>
-  <p v-if="error" role="alert">{{ error }}</p>
-  <p v-if="message" role="status">{{ message }}</p>
-  <div class="row grid">
-    <section v-for="(heading, type) in headings" :key="type" class="card">
-      <h3>{{ t(heading) }}</h3>
-      <form @submit.prevent="save(type)">
-        <template v-if="type === 'sites'">
-          <label>{{ t('sourceUrl') }} <input v-model.trim="forms.sites.url" type="url" required maxlength="4096" /></label>
-          <label>{{ t('sourceName') }} <input v-model.trim="forms.sites.name" maxlength="500" /></label>
-          <label>{{ t('sourceInterval') }} <input v-model.number="forms.sites.interval_days" class="w8" type="number" min="1" max="365" required /></label>
-        </template>
-        <template v-else>
-          <label>{{ t('sourceWhat') }} <input v-model.trim="forms.ba.was" maxlength="500" /></label>
-          <label>{{ t('sourceWhere') }} <input v-model.trim="forms.ba.wo" maxlength="500" /></label>
-          <label>{{ t('sourceRadius') }} <input v-model.number="forms.ba.umkreis" class="w8" type="number" min="0" max="200" required /></label>
-        </template>
-        <div class="inline">
-          <button class="p" :disabled="busy">{{ t(editing[type] ? 'save' : 'sourceAdd') }}</button>
-          <button v-if="editing[type]" type="button" :disabled="busy" @click="edit(type)">{{ t('cancel') }}</button>
+  <SettingsPage :title="t('set_sources')" :lead="t('set_sources_d')">
+    <template v-if="entries.sites?.length || entries.ba?.length" #action><button class="btn p" @click="edit('sites')">{{ t('set_sitesAdd') }}</button></template>
+    <p v-if="error" role="alert" class="errm">{{ error }}</p>
+    <p v-if="message" role="status" class="note">{{ message }}</p>
+    <p v-if="!entries.sites || !entries.ba" class="mut" role="status">{{ t('loading') }}</p>
+    <div v-else-if="!entries.sites.length && !entries.ba.length" class="nothing">
+      <h2>{{ t('set_srcEmptyTitle') }}</h2>
+      <p class="mut">{{ t('set_srcEmpty') }}</p>
+      <button class="p" @click="edit('sites')">{{ t('set_sitesAdd') }}</button>
+      <p><a class="link" href="#" @click.prevent="edit('ba')">{{ t('set_srcOrBa') }}</a></p>
+    </div>
+    <template v-else>
+      <section v-for="type in ['sites', 'ba']" :key="type">
+        <div class="sectrow"><h2>{{ t(`set_${type}Title`) }}</h2><a class="link" href="#" @click.prevent="edit(type)">{{ t(`set_${type}Add`) }}</a></div>
+        <p v-if="!entries[type].length" class="mut">{{ t(`set_${type}None`) }}</p>
+        <div v-else class="card rows">
+          <div v-for="item in entries[type]" :key="item.id" class="prow" :class="{ off: !item.active }">
+            <div class="pmain">
+              <b>{{ title(type, item) }}</b>
+              <div class="mut">{{ facts(type, item) }}<template v-if="item.last_run_at"> · {{ t('sourceLastRun') }} {{ formatRun(item.last_run_at) }}</template></div>
+              <p v-if="item.last_error" class="errm">⚠ {{ t(item.last_error) }}</p>
+            </div>
+            <div class="ctl">
+              <button :disabled="busy" @click="run(type, item)">{{ t('sourceRun') }}</button>
+              <label class="sw"><input type="checkbox" role="switch" :checked="item.active" :aria-label="`${title(type, item)}: ${t(item.active ? 'sourceActive' : 'sourceInactive')}`" @change="toggle(type, item)" /> {{ t(item.active ? 'set_on1' : 'set_off1') }}</label>
+              <RowMenu><button @click="edit(type, item)">{{ t('edit') }}</button><button @click="remove(type, item)">{{ t('remove') }}</button></RowMenu>
+            </div>
+          </div>
         </div>
-      </form>
-      <article v-for="item in entries[type]" :key="item.id" class="source-entry">
-        <b>{{ type === 'sites' ? item.name || item.url : [item.was, item.wo].filter(Boolean).join(' · ') || t('sourceAllJobs') }}</b>
-        <div class="mut">{{ type === 'sites' ? kinds[item.kind] : `${item.umkreis} km` }} · {{ t(item.active ? 'sourceActive' : 'sourceInactive') }}</div>
-        <div v-if="item.last_run_at" class="mut">{{ t('sourceLastRun') }} {{ formatRun(item.last_run_at) }}</div>
-        <p v-if="item.last_error" role="alert">{{ t(item.last_error) }}</p>
-        <div class="inline">
-          <button :disabled="busy" @click="run(type, item)">{{ t('sourceRun') }}</button>
-          <button :disabled="busy" @click="edit(type, item)">{{ t('edit') }}</button>
-          <button :disabled="busy" @click="toggle(type, item)">{{ t(item.active ? 'sourceDisable' : 'sourceEnable') }}</button>
-          <button :disabled="busy" @click="remove(type, item)">{{ t('remove') }}</button>
-        </div>
-      </article>
-    </section>
-  </div>
-  <section class="card">
-    <h3>{{ t('sourceAlerts') }}</h3>
-    <p class="mut">{{ t('sourceAlertsHint') }}</p>
-    <h4>{{ t('sourceEvaluatedAlerts') }}</h4>
-    <ListState :list="alerts" :text="t('noAlerts')" :failed="!!error" />
-    <article v-for="item in alerts" :key="item.id" class="source-entry">
-      <b>{{ item.subject || '–' }}</b>
-      <div class="mut">{{ item.received_at ? formatRun(item.received_at) : '–' }} · {{ item.from_address }} · {{ t('sourceFound') }}: {{ item.found }}</div>
-    </article>
-  </section>
+      </section>
+    </template>
+  </SettingsPage>
 </template>
-
-<style scoped>
-.source-entry { border-top: 1px solid var(--line); padding-top: 8px; overflow-wrap: anywhere }
-label > input.w8 { width: 8em }
-</style>

@@ -1,84 +1,42 @@
 <script setup>
-import { onMounted, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import { api } from '../../api.js';
 import { t } from '../../i18n.js';
-import Segmented from '../../Segmented.vue';
+import { openPane } from '../../pane.js';
+import SettingsPage from '../../SettingsPage.vue';
+import ListState from '../../ListState.vue';
+import RowMenu from '../../RowMenu.vue';
+import ProfilePanel from './ProfilePanel.vue';
 
-const fields = ['keywords', 'locations', 'contract', 'ko', 'excluded_companies'];
-const empty = () => ({ name: '', active: true, keywords: '', locations: '', contract: '', ko: '', excluded_companies: '', remote: 'any', salary_min: null, radius_km: null, wishes: '' });
-const form = ref(empty());
-const editing = ref(null);
-const profiles = ref([]);
-const error = ref('');
-const busy = ref(false);
+const profiles = ref(null), error = ref('');
 const load = async () => { profiles.value = await api('/radar/profiles'); };
 onMounted(() => load().catch((e) => { error.value = e.text; }));
-function edit(p) {
-  editing.value = p?.id ?? null;
-  form.value = p ? { ...p, ...Object.fromEntries(fields.map((k) => [k, p[k].join(', ')])),
-    wishes: typeof p.wishes.text === 'string' ? p.wishes.text : '' } : empty();
-}
-async function run(action) {
-  if (busy.value) return;
-  busy.value = true;
-  error.value = '';
-  try {
-    await action();
-    await load();
-  } catch (e) {
-    error.value = e.text;
-  } finally {
-    busy.value = false;
-  }
-}
-function save() {
-  return run(async () => {
-    const id = editing.value;
-    const body = Object.fromEntries(Object.keys(empty()).map((k) => [k, form.value[k]]));
-    for (const k of fields) body[k] = body[k].split(',').map((s) => s.trim()).filter(Boolean);
-    const wishes = { ...profiles.value.find((p) => p.id === id)?.wishes };
-    if (body.wishes || typeof wishes.text === 'string') wishes.text = body.wishes;
-    body.wishes = wishes;
-    for (const k of ['salary_min', 'radius_km']) if (body[k] === '') body[k] = null;
-    await api(id ? `/radar/profiles/${id}` : '/radar/profiles', { method: id ? 'PATCH' : 'POST', body });
-    edit();
-  });
-}
-
-function remove(p) {
-  if (!confirm(t('radarRemoveConfirm'))) return;
-  return run(async () => {
-    await api(`/radar/profiles/${p.id}`, { method: 'DELETE' });
-    if (editing.value === p.id) edit();
-  });
-}
+// the default profile (from "Ich → Wünsche") leads
+const sorted = computed(() => profiles.value && [...profiles.value].sort((a, b) => Boolean(b.is_wishes) - Boolean(a.is_wishes)));
+const edit = (profile) => openPane(ProfilePanel, { title: t(profile ? 'set_pfEdit' : 'set_pfNew'), profile, sheet: true, onSaved: load });
+const act = (action) => async () => { error.value = ''; try { await action(); await load(); } catch (e) { error.value = e.text; } };
+const toggle = (p) => act(() => api(`/radar/profiles/${p.id}`, { method: 'PATCH', body: { active: !p.active } }))();
+const remove = (p) => confirm(t('radarRemoveConfirm')) && act(() => api(`/radar/profiles/${p.id}`, { method: 'DELETE' }))();
+const facts = (p) => [...p.keywords, p.locations.length && `${p.locations.join(', ')}${p.radius_km ? ` +${p.radius_km} km` : ''}`, p.remote !== 'any' && t(`radarRemote_${p.remote}`), p.salary_min && `${t('set_from')} ${p.salary_min.toLocaleString('de-DE')} € / ${t('set_year')}`].filter(Boolean);
 </script>
 
 <template>
-  <div>
-    <h1>{{ t('profiles') }}</h1>
-    <p v-if="error" role="alert">{{ error }}</p>
-    <div class="row grid">
-      <section v-if="profiles.length" class="card">
-        <div v-for="p in profiles" :key="p.id" class="new">
-          <b>{{ p.name }}</b> <span class="mut">{{ t(p.active ? 'radarActive' : 'radarInactive') }}</span>
-          <div class="inline"><button :disabled="busy" @click="edit(p)">{{ t('edit') }}</button><button :disabled="busy" @click="remove(p)">{{ t('remove') }}</button></div>
+  <SettingsPage :title="t('set_profiles')" :lead="t('set_profiles_d')">
+    <template v-if="profiles?.length" #action><button class="btn p" @click="edit()">{{ t('set_pfNew') }}</button></template>
+    <p v-if="error" role="alert" class="errm">{{ error }}</p>
+    <ListState :list="profiles" :title="t('set_pfEmptyTitle')" :text="t('set_pfEmpty')" :failed="!!error"><button class="p" @click="edit()">{{ t('set_pfNew') }}</button></ListState>
+    <div v-if="sorted?.length" class="card rows">
+      <div v-for="p in sorted" :key="p.id" class="prow" :class="{ off: !p.active }">
+        <div class="pmain">
+          <b>{{ p.is_wishes ? t('set_pfFromWishes') : p.name }}</b> <span v-if="p.is_wishes" class="badge">{{ t('set_default') }}</span>
+          <a v-if="p.is_wishes" class="link" href="#/me/wuensche">{{ t('set_pfChangeWishes') }}</a>
+          <div class="chipline"><span v-for="f in facts(p)" :key="f" class="chip">{{ f }}</span></div>
         </div>
-      </section>
-      <form class="card" @submit.prevent="save">
-        <h3>{{ t(editing ? 'radarEditProfile' : 'radarNewProfile') }}</h3>
-        <label>{{ t('name') }} <input v-model.trim="form.name" required maxlength="500" /></label>
-        <label><input v-model="form.active" type="checkbox" /> {{ t('radarActive') }}</label>
-        <template v-for="field in fields" :key="field">
-          <label>{{ t(`radarField_${field}`) }} <input v-model="form[field]" :placeholder="t('radarComma')" /></label>
-          <small v-if="field === 'ko'" class="mut">{{ t('koHint') }}</small>
-        </template>
-        <Segmented v-model="form.remote" :label="t('radarRemote')" :options="['any', 'onsite', 'hybrid', 'remote'].map((value) => ({ value, label: t(`radarRemote_${value}`) }))" />
-        <label>{{ t('radarRadius') }} <input v-model.number="form.radius_km" type="number" min="0" step="any" /></label>
-        <label>{{ t('radarSalary') }} <input v-model.number="form.salary_min" type="number" min="0" step="any" /></label>
-        <label>{{ t('radarWishes') }} <textarea v-model="form.wishes" /></label>
-        <div class="inline"><button class="p" :disabled="busy">{{ t('save') }}</button><button v-if="editing" type="button" :disabled="busy" @click="edit()">{{ t('cancel') }}</button></div>
-      </form>
+        <div class="ctl">
+          <label class="sw"><input type="checkbox" role="switch" :checked="p.active" :aria-label="`${p.name}: ${t(p.active ? 'radarActive' : 'radarInactive')}`" @change="toggle(p)" /> {{ t(p.active ? 'set_on1' : 'set_off1') }}</label>
+          <RowMenu v-if="!p.is_wishes"><button @click="edit(p)">{{ t('edit') }}</button><button @click="remove(p)">{{ t('remove') }}</button></RowMenu>
+        </div>
+      </div>
     </div>
-  </div>
+  </SettingsPage>
 </template>

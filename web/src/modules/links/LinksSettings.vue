@@ -1,11 +1,14 @@
 <script setup>
-import { onMounted, reactive, ref } from 'vue';
+import { onMounted, ref } from 'vue';
 import { api } from '../../api.js';
 import { lang, t } from '../../i18n.js';
+import { openPane } from '../../pane.js';
+import RowMenu from '../../RowMenu.vue';
+import SettingsPage from '../../SettingsPage.vue';
+import LinksPanel from './LinksPanel.vue';
 
 defineOptions({ inheritAttrs: false });
 
-const form = reactive({ url: '', domain: '', key: '' });
 const state = ref(null);
 const busy = ref(false), error = ref(''), message = ref('');
 const formatRun = (iso) => new Date(iso).toLocaleString(lang.value === 'de' ? 'de-DE' : 'en-GB', { dateStyle: 'short', timeStyle: 'short' });
@@ -15,23 +18,13 @@ const text = (code) => (t(code) === code && !code.startsWith('HTTP ') ? t('linkF
 async function action(fn) {
   if (busy.value) return;
   busy.value = true;
-  error.value = '';
-  message.value = '';
-  try { await fn(); }
-  catch (e) { error.value = e.text; }
+  error.value = message.value = '';
+  try { await fn(); } catch (e) { error.value = e.text; }
   finally { busy.value = false; }
 }
-async function load() {
-  state.value = await api('/links/settings');
-  Object.assign(form, { url: state.value.url, domain: state.value.domain, key: '' });
-}
+const load = async () => { state.value = await api('/links/settings'); };
 onMounted(() => action(load));
-
-const save = () => action(async () => {
-  await api('/links/settings', { method: 'PUT', body: { url: form.url, domain: form.domain, ...(form.key && { key: form.key }) } });
-  await load();
-  message.value = t('saved');
-});
+const edit = () => openPane(LinksPanel, { title: t('set_linkConnect'), state: state.value, sheet: true, onSaved: load });
 const test = () => action(async () => {
   const result = await api('/links/settings/test', { method: 'POST' });
   if (result.ok) message.value = t('linkTestOk');
@@ -45,27 +38,28 @@ const poll = () => action(async () => {
 </script>
 
 <template>
-  <section class="card">
-    <h3>{{ t('linksSettings') }}</h3>
-    <p v-if="error" role="alert">{{ error }}</p>
-    <p v-if="message" role="status">{{ message }}</p>
-    <p class="mut">{{ t('shlinkHint') }}</p>
-    <form @submit.prevent="save">
-      <label>{{ t('linkShlinkUrl') }} <input v-model.trim="form.url" type="url" required maxlength="2048" /></label>
-      <label>{{ t('linkDomain') }} <input v-model.trim="form.domain" maxlength="253" /></label>
-      <label>{{ t('linkKey') }} <span v-if="state?.has_key" class="tag">{{ t('saved') }}</span>
-        <input v-model.trim="form.key" type="password" autocomplete="off" maxlength="500" :placeholder="state?.has_key ? t('linkKeyKeep') : ''" /></label>
-      <div class="inline">
-        <button class="p" :disabled="busy">{{ t('save') }}</button>
-        <button type="button" :disabled="busy || !state?.has_key" @click="test">{{ t('linkTest') }}</button>
-        <button type="button" :disabled="busy || !state?.has_key" @click="poll">{{ t('mailFetchNow') }}</button>
+  <SettingsPage :title="t('set_linksSettings')" :lead="t('shlinkHint')">
+    <p v-if="error" role="alert" class="errm">{{ error }}</p>
+    <p v-if="message" role="status" class="note">{{ message }}</p>
+    <p v-if="!state && !error" class="mut" role="status">{{ t('loading') }}</p>
+    <div v-else-if="state && !state.has_key" class="nothing">
+      <h2>{{ t('set_linkEmptyTitle') }}</h2>
+      <p class="mut">{{ t('set_linkEmpty') }}</p>
+      <button class="p" @click="edit">{{ t('set_linkConnect') }}</button>
+    </div>
+    <div v-else-if="state" class="card rows">
+      <div class="prow">
+        <div class="pmain">
+          <b>{{ state.url }}</b>
+          <div class="sub2"><span v-if="state.last_error" class="wt">⚠ {{ t('set_error') }}</span><span v-else class="okt">● {{ t('set_setUp') }}</span>
+            <span v-if="state.last_poll_at" class="mut"> · {{ t('set_lastFetch') }} {{ formatRun(state.last_poll_at) }}</span></div>
+          <p v-if="state.last_error" class="errm">{{ text(state.last_error) }}</p>
+        </div>
+        <div class="ctl">
+          <button :disabled="busy" @click="poll">{{ t('set_linkPoll') }}</button>
+          <RowMenu><button @click="edit">{{ t('edit') }}</button><button @click="test">{{ t('linkTest') }}</button></RowMenu>
+        </div>
       </div>
-    </form>
-    <p v-if="state?.last_poll_at" class="mut">{{ t('linkLastPoll') }} {{ formatRun(state.last_poll_at) }}</p>
-    <p v-if="state?.last_error" role="alert">{{ text(state.last_error) }}</p>
-    <details class="adv">
-      <summary>{{ t('advanced') }}</summary>
-      <p class="mut">{{ t('linkKeyHelp') }} <code>shlink api-key:generate --author-only</code></p>
-    </details>
-  </section>
+    </div>
+  </SettingsPage>
 </template>

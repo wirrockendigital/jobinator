@@ -1,0 +1,28 @@
+<script setup>
+// A dialog (on a phone a sheet from below) with the fixed foot "Abbrechen | <main button>".
+// <Modal :title :lead :ok="t('…')" :busy @save="…" @close="…"> fields … </Modal>; errors: a list of { text, field } shown on top with jump links.
+import { onMounted, useTemplateRef } from 'vue';
+import { t } from './i18n.js';
+
+defineProps({ title: { type: String, required: true }, lead: { type: String, default: '' }, ok: { type: String, required: true }, busy: Boolean, errors: { type: Array, default: () => [] } });
+const emit = defineEmits(['save', 'close']);
+const dialog = useTemplateRef('dialog');
+onMounted(() => dialog.value.showModal());
+const jump = (field) => document.getElementById(field)?.focus();
+</script>
+
+<template>
+  <dialog ref="dialog" class="modal" :aria-label="title" @close="emit('close')">
+    <form @submit.prevent="emit('save')">
+      <header><h2>{{ title }}</h2><p v-if="lead" class="mut">{{ lead }}</p></header>
+      <div class="mbody">
+        <div v-if="errors.length" class="sum" role="alert">
+          <h3>{{ t('set_failed') }}</h3>
+          <ul><li v-for="e in errors" :key="e.text"><a v-if="e.field" href="#" @click.prevent="jump(e.field)">{{ e.text }}</a><template v-else>{{ e.text }}</template></li></ul>
+        </div>
+        <slot />
+      </div>
+      <footer><button type="button" @click="dialog.close()">{{ t('cancel') }}</button><button class="p" :disabled="busy">{{ ok }}</button></footer>
+    </form>
+  </dialog>
+</template>
