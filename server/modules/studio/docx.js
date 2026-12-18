@@ -50,7 +50,7 @@ export function check(bytes, template = false) {
 /** Plain text of a .docx, one line per paragraph (for reading a CV or certificate, never for editing). */
 export function docxText(bytes) {
   const xml = read(open(bytes), 'word/document.xml') ?? '';
-  return xml.split('</w:p>').map((p) => [...p.matchAll(T)].map((m) => m[1]).join('')
+  return xml.split('</w:p>').map((p) => [...p.matchAll(/<w:t(?:\s[^>]*)?>([^<]*)<\/w:t>|<w:br\b[^>]*>/g)].map((m) => m[1] ?? '\n').join('')
     .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&')).filter(Boolean).join('\n');
 }
 const write = (zip, name, xml) => { zip[name] = strToU8(xml); };

@@ -49,8 +49,8 @@ export function profileForAi(store) {
   const station = (s) => [`- ${s.start} to ${s.end || 'today'} (${s.kind}): ${[s.role, s.company, s.place].filter(Boolean).join(', ')}`,
     ...[['Description', s.description], ['Tasks', s.tasks], ['Achievements', s.achievements], ['Skills', s.skills]].filter(([, v]) => v).map(([k, v]) => `  ${k}: ${v}`),
     ...projects.filter((x) => x.station_id === s.id).map(project)].join('\n');
-  const family = [p.marital_status && `Marital status: ${p.marital_status}${p.married_since ? ` (since ${p.married_since})` : ''}`,
-    p.children.length && `Children: ${p.children.map((c) => `${c.name}${c.birth_date ? ` (born ${c.birth_date.slice(0, 4)})` : ''}`).join(', ')}`].filter(Boolean).join('\n');
+  // only the status and the number: no names, years or dates
+  const family = [p.marital_status && `Marital status: ${p.marital_status}`, p.children.length && `Children: ${p.children.length}`].filter(Boolean).join('\n');
   return [
     'Only claim about the person what is stated in this profile or the evidence below. Never invent facts.',
     '',
@@ -75,12 +75,12 @@ export function placeholders(store) {
   const p = getProfile(store);
   const locale = getSettings(store, []).language === 'de' ? 'de-DE' : 'en-GB';
   const date = (d) => d.toLocaleDateString(locale, { day: '2-digit', month: '2-digit', year: 'numeric' });
-  const open = (f) => (p.visibility[f] === 'private' ? '' : p[f]); // a private detail never fills a template
+  const open = (f) => (p.visibility[f] === 'cv' ? p[f] : ''); // only fields shown in the CV fill a template ('ai' = for the AI only)
   return {
-    Name: p.name, Headline: p.headline, Adresse: open('address'), Ort: open('city'), Telefon: open('phone'), Mobil: open('mobile'), Email: open('email'),
-    Familienstand: p.visibility.marital_status === 'cv' ? MARITAL_DE[p.marital_status] ?? '' : '',
+    Name: open('name'), Headline: open('headline'), Adresse: open('address'), Ort: open('city'), Telefon: open('phone'), Mobil: open('mobile'), Email: open('email'),
+    Familienstand: open('marital_status') && (MARITAL_DE[p.marital_status] ?? ''),
     Geburtsdatum: open('birth_date') && date(new Date(`${open('birth_date')}T00:00`)), Geburtsort: open('birth_place'),
-    Datum: date(new Date()), Anrede: p.salutation, Grussformel: p.signoff,
+    Datum: date(new Date()), Anrede: open('salutation'), Grussformel: open('signoff'),
   };
 }
 

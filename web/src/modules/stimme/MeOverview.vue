@@ -32,7 +32,7 @@ const tiles = computed(() => {
     { id: 'proofs', tab: 'nachweise', pct: Math.min(1, (me.attachments.length + me.evidence.length) / 3),
       line: `${me.attachments.length} ${t('me_attachmentsN')}, ${me.evidence.length} ${t('me_proofsN')}` },
     { id: 'wishes', step: 'wishes', tab: 'wuensche', pct: fill([w.keywords?.length, w.locations?.length, w.salary_min || w.salary_target, w.contract?.length]),
-      line: lacks(lack([['me_keywords', w.keywords?.length], ['me_locations', w.locations?.length]])),
+      line: me.wishes ? lacks(lack([['me_keywords', w.keywords?.length], ['me_locations', w.locations?.length]])) : t('me_wishesNeedRadar'),
       button: t('me_btn_wishes') },
     { id: 'style', step: 'style', tab: 'stil', pct: ['anschreiben', 'lebenslauf'].filter((type) => me.templates.some((x) => x.doc_type === type && x.is_default)).length / 2,
       line: done('style') ? t('me_styleSet') : t('me_styleLack'), button: t('me_btn_style') },

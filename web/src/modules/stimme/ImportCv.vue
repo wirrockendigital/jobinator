@@ -20,50 +20,58 @@ defineExpose({ open });
 async function read() {
   busy.value = true;
   message.value = '';
+  let fileId;
   try {
     const body = {};
     const picked = file.value.files[0];
     if (picked) {
       const saved = await api(`/files?kind=import&name=${encodeURIComponent(picked.name)}`, { method: 'POST', body: picked, type: picked.type || 'application/octet-stream' });
-      body.file_id = saved.id;
+      body.file_id = fileId = saved.id;
     } else body.text = text.value;
     const r = await api('/stimme/import', { method: 'POST', body });
-    if (body.file_id) await api(`/files/${body.file_id}`, { method: 'DELETE' }).catch(() => {}); // the proposal is read; keep no extra copy
     const p = me.profile;
     const fields = [...SCALAR.filter((k) => r.person[k] && r.person[k] !== p[k]).map((k) => ({ key: k, label: t(`p_${k}`), now: p[k], value: r.person[k] })),
       ...['children', 'links'].filter((k) => r.person[k].length).map((k) => ({ key: k, label: t(`me_${k}`), now: asText(p[k]), value: r.person[k] }))]
       .map((x) => reactive({ ...x, on: true }));
-    found.value = { fields, stations: r.stations.map((s) => reactive({ ...s, on: true })), projects: r.projects.map((x) => reactive({ ...x, on: true })) };
+    found.value = reactive({ profileDone: false, fields, stations: r.stations.map((s) => reactive({ ...s, on: true })), projects: r.projects.map((x) => reactive({ ...x, on: true })) });
   } catch (e) {
     message.value = e.text;
+  } finally {
+    if (fileId) await api(`/files/${fileId}`, { method: 'DELETE' }).catch(() => {}); // the proposal is read (or failed): keep no extra copy
   }
   busy.value = false;
 }
 
+// Check everything first. Then save step by step; what is saved is remembered (done, id), so a second try does not create it twice.
+const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
 async function take() {
   busy.value = true;
   message.value = '';
   try {
     const f = found.value;
-    const profile = { ...me.profile };
-    for (const x of f.fields.filter((y) => y.on)) {
-      profile[x.key] = Array.isArray(x.value) ? [...profile[x.key], ...x.value.filter((v) => !profile[x.key].some((o) => (o.url ?? o.name) === (v.url ?? v.name)))] : x.value;
+    if (f.stations.some((s) => s.on && !s.id && !(s.kind && MONTH.test(s.start))) || f.projects.some((x) => x.on && !x.done && !x.title?.trim())) throw { text: t('me_importInvalid') };
+    if (f.fields.some((x) => x.on) && !f.profileDone) {
+      const profile = { ...me.profile };
+      for (const x of f.fields.filter((y) => y.on)) {
+        profile[x.key] = Array.isArray(x.value) ? [...profile[x.key], ...x.value.filter((v) => !profile[x.key].some((o) => (o.url ?? o.name) === (v.url ?? v.name)))] : x.value;
+      }
+      await api('/stimme/profile', { method: 'PUT', body: profile });
+      f.profileDone = true;
     }
-    if (f.fields.some((x) => x.on)) await api('/stimme/profile', { method: 'PUT', body: profile });
-    const ids = new Map();
-    for (const [i, s] of f.stations.entries()) {
-      if (!s.on) continue;
-      const { on, ...data } = s;
-      ids.set(i, (await api('/stimme/stations', { method: 'POST', body: data })).id);
+    for (const s of f.stations.filter((y) => y.on && !y.id)) {
+      const { on, id, ...data } = s;
+      s.id = (await api('/stimme/stations', { method: 'POST', body: data })).id;
     }
-    for (const x of f.projects.filter((y) => y.on)) {
-      const { on, station_index, ...data } = x;
-      await api('/stimme/projects', { method: 'POST', body: { ...data, ...(ids.has(station_index) && { station_id: ids.get(station_index) }) } });
+    for (const x of f.projects.filter((y) => y.on && !y.done)) {
+      const { on, done, station_index, ...data } = x;
+      const station = f.stations[station_index];
+      await api('/stimme/projects', { method: 'POST', body: { ...data, ...(station?.on && { station_id: station.id }) } });
+      x.done = true;
     }
     await loadMe();
     dialog.value.close();
   } catch (e) {
-    message.value = e.text;
+    message.value = e.text; // what is already saved stays saved and is skipped on the next try
   }
   busy.value = false;
 }

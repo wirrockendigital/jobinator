@@ -219,7 +219,7 @@ test('applying via a portal marks it sent, writes a history note and shows in th
   const row = store.get('applications', application.id);
   assert.equal(row.status, 'sent');
   assert.ok(row.applied_at && row.follow_up_at);
-  assert.equal(store.list('events', { application_id: application.id, type: 'note' }).filter((e) => e.text === 'Über Portal beworben').length, 1);
+  assert.equal(store.list('events', { application_id: application.id, type: 'mail_portal' }).length, 1);
   const draft = (await call('GET', `${path}/draft`)).body;
   assert.deepEqual([draft.already_sent, draft.sent.source], [true, 'portal']);
   assert.equal((await call('POST', `${path}/sent-manually`, { mappe_id: mappe.id, portal: true })).status, 409);

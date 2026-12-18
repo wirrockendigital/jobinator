@@ -77,8 +77,8 @@ const documents = computed(() => ['anschreiben', 'lebenslauf'].every((type) => {
   const doc = studio.value?.documents.find((d) => d.doc_type === type)?.current;
   return doc && !doc.missing.length;
 }));
-// the step is done with a final folder that has no open fields
-const mappe = computed(() => studio.value?.mappen.some((m) => m.final && !m.missing.length) ?? false);
+// the step is done when the newest folder is final and has no open fields
+const mappe = computed(() => { const m = studio.value?.mappen[0]; return Boolean(m?.final && !m.missing.length); }); // the newest folder counts, as on the Studio page
 const appointments = computed(() => tasks.value.filter((x) => x.kind === 'appointment'));
 const today = new Date().toLocaleDateString('sv');
 const upcoming = computed(() => appointments.value.some((x) => !x.done && x.due_at?.slice(0, 10) >= today));
