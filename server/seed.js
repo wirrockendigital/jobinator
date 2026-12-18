@@ -86,6 +86,9 @@ function fill(store) {
   });
   store.insert('stimme_evidence', { statement: 'Rechnungslauf von zwei Tagen auf zwei Stunden verkürzt.', source: 'Arbeitszeugnis Demo Klima KG' });
   store.insert('stimme_evidence', { statement: 'Ticketsystem für 40 Personen eingeführt.', source: 'Projektbericht' });
+  const station = store.insert('stimme_stations', { kind: 'job', start: '2019-03', end: '2025-02', company: 'Demo Klima KG', role: 'Sachbearbeitung und Prozessverbesserung',
+    place: 'Musterstadt', description: 'Abläufe im Innendienst verbessert.', tasks: 'Rechnungslauf, Ticketsystem', skills: 'Excel, Automatisierung', cert_status: 'present' });
+  store.insert('stimme_projects', { station_id: station.id, title: 'Ticketsystem einführen', start: '2023-01', end: '2023-06', team_size: 3, result: 'Eingeführt für 40 Personen.' });
   return { solar, logistik, testwerk, meetings: [meeting, call] };
 }
 

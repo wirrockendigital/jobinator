@@ -4,34 +4,62 @@
 import { createTable } from '../../db.js';
 import { getSettings, setSetting, httpError } from '../../records.js';
 import { createSecrets } from '../../secrets.js';
+import { cvRoutes, stations } from './cv.js';
 
 export const id = 'stimme';
 
-const PROFILE = ['name', 'headline', 'address', 'city', 'phone', 'email', 'birth_date', 'birth_place', 'cv_facts', 'usp', 'style', 'taboo', 'salutation', 'signoff'];
+const PROFILE = ['name', 'headline', 'address', 'city', 'phone', 'mobile', 'email', 'birth_date', 'birth_place', 'marital_status', 'married_since',
+  'cv_facts', 'usp', 'style', 'taboo', 'salutation', 'signoff'];
+const JSON_FIELDS = { roles: [], children: [], links: [], visibility: {} };
+const MARITAL = ['single', 'married', 'partnership', 'divorced', 'widowed'];
+const MARITAL_DE = { single: 'ledig', married: 'verheiratet', partnership: 'in Partnerschaft', divorced: 'geschieden', widowed: 'verwitwet' };
+// Who may see a field: 'cv' (CV and AI), 'ai' (AI only), 'private' (nobody).
+const VISIBLE = [...PROFILE, ...Object.keys(JSON_FIELDS)].filter((f) => f !== 'visibility');
+const PRIVATE_BY_DEFAULT = ['marital_status', 'married_since', 'children', 'birth_place'];
 
 export function migrate(db) {
-  createTable(db, 'stimme_profile', [...PROFILE, 'roles']);
+  createTable(db, 'stimme_profile', [...PROFILE, ...Object.keys(JSON_FIELDS)]);
+  // kind: job|apprenticeship|study|training|self_employed|volunteer|break|other; start/end 'YYYY-MM' (end '' = today).
+  // cert_*: certificate state, the studio attachment, and the saved AI reading (JSON).
+  createTable(db, 'stimme_stations', ['kind', 'start', 'end', 'company', 'role', 'place', 'description', 'tasks', 'achievements', 'skills',
+    'cert_status', 'cert_requested_at', 'cert_reason', 'cert_attachment_id', 'cert_check']);
+  createTable(db, 'stimme_projects', ['station_id', 'title', 'start', 'end', 'role', 'team_size', 'tech', 'result', 'description']);
   createTable(db, 'stimme_evidence', ['statement', 'source', 'file_id']);
 }
 
 const getProfile = (store) => {
   const row = store.list('stimme_profile')[0];
-  return { ...Object.fromEntries(PROFILE.map((f) => [f, row?.[f] ?? ''])), roles: JSON.parse(row?.roles ?? '[]') };
+  const json = Object.fromEntries(Object.entries(JSON_FIELDS).map(([f, empty]) => [f, row?.[f] ? JSON.parse(row[f]) : empty]));
+  const defaults = Object.fromEntries(VISIBLE.map((f) => [f, PRIVATE_BY_DEFAULT.includes(f) ? 'private' : 'cv']));
+  return { ...Object.fromEntries(PROFILE.map((f) => [f, row?.[f] ?? ''])), ...json, visibility: { ...defaults, ...json.visibility } };
 };
 const evidence = (store) => store.list('stimme_evidence').map(({ id, statement, source, file_id }) => ({ id, statement, source, file_id }));
 
 /** Profile and evidence as plain text for a prompt. No contact or birth data: templates fill those locally. */
 export function profileForAi(store) {
-  const p = getProfile(store);
+  const all = getProfile(store);
+  // Private fields never leave; contact and birth data are not listed below at all.
+  const p = Object.fromEntries(Object.entries(all).map(([f, v]) => [f, all.visibility[f] === 'private' ? (Array.isArray(v) ? [] : '') : v]));
   const proofs = evidence(store);
-  if (!p.name && !p.headline && !p.cv_facts && !p.usp && !p.roles.length && !proofs.length) return '';
+  const jobs = stations(store);
+  const projects = store.list('stimme_projects');
+  if (!p.name && !p.headline && !p.cv_facts && !p.usp && !p.roles.length && !proofs.length && !jobs.length) return '';
   const lines = (title, value) => (value ? [`## ${title}`, value, ''] : []);
+  const project = (x) => `  - Project: ${[x.title, x.role, x.team_size && `team of ${x.team_size}`, x.tech && `tech: ${x.tech}`, x.result && `result: ${x.result}`, x.description].filter(Boolean).join('; ')}`;
+  const station = (s) => [`- ${s.start} to ${s.end || 'today'} (${s.kind}): ${[s.role, s.company, s.place].filter(Boolean).join(', ')}`,
+    ...[['Description', s.description], ['Tasks', s.tasks], ['Achievements', s.achievements], ['Skills', s.skills]].filter(([, v]) => v).map(([k, v]) => `  ${k}: ${v}`),
+    ...projects.filter((x) => x.station_id === s.id).map(project)].join('\n');
+  const family = [p.marital_status && `Marital status: ${p.marital_status}${p.married_since ? ` (since ${p.married_since})` : ''}`,
+    p.children.length && `Children: ${p.children.map((c) => `${c.name}${c.birth_date ? ` (born ${c.birth_date.slice(0, 4)})` : ''}`).join(', ')}`].filter(Boolean).join('\n');
   return [
     'Only claim about the person what is stated in this profile or the evidence below. Never invent facts.',
     '',
     ...lines('Name', p.name),
     ...lines('Headline', p.headline),
-    ...lines('CV facts', p.cv_facts),
+    ...lines('Career stations', jobs.map(station).join('\n')),
+    ...lines('Projects without a station', projects.filter((x) => !jobs.some((s) => s.id === x.station_id)).map(project).join('\n')),
+    ...lines('Family', family),
+    ...lines('Further CV facts', p.cv_facts),
     ...lines('What makes this person stand out', p.usp),
     ...lines('Writing style', p.style),
     ...lines('Words never to use', p.taboo),
@@ -48,7 +76,8 @@ export function placeholders(store) {
   const locale = getSettings(store, []).language === 'de' ? 'de-DE' : 'en-GB';
   const date = (d) => d.toLocaleDateString(locale, { day: '2-digit', month: '2-digit', year: 'numeric' });
   return {
-    Name: p.name, Headline: p.headline, Adresse: p.address, Ort: p.city, Telefon: p.phone, Email: p.email,
+    Name: p.name, Headline: p.headline, Adresse: p.address, Ort: p.city, Telefon: p.phone, Mobil: p.mobile, Email: p.email,
+    Familienstand: p.visibility.marital_status === 'cv' ? MARITAL_DE[p.marital_status] ?? '' : '',
     Geburtsdatum: p.birth_date && date(new Date(`${p.birth_date}T00:00`)), Geburtsort: p.birth_place,
     Datum: date(new Date()), Anrede: p.salutation, Grussformel: p.signoff,
   };
@@ -106,16 +135,23 @@ export function routes(app, ctx) {
       body: object({
         ...Object.fromEntries(PROFILE.map((f) => [f, str()])),
         birth_date: { type: 'string', anyOf: [{ const: '' }, { format: 'date' }] },
+        married_since: { type: 'string', anyOf: [{ const: '' }, { format: 'date' }] },
+        marital_status: { type: 'string', enum: ['', ...MARITAL] },
         roles: { type: 'array', maxItems: 30, items: role },
+        children: { type: 'array', maxItems: 20, items: object({ name: str(200), birth_date: { type: 'string', anyOf: [{ const: '' }, { format: 'date' }] } }, ['name']) },
+        links: { type: 'array', maxItems: 30, items: object({ label: str(200), url: { type: 'string', maxLength: 2000, pattern: '^https?://\\S+$' } }, ['url']) },
+        visibility: object(Object.fromEntries(VISIBLE.map((f) => [f, { type: 'string', enum: ['cv', 'ai', 'private'] }]))),
       }),
     },
   }, (request) => {
-    const data = { ...request.body, ...(request.body.roles && { roles: JSON.stringify(request.body.roles) }) };
+    const data = Object.fromEntries(Object.entries(request.body).map(([f, v]) => [f, f in JSON_FIELDS ? JSON.stringify(v) : v]));
     const row = store.list('stimme_profile')[0];
     if (row) store.update('stimme_profile', row.id, data);
     else store.insert('stimme_profile', data);
     return getProfile(store);
   });
+
+  cvRoutes(app, ctx, { getProfile, tags, object, str });
 
   const fields = { statement: { type: 'string', minLength: 1, maxLength: 2000 }, source: str(2000), file_id: { type: ['string', 'null'], maxLength: 64 } };
   const checkFile = ({ file_id }) => {
