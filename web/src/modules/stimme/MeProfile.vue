@@ -2,7 +2,7 @@
 import { computed, ref, useTemplateRef } from 'vue';
 import { api } from '../../api.js';
 import { me, steps, href, TABS } from './me.js';
-import { t } from '../../i18n.js';
+import { t, month } from '../../i18n.js';
 import Segmented from '../../Segmented.vue';
 import ImportCv from './ImportCv.vue';
 import TabPerson from './TabPerson.vue';
@@ -62,7 +62,7 @@ const RING = 2 * Math.PI * 28;
       <p v-if="!must.length" class="mut">{{ t('me_checkOk') }}</p>
       <ul v-else class="checks">
         <li v-for="(f, i) in must" :key="i" :class="f.level">
-          <span>{{ t(`chk_${f.code}`) }}<template v-if="f.data?.from"> ({{ f.data.from }}{{ f.data.to ? ` – ${f.data.to}` : '' }})</template></span>
+          <span>{{ t(`chk_${f.code}`) }}<template v-if="f.data?.from"> ({{ month(f.data.from) }}{{ f.data.to ? ` – ${month(f.data.to)}` : '' }})</template></span>
           <button type="button" @click="fix(f)">{{ t('me_fix') }}</button>
         </li>
       </ul>

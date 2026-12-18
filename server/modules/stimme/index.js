@@ -75,10 +75,11 @@ export function placeholders(store) {
   const p = getProfile(store);
   const locale = getSettings(store, []).language === 'de' ? 'de-DE' : 'en-GB';
   const date = (d) => d.toLocaleDateString(locale, { day: '2-digit', month: '2-digit', year: 'numeric' });
+  const open = (f) => (p.visibility[f] === 'private' ? '' : p[f]); // a private detail never fills a template
   return {
-    Name: p.name, Headline: p.headline, Adresse: p.address, Ort: p.city, Telefon: p.phone, Mobil: p.mobile, Email: p.email,
+    Name: p.name, Headline: p.headline, Adresse: open('address'), Ort: open('city'), Telefon: open('phone'), Mobil: open('mobile'), Email: open('email'),
     Familienstand: p.visibility.marital_status === 'cv' ? MARITAL_DE[p.marital_status] ?? '' : '',
-    Geburtsdatum: p.birth_date && date(new Date(`${p.birth_date}T00:00`)), Geburtsort: p.birth_place,
+    Geburtsdatum: open('birth_date') && date(new Date(`${open('birth_date')}T00:00`)), Geburtsort: open('birth_place'),
     Datum: date(new Date()), Anrede: p.salutation, Grussformel: p.signoff,
   };
 }

@@ -2,7 +2,7 @@
 // Read a CV (file or text): the AI proposes, the person ticks what to take over. Nothing is saved before "Ja, übernehmen".
 import { ref, reactive, useTemplateRef } from 'vue';
 import { api } from '../../api.js';
-import { t } from '../../i18n.js';
+import { t, period } from '../../i18n.js';
 import { me, loadMe } from './me.js';
 
 const dialog = useTemplateRef('dialog');
@@ -67,7 +67,6 @@ async function take() {
   }
   busy.value = false;
 }
-const period = (s) => `${s.start || '?'} – ${s.end || t('me_today')}`;
 </script>
 
 <template>

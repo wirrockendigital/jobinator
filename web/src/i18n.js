@@ -70,7 +70,7 @@ const WORDS = {
   wrong: ['Passwort oder Code stimmt nicht. Bitte noch einmal versuchen.', 'Password or code is wrong. Please try again.'],
   // navigation, top bar, lists
   find: ['Suchen', 'Search'], findApplications: ['Bewerbungen suchen (Firma, Stelle, Person)', 'Search applications (company, job, person)'],
-  noHits: ['Keine Treffer.', 'No results.'], captureJob: ['Stelle erfassen', 'Capture a job'], loading: ['Lädt …', 'Loading …'], more: ['Mehr', 'More'],
+  mailsOpen: ['Mails ohne Bewerbung', 'unassigned mails'], noHits: ['Keine Treffer.', 'No results.'], captureJob: ['Stelle erfassen', 'Capture a job'], loading: ['Lädt …', 'Loading …'], more: ['Mehr', 'More'],
   nav_today: ['Heute', 'Today'], nav_applications: ['Bewerbungen', 'Applications'], nav_find: ['Stellen', 'Jobs'], nav_me: ['Ich', 'Me'],
   nav_mail: ['Postfach', 'Mailbox'], nav_settings: ['Einstellungen', 'Settings'],
   groupWork: ['In Arbeit', 'In progress'], groupTalk: ['Im Gespräch', 'In talks'], groupDone: ['Abgeschlossen', 'Closed'],
@@ -403,7 +403,7 @@ const WORDS = {
   nav_reports: ['Berichte', 'Reports'], reports: ['Berichte', 'Reports'],
   dismiss_skills: ['Passt fachlich nicht', 'Not a skills fit'], dismiss_distance: ['Zu weit weg', 'Too far away'], dismiss_salary: ['Gehalt', 'Salary'], dismiss_company: ['Firma', 'Company'], dismiss_other: ['Anderes', 'Other'],
   dismissWhy: ['Warum weg?', 'Why away?'], dismissReason: ['Grund', 'Reason'],
-  radarAddLink: ['＋ Stelle per Link', '＋ Job by link'], radarLinkAdd: ['Stelle anlegen', 'Add job'], radarLinkUrl: ['Adresse der Anzeige', 'Address of the ad'], radarLinkTitle: ['Titel (optional)', 'Title (optional)'],
+  radarLinkAdd: ['Stelle anlegen', 'Add job'], radarLinkUrl: ['Adresse der Anzeige', 'Address of the ad'], radarLinkTitle: ['Titel (optional)', 'Title (optional)'],
   radarEmpty: ['Noch keine Stellen. Trag unter Ich → Wünsche ein, was du suchst, oder verbinde eine Quelle (Einstellungen → Quellen).', 'No jobs yet. Under Me → Wishes, say what you are looking for, or connect a source (Settings → Sources).'],
   radarEmptyMe: ['Ich → Wünsche', 'Me → Wishes'], radarEmptySources: ['Einstellungen → Quellen', 'Settings → Sources'],
   scoutSuggestions: ['Vorschläge des Scouts', 'Scout suggestions'],
@@ -597,7 +597,7 @@ const WORDS = {
   n_final: ['Mappe final machen', 'Make the folder final'],
   sendWay: ['Weg des Sendens', 'Way of sending'], wayMail: ['Per Mail senden', 'Send by email'], wayPortal: ['Über ein Portal', 'Via a portal'],
   portalTitle: ['Über ein Portal bewerben', 'Apply via a portal'], portalHint: ['Bewirb dich im Portal selbst. Hier findest du alles zum Kopieren.', 'Apply in the portal yourself. Everything to copy is here.'],
-  portalOpen: ['Portal öffnen', 'Open the portal'], portalLetter: ['Anschreiben herunterladen', 'Download cover letter'], portalMark: ['Als gesendet markieren', 'Mark as sent'],
+  portalOpen: ['Portal öffnen', 'Open the portal'], portalLetter: ['Anschreiben herunterladen', 'Download cover letter'], portalLetterCopy: ['Anschreiben als Text kopieren', 'Copy cover letter as text'], portalMark: ['Als gesendet markieren', 'Mark as sent'],
   portalConfirm: ['Hast du dich über das Portal beworben?', 'Have you applied through the portal?'], portalNoProfile: ['Deine Angaben fehlen noch.', 'Your details are missing.'],
   viaPortal: ['über Portal', 'via portal'], firstName: ['Vorname', 'First name'], lastName: ['Nachname', 'Last name'], portalCity: ['PLZ / Ort', 'Postcode / city'],
   copy: ['Kopieren', 'Copy'], copied: ['Kopiert', 'Copied'], copyFailed: ['Kopieren ging nicht.', 'Copying failed.'],
@@ -605,6 +605,9 @@ const WORDS = {
 
 export const t = (key) => WORDS[key]?.[lang.value === 'de' ? 0 : 1] ?? key;
 export const fmt = (iso) => (iso ? new Date(iso.length === 10 ? `${iso}T00:00` : iso).toLocaleDateString(lang.value === 'de' ? 'de-DE' : 'en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '');
+// "2022-03" -> "03/2022"; a period: an empty end is "until today"
+export const month = (m) => (m ? `${m.slice(5, 7)}/${m.slice(0, 4)}` : '');
+export const period = (s) => `${month(s.start) || '?'} – ${month(s.end) || t('me_today')}`;
 const locale = () => (lang.value === 'de' ? 'de-DE' : 'en-GB');
 export const errText = (code) => errorText(code, lang.value, WORDS);
 export const size = (bytes) => fileSize(bytes, locale()); // "12 KB", "1,4 MB"

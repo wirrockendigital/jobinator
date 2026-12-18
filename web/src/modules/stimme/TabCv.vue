@@ -2,7 +2,7 @@
 import { ref, computed, watch, useTemplateRef } from 'vue';
 import { api } from '../../api.js';
 import { me } from './me.js';
-import { t } from '../../i18n.js';
+import { t, month as fmtMonth, period } from '../../i18n.js';
 import { certLabel } from './certLabel.js';
 import Station from './Station.vue';
 import StaleHint from './StaleHint.vue';
@@ -25,7 +25,6 @@ const rows = computed(() => [
   ...me.stations.flatMap((s) => [{ station: s }, ...me.findings.filter((f) => f.code === 'gap' && f.station_id === s.id).map((f) => ({ gap: f }))]),
 ]);
 const title = (s) => [s.role, s.company].filter(Boolean).join(', ') || t(`kind_${s.kind}`);
-const period = (s) => `${s.start} – ${s.end || t('me_today')}`;
 const hits = (s) => me.findings.filter((f) => f.station_id === s.id && f.code !== 'gap').length;
 const toggle = (s) => { me.open = me.open === s.id ? null : s.id; };
 watch(() => me.open, (id) => id && setTimeout(() => document.getElementById(`st-${id}`)?.scrollIntoView({ block: 'center' }), 50), { immediate: true });
@@ -84,7 +83,7 @@ async function propose() {
       <Station v-if="me.open === r.station.id" :station="r.station" @saved="done" @close="me.open = null" />
     </article>
     <article v-else class="card gap">
-      <p><b>{{ t('me_gap') }}</b> {{ r.gap.data.from }}<template v-if="r.gap.data.to"> – {{ r.gap.data.to }}</template> · {{ r.gap.data.months }} {{ t('me_months') }}</p>
+      <p><b>{{ t('me_gap') }}</b> {{ fmtMonth(r.gap.data.from) }}<template v-if="r.gap.data.to"> – {{ fmtMonth(r.gap.data.to) }}</template> · {{ r.gap.data.months }} {{ t('me_months') }}</p>
       <p class="inline"><button type="button" @click="gap(r.gap, 'training')">{{ t('me_gapTraining') }}</button> <button type="button" @click="gap(r.gap, 'break')">{{ t('me_gapBreak') }}</button></p>
     </article>
   </template>

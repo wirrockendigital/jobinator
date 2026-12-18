@@ -181,6 +181,6 @@ onUnmounted(() => { removeEventListener('keydown', slash); removeEventListener('
       <p v-else-if="!lists" class="mut" role="status">{{ t('loading') }}</p>
     </div>
     <a v-if="props.capture" class="btn capture" :href="props.capture">{{ t('captureJob') }}</a>
-    <button type="button" class="p" @click="ui.newApplication = true">＋ {{ t('newApplication') }}</button>
+    <button type="button" @click="ui.newApplication = true">＋ {{ t('newApplication') }}</button>
   </header>
 </template>

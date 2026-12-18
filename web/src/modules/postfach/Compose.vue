@@ -93,11 +93,12 @@ async function submit(manual = false, viaPortal = false) {
 const me = (key) => portal.value.me[key] ?? '';
 const lines = computed(() => {
   const [vor, ...nach] = me('name').trim().split(/\s+/);
-  return [['firstName', vor], ['lastName', nach.join(' ')], ['email', me('email')], ['phone', me('phone')], ['address', me('address')], ['portalCity', me('city')]]
+  return [['firstName', vor], ['lastName', nach.join(' ')], ['email', me('email')], ['phone', me('phone')], ['p_mobile', me('mobile')], ['address', me('address')], ['portalCity', me('city')]]
     .filter(([, value]) => value);
 });
 async function copy(key, value) {
   try {
+    if (key === 'letter') value = (await api(`/studio/documents/${letter.value.id}/text`)).text;
     await navigator.clipboard.writeText(value);
     copied.value = key;
     setTimeout(() => { copied.value = ''; }, 1500);
@@ -142,6 +143,7 @@ async function setFollowUp() {
           </div>
           <p v-if="!lines.length" class="mut">{{ t('portalNoProfile') }} <a href="#/stimme">{{ t('fieldsFill') }}</a></p>
           <p class="inline">
+            <button v-if="letter" type="button" @click="copy('letter')">{{ copied === 'letter' ? `✓ ${t('copied')}` : t('portalLetterCopy') }}</button>
             <a v-if="letter" class="btn" :href="`/api/v1/files/${letter.file_id}`" download>{{ t('portalLetter') }}</a>
             <a v-if="draft.mappe" class="btn" :href="`/api/v1/studio/mappen/${draft.mappe.id}/pdf`" :download="draft.mappe.name">{{ t('mailDownloadMappe') }}</a>
           </p>

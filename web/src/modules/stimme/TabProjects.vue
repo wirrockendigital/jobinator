@@ -2,7 +2,7 @@
 import { ref, reactive, computed } from 'vue';
 import { api } from '../../api.js';
 import { me, loadMe } from './me.js';
-import { t } from '../../i18n.js';
+import { t, month, period } from '../../i18n.js';
 import ListState from '../../ListState.vue';
 
 const open = ref(null);
@@ -11,7 +11,7 @@ const message = ref('');
 const busy = ref(null);
 const proposal = ref(null); // { id, description } from the AI, not saved yet
 const FIELDS = ['title', 'role', 'tech', 'result'];
-const groups = computed(() => [...me.stations.map((s) => ({ id: s.id, name: [s.role, s.company].filter(Boolean).join(', ') || t(`kind_${s.kind}`), period: `${s.start} – ${s.end || t('me_today')}` })), { id: null, name: t('me_noStation'), period: '' }]
+const groups = computed(() => [...me.stations.map((s) => ({ id: s.id, name: [s.role, s.company].filter(Boolean).join(', ') || t(`kind_${s.kind}`), period: period(s) })), { id: null, name: t('me_noStation'), period: '' }]
   .map((g) => ({ ...g, items: me.projects.filter((x) => (x.station_id ?? null) === g.id || (g.id === null && !me.stations.some((s) => s.id === x.station_id))) })).filter((g) => g.items.length || g.id !== null));
 
 function edit(project) {
@@ -65,7 +65,7 @@ const take = () => { form.description = proposal.value; proposal.value = null; }
     <h3>{{ form.id ? form.title : t('me_addProject') }}</h3>
     <label>{{ t('me_station') }}
       <select v-model="form.station_id"><option :value="null">{{ t('me_noStation') }}</option>
-        <option v-for="s in me.stations" :key="s.id" :value="s.id">{{ [s.role, s.company].filter(Boolean).join(', ') || t(`kind_${s.kind}`) }} ({{ s.start }})</option></select></label>
+        <option v-for="s in me.stations" :key="s.id" :value="s.id">{{ [s.role, s.company].filter(Boolean).join(', ') || t(`kind_${s.kind}`) }} ({{ month(s.start) }})</option></select></label>
     <label v-for="f in FIELDS" :key="f">{{ t(`me_pf_${f}`) }} <input v-model="form[f]" :required="f === 'title'" /></label>
     <div class="inline">
       <label>{{ t('me_from') }} <input v-model="form.start" type="month" /></label>

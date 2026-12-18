@@ -56,7 +56,7 @@ function remove(link) {
     <form class="inline" @submit.prevent="create">
       <label>{{ t('linkTarget') }} <input v-model.trim="form.target_url" type="url" required maxlength="4096" /></label>
       <label>{{ t('linkLabel') }} <input v-model.trim="form.label" maxlength="200" /></label>
-      <button class="p" :disabled="busy">{{ t('linkCreate') }}</button>
+      <button :disabled="busy">{{ t('linkCreate') }}</button>
     </form>
     <p class="mut"><small>{{ t('linkHint') }}</small></p>
     <ListState :list="links" :text="t('noLinks')" :failed="!!error" />
