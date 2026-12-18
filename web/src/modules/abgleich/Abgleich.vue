@@ -2,6 +2,7 @@
 import { onMounted, onUnmounted, reactive, ref } from 'vue';
 import { api } from '../../api.js';
 import { lang, t } from '../../i18n.js';
+import SettingsPage from '../../SettingsPage.vue';
 
 defineOptions({ inheritAttrs: false });
 
@@ -86,8 +87,7 @@ const fields = (lost) => Object.entries(lost)
 </script>
 
 <template>
-  <h1>{{ t('abgleich') }}</h1>
-  <p class="mut">{{ t('syncHint') }}</p>
+  <SettingsPage :title="t('set_abgleich')" :lead="t('syncHint')">
   <p v-if="error" role="alert">{{ error }}</p>
   <p role="status">{{ message }}</p>
   <template v-if="status">
@@ -148,6 +148,7 @@ const fields = (lost) => Object.entries(lost)
       </article>
     </section>
   </template>
+  </SettingsPage>
 </template>
 
 <style scoped>

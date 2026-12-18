@@ -2,6 +2,7 @@
 import { ref } from 'vue';
 import { api } from '../../api.js';
 import { t } from '../../i18n.js';
+import SettingsPage from '../../SettingsPage.vue';
 
 const file = ref(null);
 const message = ref('');
@@ -22,7 +23,7 @@ async function upload() {
 </script>
 
 <template>
-  <h1>{{ t('import') }}</h1>
+  <SettingsPage :title="t('set_import')" :lead="t('set_import_d')">
   <form class="card" @submit.prevent="upload">
     <p>{{ t('importHint') }}</p>
     <div class="inline">
@@ -31,4 +32,5 @@ async function upload() {
     </div>
     <p role="status">{{ message }}</p>
   </form>
+  </SettingsPage>
 </template>

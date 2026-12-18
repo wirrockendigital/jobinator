@@ -3,6 +3,7 @@ import { onMounted, reactive, ref, useTemplateRef } from 'vue';
 import { api } from '../../api.js';
 import { lang, t } from '../../i18n.js';
 import ListState from '../../ListState.vue';
+import SettingsPage from '../../SettingsPage.vue';
 
 defineOptions({ inheritAttrs: false });
 
@@ -52,8 +53,7 @@ function remove(hook) {
 </script>
 
 <template>
-  <h1>{{ t('automation') }}</h1>
-  <p class="mut">{{ t('hookHint') }}</p>
+  <SettingsPage :title="t('set_automation')" :lead="t('hookHint')">
   <p v-if="error" role="alert">{{ error }}</p>
   <p role="status">{{ message }}</p>
   <div class="row grid">
@@ -89,6 +89,7 @@ function remove(hook) {
       </article>
     </section>
   </div>
+  </SettingsPage>
 </template>
 
 <style scoped>

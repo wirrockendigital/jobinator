@@ -6,6 +6,13 @@ import { views as moduleViews } from './modules/index.js';
 import Auth from './views/Auth.vue';
 import Application from './views/Application.vue';
 import Settings from './views/Settings.vue';
+import General from './views/General.vue';
+import Ai from './views/Ai.vue';
+import Features from './views/Features.vue';
+import Security from './views/Security.vue';
+import Keys from './views/Keys.vue';
+import SettingsNav from './SettingsNav.vue';
+import { modulesOn } from './settings.js';
 import Editor from './views/Editor.vue';
 import NewApplication from './views/NewApplication.vue';
 import TopBar from './TopBar.vue';
@@ -49,7 +56,7 @@ const enabled = ref(null); // ids of the enabled modules
 async function load() {
   const [settings, modules] = await Promise.all([api('/settings'), api('/modules')]);
   lang.value = settings.language;
-  enabled.value = modules.filter((m) => m.enabled).map((m) => m.id);
+  enabled.value = modulesOn.value = modules.filter((m) => m.enabled).map((m) => m.id);
 }
 onMounted(async () => {
   session.status = await api('/auth/status');
@@ -68,7 +75,8 @@ watch(lang, (l) => (document.documentElement.lang = l));
 const views = computed(() => {
   const own = moduleViews.filter((v) => enabled.value?.includes(v.module));
   // settings leads its area: the gear opens it, not a module's page
-  return [...own.filter((v) => v.area !== 'settings'), { id: 'settings', area: 'settings', component: Settings }, ...own.filter((v) => v.area === 'settings')];
+  const core = [General, Ai, Features, Security, Keys].map((component, i) => ({ id: ['general', 'ai', 'features', 'security', 'keys'][i], area: 'settings', component }));
+  return [...own.filter((v) => v.area !== 'settings'), { id: 'settings', area: 'settings', component: Settings }, ...core, ...own.filter((v) => v.area === 'settings')];
 });
 const current = computed(() => {
   const [id, arg] = route.value;
@@ -79,7 +87,8 @@ const current = computed(() => {
 });
 const areas = computed(() => Object.entries(NAV).map(([id, order]) => {
   const at = (v) => (order.indexOf(v.id) + 1) || order.length + 1;
-  return { id, views: views.value.filter((v) => v.area === id && !v.hidden).sort((a, b) => at(a) - at(b)) };
+  // the settings subpages are reached from the start page and SettingsNav, not from the rail or "more"
+  return { id, views: views.value.filter((v) => v.area === id && !v.hidden && (id !== 'settings' || v.id === 'settings')).sort((a, b) => at(a) - at(b)) };
 }).filter((a) => a.views.length));
 const sub = computed(() => areas.value.find((a) => a.id === current.value.area)?.views ?? []);
 const rest = computed(() => areas.value.filter((a) => !PHONE.includes(a.id)));
@@ -112,6 +121,7 @@ const capture = computed(() => {
         <a v-for="v in a.views" :key="v.id" :href="`#/${v.id}`" :class="{ on: v.id === current.id }">{{ t(v.id) }}<template v-if="v.id === 'inbox' && mails"> ({{ mails }})</template></a>
       </template>
     </nav>
+    <SettingsNav v-if="!bare && current.area === 'settings' && current.id !== 'settings'" :current="current.id" />
     <aside v-if="!bare && sub.length > 1" class="sub" :class="{ wide: !PHONE.includes(current.area) }">
       <b>{{ t(`nav_${current.area}`) }}</b>
       <a v-for="v in sub" :key="v.id" :href="`#/${v.id}`" :class="{ on: v.id === current.id }">

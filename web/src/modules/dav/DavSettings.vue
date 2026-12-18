@@ -3,6 +3,7 @@ import { computed, onMounted, reactive, ref } from 'vue';
 import { api } from '../../api.js';
 import { lang, t } from '../../i18n.js';
 import Picker from '../../Picker.vue';
+import SettingsPage from '../../SettingsPage.vue';
 
 const state = ref(null);
 const form = reactive({ url: '', username: '', password: '', card_url: '', card_username: '', card_password: '' });
@@ -56,8 +57,7 @@ const ready = computed(() => state.value?.has_password && (state.value.event_url
 </script>
 
 <template>
-  <h1>{{ t('davSettings') }}</h1>
-  <p class="mut">{{ t('davHint') }}</p>
+  <SettingsPage :title="t('set_davSettings')" :lead="t('davHint')">
   <p v-if="error" role="alert">{{ error }}</p>
   <p v-if="message" role="status">{{ message }}</p>
   <p v-if="!state && !error" class="mut" role="status">{{ t('loading') }}</p>
@@ -109,4 +109,5 @@ const ready = computed(() => state.value?.has_password && (state.value.event_url
     <p v-if="state.last_sync_at" class="mut">{{ t('davLastSync') }} {{ formatRun(state.last_sync_at) }}</p>
     <p v-if="state.last_error" role="alert">{{ text(state.last_error) }}</p>
   </template>
+  </SettingsPage>
 </template>

@@ -2,6 +2,7 @@
 import { onMounted, reactive, ref } from 'vue';
 import { api } from '../../api.js';
 import { lang, t } from '../../i18n.js';
+import SettingsPage from '../../SettingsPage.vue';
 
 defineOptions({ inheritAttrs: false });
 
@@ -45,11 +46,10 @@ const poll = () => action(async () => {
 </script>
 
 <template>
-  <section class="card">
-    <h3>{{ t('linksSettings') }}</h3>
+  <SettingsPage :title="t('set_linksSettings')" :lead="t('shlinkHint')">
+    <div class="card">
     <p v-if="error" role="alert">{{ error }}</p>
     <p v-if="message" role="status">{{ message }}</p>
-    <p class="mut">{{ t('shlinkHint') }}</p>
     <form @submit.prevent="save">
       <label>{{ t('linkShlinkUrl') }} <input v-model.trim="form.url" type="url" required maxlength="2048" /></label>
       <label>{{ t('linkDomain') }} <input v-model.trim="form.domain" maxlength="253" /></label>
@@ -67,5 +67,6 @@ const poll = () => action(async () => {
       <summary>{{ t('advanced') }}</summary>
       <p class="mut">{{ t('linkKeyHelp') }} <code>shlink api-key:generate --author-only</code></p>
     </details>
-  </section>
+    </div>
+  </SettingsPage>
 </template>
