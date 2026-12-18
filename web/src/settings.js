@@ -15,7 +15,7 @@ const I = {
 // The settings in their groups. module: the row is hidden while that module is off. to: where the page is (alte Adressen like #/accounts keep working).
 export const GROUPS = [
   { id: 'find', rows: [
-    { id: 'profiles', icon: I.search, module: 'radar' }, { id: 'sources', icon: I.globe, module: 'quellen' }, { id: 'alerts', icon: I.bell, module: 'quellen' }] },
+    { id: 'jobprofiles', icon: I.search, module: 'radar' }, { id: 'sources', icon: I.globe, module: 'quellen' }, { id: 'alerts', icon: I.bell, module: 'quellen' }] },
   { id: 'write', rows: [{ id: 'ai', icon: I.spark }, { id: 'scoutProfiles', icon: I.target, module: 'scout' }] },
   { id: 'accounts', rows: [
     { id: 'accounts', icon: I.mail, module: 'postfach' }, { id: 'davSettings', icon: I.cal, module: 'dav' },
