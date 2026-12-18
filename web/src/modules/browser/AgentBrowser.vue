@@ -3,7 +3,7 @@ import { ref, onMounted, onUnmounted } from 'vue';
 import { api } from '../../api.js';
 import { t } from '../../i18n.js';
 
-const props = defineProps({ sessionId: { type: String, required: true } });
+const props = defineProps({ sessionId: { type: String, required: true }, purpose: { type: String, default: 'jobs' } });
 const emit = defineEmits(['close']);
 const base = `/browser/sessions/${props.sessionId}`;
 const KEYS = ['Enter', 'Tab', 'Backspace', 'Escape', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'PageUp', 'PageDown', 'Home', 'End'];
@@ -43,7 +43,7 @@ function keydown(event) {
 
 async function act(path, body, ok) {
   message.value = '';
-  try { await api(`${base}${path}`, { method: 'POST', body }); message.value = ok ?? ''; }
+  try { const r = await api(`${base}${path}`, { method: 'POST', body }); message.value = props.purpose === 'company' && path === '/take' ? t('agentFactsTaken').replace('{n}', r.added) : ok ?? ''; }
   catch (e) { message.value = e.message === 'radar_disabled' ? t('radar_disabled') : t('agentFailed'); }
   refresh();
 }
@@ -68,16 +68,16 @@ async function close() { await api(base, { method: 'DELETE' }).catch(() => {}); 
     <div class="inline bar">
       <button v-if="view.mode === 'agent'" @click="takeOver">{{ t('agentTakeOver') }}</button>
       <button v-if="['human', 'waiting', 'done', 'error'].includes(view.mode)" :class="{ p: ['human', 'waiting'].includes(view.mode) && !hinting }" :aria-expanded="hinting" @click="hinting = !hinting">{{ t('agentHandBack') }}</button>
-      <button @click="act('/take', {}, t('agentTaken'))">{{ t('agentTake') }}</button>
+      <button @click="act('/take', {}, t('agentTaken'))">{{ t(purpose === 'company' ? 'agentTakeCompany' : 'agentTake') }}</button>
       <button @click="close">{{ t('agentClose') }}</button>
     </div>
     <form v-if="hinting" @submit.prevent="handBack">
       <label>{{ t('agentHint') }} <input v-model="hint" maxlength="500" /></label>
       <button class="p">{{ t('agentHandBack') }}</button>
     </form>
-    <h3>{{ t('agentFound') }}</h3>
-    <p v-if="!view.found.length" class="mut">{{ t('agentFoundNone') }}</p>
-    <div v-for="f in view.found" :key="f.url" class="li">
+    <h3 v-if="purpose !== 'company'">{{ t('agentFound') }}</h3>
+    <p v-if="purpose !== 'company' && !view.found.length" class="mut">{{ t('agentFoundNone') }}</p>
+    <div v-for="f in purpose === 'company' ? [] : view.found" :key="f.url" class="li">
       <span><b>{{ f.title || f.url }}</b><br /><span class="mut">{{ f.note }}</span></span>
       <button @click="act('/take', { url: f.url }, t('agentTaken'))">{{ t('agentTake') }}</button>
     </div>

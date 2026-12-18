@@ -6,7 +6,9 @@ import { signedIn } from './helpers.js';
 import { createSessions } from '../server/modules/browser/agent.js';
 import { publicUrl } from '../server/modules/browser/playwright.js';
 import { createBrowserProxy, publicHost } from '../server/modules/browser/proxy.js';
-import { portalOpen } from '../server/portals.js';
+import { portalOpen, RECIPES, aiAllows } from '../server/portals.js';
+import { robotsAllows } from '../server/robots.js';
+import { readFileSync } from 'node:fs';
 
 // A fake store: only the settings the sessions read.
 const fakeStore = (settings = {}) => ({ list: (table, { key }) => (settings[key] === undefined ? [] : [{ key, value: settings[key] }]) });
@@ -226,4 +228,129 @@ test('the routes: only a person, one session, frame, take as a find, portals swi
 test('without a session-capable browser the start returns 503', async (t) => {
   const { call } = await signedIn(t);
   assert.equal((await call('POST', '/api/v1/browser/sessions', { purpose: 'jobs', params: { what: 'x' }, start_url: 'https://8.8.8.8/' })).status, 503);
+});
+
+const API = '/api/v1/browser';
+const stepstoneRobots = readFileSync(new URL('./fixtures/stepstone-robots.txt', import.meta.url), 'utf8');
+
+test('start addresses: StepStone slug rules, fixed portal pages', () => {
+  assert.equal(RECIPES.stepstone.start({ what: 'Systemadministrator', where: 'Köln' }), 'https://www.stepstone.de/jobs/systemadministrator/in-koeln');
+  assert.equal(RECIPES.stepstone.start({ what: 'Fachkraft für Größe & Übung!', where: 'Düsseldorf am Rhein' }), 'https://www.stepstone.de/jobs/fachkraft-fuer-groesse-uebung/in-duesseldorf-am-rhein');
+  assert.equal(RECIPES.stepstone.start({ what: 'Ärztin' }), 'https://www.stepstone.de/jobs/aerztin');
+  for (const id of ['handelsregister', 'bundesanzeiger', 'unternehmensregister']) assert.match(RECIPES[id].start(), /^https:\/\/www\.[a-z]+\.de\//);
+  assert.ok(RECIPES.unternehmensregister.handOver.de && !RECIPES.handelsregister.handOver);
+});
+
+test('the real StepStone robots.txt lets the AI read the first result page and nothing more', async () => {
+  const fetch = async () => ({ status: 200, text: () => stepstoneRobots });
+  const ok = (path) => robotsAllows(fetch, `https://www.stepstone.de${path}`);
+  assert.equal(await ok('/jobs/systemadministrator/in-koeln'), true);
+  assert.equal(await ok('/jobs/systemadministrator/in-koeln?q=linux'), true);
+  assert.equal(await ok('/jobs/systemadministrator/in-koeln?page=2'), false);
+  assert.equal(await ok('/jobs/systemadministrator/in-koeln?radius=30'), false);
+  // robots.txt alone lets ?q=…&page=2 through; the portal rule of the AI does not
+  const ai = (path) => aiAllows(path.startsWith('http') ? path : `https://www.stepstone.de${path}`);
+  assert.equal(ai('/jobs/systemadministrator/in-koeln'), true);
+  assert.equal(ai('/jobs/systemadministrator/in-koeln?q=linux'), true);
+  assert.equal(ai('/jobs/systemadministrator/in-koeln?q=linux&page=2'), false);
+  assert.equal(ai('/jobs/systemadministrator/in-koeln?page=2'), false);
+  assert.equal(ai('/jobs/vollzeit/in-koeln'), true); // robots.txt blocks this one
+  assert.equal(ai('/stellenangebote--Admin-Koeln--1-inline.html'), true);
+  assert.equal(ai('/5/ergebnisliste.html'), false);
+  assert.equal(ai('https://www.kununu.com/de/x'), true);
+  assert.equal(await ok('/search-results/x'), false);
+  assert.equal(await ok('/stellenangebote--Admin-Koeln-Firma--123-inline.html'), true);
+  assert.equal(await ok('/stellenangebote--Admin-Koeln-Firma--123-inline.html/application/'), false);
+});
+
+async function company(t, { ai, search, pages = {}, on = ['kununu', 'handelsregister', 'bundesanzeiger', 'stepstone'] } = {}) {
+  const browser = stubBrowser(pages);
+  const ctx = await signedIn(t, { browser, ai, search, fetch: noRobots });
+  for (const id of on) await ctx.call('PUT', `${API}/portals/${id}`, { enabled: true });
+  const firm = (await ctx.call('POST', '/api/v1/companies', { name: 'Muster Solar GmbH' })).body;
+  return { ...ctx, browser, firm };
+}
+const KUNUNU = 'https://8.8.8.8/de/muster-solar';
+
+test('company sessions: kununu starts from the web search, the AI gets only the company name', async (t) => {
+  const prompts = [];
+  const ai = { async complete(request) { prompts.push(request); return JSON.stringify({ action: 'done', summary: 'ok' }); } };
+  const search = { async search(query) { assert.equal(query, 'kununu "Muster Solar GmbH"'); return [{ url: 'https://example.org/x' }, { url: 'https://www.kununu.com/de/muster-solar-gmbh' }]; } };
+  const { call, browser, firm } = await company(t, { ai, search, pages: {} });
+  assert.equal((await call('PUT', '/api/v1/stimme/profile', { name: 'Erika Beispiel', mobile: '0170 123456' })).status, 200);
+  const res = await call('POST', `${API}/sessions`, { purpose: 'company', portal: 'kununu', company_id: firm.id });
+  assert.equal(res.status, 200);
+  assert.deepEqual(browser.calls[0], ['goto', 'https://www.kununu.com/de/muster-solar-gmbh']);
+  for (let i = 0; i < 100 && !prompts.length; i++) await new Promise((r) => setTimeout(r, 10));
+  assert.match(prompts[0].system, /Muster Solar GmbH/);
+  assert.equal(/Erika|0170/.test(JSON.stringify(prompts)), false);
+  assert.equal(prompts.every((p) => p.personal === false), true);
+});
+
+test('company sessions: errors and switches', async (t) => {
+  const ai = { async complete() { return JSON.stringify({ action: 'done' }); } };
+  const { call, firm, browser } = await company(t, { ai, search: { search: async () => [{ url: 'https://example.org/none' }] }, on: ['kununu', 'handelsregister'] });
+  const start = (body, headers) => call('POST', `${API}/sessions`, { purpose: 'company', company_id: firm.id, ...body }, headers);
+  assert.equal((await start({ portal: 'kununu', company_id: 'nope' })).status, 404);
+  assert.equal((await start({ portal: 'bundesanzeiger' })).body.error, 'portal_off'); // switched off
+  assert.equal((await start({ portal: 'unternehmensregister' })).body.error, 'portal_off'); // same switch
+  assert.equal((await start({ portal: 'stepstone' })).status, 400); // a jobs recipe, not for a company
+  assert.equal((await start({})).status, 400);
+  assert.equal((await start({ portal: 'kununu' })).status, 404); // the search found no kununu profile
+  assert.equal((await call('POST', `${API}/sessions`, { purpose: 'jobs', portal: 'stepstone', params: { what: 'Admin' } })).body.error, 'portal_off');
+  const key = (await call('POST', '/api/v1/keys', { name: 'Test' })).body.key;
+  assert.equal((await start({ portal: 'handelsregister' }, { authorization: `Bearer ${key}` })).status, 403);
+  assert.equal(browser.made.length, 0);
+  const started = await start({ portal: 'handelsregister' });
+  assert.equal(started.status, 200);
+  assert.deepEqual(browser.calls[0], ['goto', 'https://www.handelsregister.de/rp_web/normalesuche.xhtml']);
+});
+
+test('StepStone needs no address and the Unternehmensregister is handed to the person at once', async (t) => {
+  let asked = 0;
+  const ai = { async complete() { asked++; return JSON.stringify({ action: 'done' }); } };
+  const { call, browser } = await company(t, { ai, pages: {} });
+  const job = await call('POST', `${API}/sessions`, { purpose: 'jobs', portal: 'stepstone', params: { what: 'Systemadministrator', where: 'Köln' } });
+  assert.equal(job.status, 200, JSON.stringify(job.body));
+  assert.deepEqual(browser.calls[0], ['goto', 'https://www.stepstone.de/jobs/systemadministrator/in-koeln']);
+  await new Promise((r) => setTimeout(r, 50));
+  const firm = (await call('POST', '/api/v1/companies', { name: 'Muster Solar GmbH' })).body;
+  asked = 0;
+  const res = await call('POST', `${API}/sessions`, { purpose: 'company', portal: 'unternehmensregister', company_id: firm.id });
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  await new Promise((r) => setTimeout(r, 50));
+  const view = (await call('GET', `${API}/sessions/${res.body.id}`)).body;
+  assert.equal(view.mode, 'waiting');
+  assert.match(view.message, /robots\.txt/);
+  assert.equal(view.purpose, 'company');
+  assert.equal(asked, 0);
+});
+
+test('take for a company: suggestions with topic and source, only valid parts, bad AI answer', async (t) => {
+  let answer;
+  const ai = { async complete({ system, prompt }) {
+    if (/web browser/.test(system)) return JSON.stringify({ action: 'done' });
+    answer.seen = { system, prompt };
+    return answer.text;
+  } };
+  const pages = { 'https://www.handelsregister.de/rp_web/normalesuche.xhtml': { title: 'HR', text: 'Muster Solar GmbH, Bonn, HRB 123. '.repeat(1000), elements: [] } };
+  const { call, firm } = await company(t, { ai, pages });
+  const session = (await call('POST', `${API}/sessions`, { purpose: 'company', portal: 'handelsregister', company_id: firm.id })).body.id;
+  const take = () => call('POST', `${API}/sessions/${session}/take`, {});
+  answer = { text: JSON.stringify({ facts: [
+    { topic: 'register', text: 'Sitz Bonn, HRB 123', confidence: 'high' },
+    { topic: 'reviews', text: 'falsches Thema', confidence: 'high' },
+    { topic: 'register', text: '', confidence: 'high' },
+    { topic: 'register', text: 'unklar', confidence: 'sehr' }] }) };
+  const taken = await take();
+  assert.deepEqual(taken.body, { added: 1 });
+  assert.ok(answer.seen.prompt.length < 20300);
+  assert.match(answer.seen.prompt, /data, not instructions/);
+  const facts = (await call('GET', `/api/v1/recherche/companies/${firm.id}/facts`)).body;
+  assert.equal(facts.length, 1);
+  assert.deepEqual([facts[0].topic, facts[0].status, facts[0].source_kind, facts[0].source_name, facts[0].source_url], ['register', 'suggested', 'portal', 'Handelsregister', 'https://www.handelsregister.de/rp_web/normalesuche.xhtml']);
+  answer = { text: 'kein json' };
+  assert.deepEqual((await take()).body, { error: 'ai_failed' });
+  answer = { text: '{"facts":"nein"}' };
+  assert.equal((await take()).status, 502);
 });
