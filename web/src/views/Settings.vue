@@ -3,6 +3,7 @@ import { reactive, ref, onMounted } from 'vue';
 import { api, session } from '../api.js';
 import { t, fmt, lang } from '../i18n.js';
 import Ai from './Ai.vue';
+import Segmented from '../Segmented.vue';
 
 const emit = defineEmits(['changed']);
 const settings = reactive({ language: 'de', app_url: '' });
@@ -31,7 +32,7 @@ async function run(action) {
     await action();
     await load();
   } catch (e) {
-    message.value = e.status === 429 ? t('locked') : e.status === 401 ? t('wrong') : e.message;
+    message.value = e.status === 429 ? t('locked') : e.status === 401 ? t('wrong') : e.text;
   }
 }
 
@@ -81,10 +82,11 @@ async function logout() {
 <template>
   <h1>{{ t('settings') }}</h1>
   <p role="status">{{ message }}</p>
-  <div class="row">
+  <div class="row grid">
     <form class="card" @submit.prevent="save">
-      <label>{{ t('language') }} <select v-model="settings.language"><option value="de">Deutsch</option><option value="en">English</option></select></label>
+      <Segmented v-model="settings.language" :label="t('language')" :options="[{ value: 'de', label: 'Deutsch' }, { value: 'en', label: 'English' }]" />
       <label>{{ t('appUrl') }} <input v-model="settings.app_url" type="url" placeholder="https://jobs.example.org" /></label>
+      <small class="mut">{{ t('appUrlHint') }}</small>
       <button class="p">{{ t('save') }}</button>
       <template v-if="appQr">
         <p><img :src="appQr" :alt="t('appQrAlt')" width="180" height="180" /></p>
@@ -94,6 +96,9 @@ async function logout() {
     <Ai />
     <section class="card">
       <h3>{{ t('webSearch') }}</h3>
+      <p class="mut">{{ t('webSearchHint') }}</p>
+      <details class="adv">
+      <summary>{{ t('advanced') }}</summary>
       <form @submit.prevent="saveSearch">
         <label>{{ t('searxngUrl') }} <input v-model.trim="searchSettings.searxng_url" type="url" placeholder="http://192.168.1.10:8080" /></label>
         <label><input v-model="searchSettings.duckduckgo" type="checkbox" /> {{ t('duckduckgoFallback') }}</label>
@@ -106,13 +111,18 @@ async function logout() {
       <p v-if="searchMessage" role="alert">{{ searchMessage }}</p>
       <p v-if="searchResults && !searchResults.length">{{ t('searchEmpty') }}</p>
       <ul v-if="searchResults?.length"><li v-for="hit in searchResults" :key="hit.url"><a :href="hit.url" target="_blank" rel="noopener noreferrer">{{ hit.title || hit.url }}</a> · {{ hit.provider }}</li></ul>
+      </details>
     </section>
     <section class="card">
       <h3>{{ t('modules') }}</h3>
+      <p class="mut">{{ t('modulesHint') }}</p>
       <label v-for="m in modules.filter((x) => !x.alwaysOn)" :key="m.id" class="li check">{{ t(m.id) }} <input type="checkbox" :checked="m.enabled" @change="toggle(m)" /></label>
     </section>
     <section class="card">
       <h3>{{ t('apiKeys') }}</h3>
+      <p class="mut">{{ t('apiKeysHint') }}</p>
+      <details class="adv" :open="!!newKey">
+      <summary>{{ t('advanced') }}</summary>
       <p v-if="newKey">{{ t('keyOnce') }}<br /><code>{{ newKey }}</code></p>
       <div v-for="k in keys" :key="k.id" class="li">
         <span><b>{{ k.name }}</b><br /><span class="mut">{{ k.prefix }}… <template v-if="k.last_used_at">· {{ t('lastUsed') }} {{ fmt(k.last_used_at) }}</template></span></span>
@@ -121,6 +131,7 @@ async function logout() {
       <form class="inline" @submit.prevent="createKey">
         <input v-model="keyName" required :aria-label="t('keyName')" :placeholder="t('keyName')" /> <button>{{ t('create') }}</button>
       </form>
+      </details>
     </section>
     <section v-if="!session.status.desktop" class="card">
       <h3>{{ t('reenroll') }}</h3>

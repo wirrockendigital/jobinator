@@ -20,7 +20,7 @@ async function submit() {
     }
     session.status = await api('/auth/status');
   } catch (e) {
-    error.value = e.status === 429 ? t('locked') : e.status === 401 ? t('wrong') : e.message;
+    error.value = e.status === 429 ? t('locked') : e.status === 401 ? t('wrong') : e.text;
     form.totp = '';
   }
 }

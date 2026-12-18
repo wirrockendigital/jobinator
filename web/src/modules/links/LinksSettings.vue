@@ -18,7 +18,7 @@ async function action(fn) {
   error.value = '';
   message.value = '';
   try { await fn(); }
-  catch (e) { error.value = text(e.message); }
+  catch (e) { error.value = e.text; }
   finally { busy.value = false; }
 }
 async function load() {
@@ -49,6 +49,7 @@ const poll = () => action(async () => {
     <h3>{{ t('linksSettings') }}</h3>
     <p v-if="error" role="alert">{{ error }}</p>
     <p v-if="message" role="status">{{ message }}</p>
+    <p class="mut">{{ t('shlinkHint') }}</p>
     <form @submit.prevent="save">
       <label>{{ t('linkShlinkUrl') }} <input v-model.trim="form.url" type="url" required maxlength="2048" /></label>
       <label>{{ t('linkDomain') }} <input v-model.trim="form.domain" maxlength="253" /></label>
@@ -62,6 +63,9 @@ const poll = () => action(async () => {
     </form>
     <p v-if="state?.last_poll_at" class="mut">{{ t('linkLastPoll') }} {{ formatRun(state.last_poll_at) }}</p>
     <p v-if="state?.last_error" role="alert">{{ text(state.last_error) }}</p>
-    <p class="mut">{{ t('linkKeyHelp') }} <code>shlink api-key:generate --author-only</code></p>
+    <details class="adv">
+      <summary>{{ t('advanced') }}</summary>
+      <p class="mut">{{ t('linkKeyHelp') }} <code>shlink api-key:generate --author-only</code></p>
+    </details>
   </section>
 </template>

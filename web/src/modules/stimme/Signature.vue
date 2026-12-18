@@ -14,7 +14,7 @@ async function run(action) {
   try {
     current.value = (await action()).id;
   } catch (e) {
-    message.value = e.message;
+    message.value = e.text;
   }
 }
 onMounted(() => run(() => api('/stimme/signature')));

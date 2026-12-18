@@ -9,7 +9,7 @@ import { t } from '../../i18n.js';
 <template>
   <h1>{{ t('stimme') }}</h1>
   <Profile />
-  <div class="row">
+  <div class="row grid">
     <Evidence />
     <Photos />
     <Signature />

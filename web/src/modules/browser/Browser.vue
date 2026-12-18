@@ -3,6 +3,7 @@ import { reactive, ref } from 'vue';
 import { api } from '../../api.js';
 import { t } from '../../i18n.js';
 import { bookmarklet } from './bookmarklet.js';
+import Segmented from '../../Segmented.vue';
 
 const link = bookmarklet(location.origin);
 
@@ -48,7 +49,7 @@ async function take() {
           <label>{{ t('browserTitle') }} <input v-model="form.title" required maxlength="500" /></label>
           <label>{{ t('browserCompany') }} <input v-model="form.company_name" maxlength="500" /></label>
           <label>{{ t('browserLocation') }} <input v-model="form.location" maxlength="500" /></label>
-          <label>{{ t('browserRemote') }} <select v-model="form.remote"><option value="">{{ t('browserUnspecified') }}</option><option value="onsite">{{ t('browserOnsite') }}</option><option value="hybrid">Hybrid</option><option value="remote">Remote</option></select></label>
+          <Segmented v-model="form.remote" :label="t('browserRemote')" :options="[{ value: '', label: t('browserUnspecified') }, { value: 'onsite', label: t('browserOnsite') }, { value: 'hybrid', label: 'Hybrid' }, { value: 'remote', label: 'Remote' }]" />
           <label>{{ t('browserDescription') }} <textarea v-model="form.description" maxlength="30000" rows="8" /></label>
           <button class="p" :disabled="busy">{{ t('browserTake') }}</button>
         </form>
@@ -60,8 +61,11 @@ async function take() {
       <!-- to be dragged: a click here would be blocked by the app's own content policy -->
       <p><a class="btn" :href="link" draggable="true" @click.prevent>→ Jobinator</a></p>
       <p>{{ t('bookmarkBrowsers') }}</p>
-      <p>{{ t('bookmarkIos') }}</p>
-      <label>{{ t('bookmarkCode') }} <textarea readonly rows="3" :value="link" @focus="$event.target.select()" /></label>
+      <details class="adv">
+        <summary>{{ t('bookmarkPhone') }}</summary>
+        <p>{{ t('bookmarkIos') }}</p>
+        <label>{{ t('bookmarkCode') }} <textarea readonly rows="3" :value="link" @focus="$event.target.select()" /></label>
+      </details>
       <p class="mut">{{ t('bookmarkLogin') }}</p>
     </section>
   </div>

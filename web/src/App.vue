@@ -7,20 +7,37 @@ import Auth from './views/Auth.vue';
 import Application from './views/Application.vue';
 import Settings from './views/Settings.vue';
 import Editor from './views/Editor.vue';
+import NewApplication from './views/NewApplication.vue';
+import TopBar from './TopBar.vue';
 import { guard } from './guard.js';
 
 const ICONS = {
   today: 'M3 11l9-8 9 8M5 10v10h14V10',
   applications: 'M3 9a2 2 0 012-2h14a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2zM8 7V5a2 2 0 012-2h4a2 2 0 012 2v2M3 13h18',
-  stimme: 'M12 3a3 3 0 013 3v5a3 3 0 01-6 0V6a3 3 0 013-3zM5 11a7 7 0 0014 0M12 18v3',
+  find: 'M11 4a7 7 0 100 14 7 7 0 000-14M16 16l5 5',
+  docs: 'M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6',
+  mail: 'M3 6h18v12H3zM3 7l9 7 9-7',
   settings: 'M4 7h10M18 7h2M4 17h2M10 17h10M16 5a2 2 0 100 4 2 2 0 000-4M8 15a2 2 0 100 4 2 2 0 000-4',
+  more: 'M5 12h.01M12 12h.01M19 12h.01',
+  stimme: 'M12 4a4 4 0 100 8 4 4 0 000-8M4 21a8 8 0 0116 0',
 };
+// areas in their order, with the order of their pages; others follow as their module lists them
+const NAV = {
+  today: ['today'],
+  applications: ['table', 'pipeline', 'calendar', 'stats', 'evidence', 'meetings'],
+  find: ['radar', 'scout', 'targets', 'browser'],
+  docs: ['templates', 'attachments', 'stimme'],
+  mail: ['inbox'],
+  settings: ['settings'],
+};
+const PHONE = ['today', 'applications', 'find', 'mail']; // bottom bar; everything else is under "more"
 
 const hash = ref(location.hash);
 addEventListener('hashchange', (event) => {
   // a view with unsaved work may refuse to be left: put its address back
   if (!guard.ok()) return history.replaceState(null, '', new URL(event.oldURL).hash || location.pathname);
   hash.value = location.hash;
+  document.querySelector('#more:popover-open')?.hidePopover();
 });
 const route = computed(() => hash.value.replace(/^#\/?/, '').split('/'));
 
@@ -49,12 +66,16 @@ const current = computed(() => {
   const view = views.value.find((v) => v.id === id);
   return view ? { ...view, arg } : views.value[0];
 });
-const areas = computed(() => ['today', 'applications', 'stimme', 'settings']
-  .map((id) => ({ id, views: views.value.filter((v) => v.area === id) }))
-  .filter((a) => a.views.length));
-const sub = computed(() => areas.value.find((a) => a.id === current.value.area)?.views.filter((v) => !v.hidden) ?? []);
-// on a phone the sub navigation scrolls sideways: keep the open entry in sight
-watch([current, sub], () => document.querySelector('.sub a.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }), { flush: 'post' });
+const areas = computed(() => Object.entries(NAV).map(([id, order]) => {
+  const at = (v) => (order.indexOf(v.id) + 1) || order.length + 1;
+  return { id, views: views.value.filter((v) => v.area === id && !v.hidden).sort((a, b) => at(a) - at(b)) };
+}).filter((a) => a.views.length));
+const sub = computed(() => areas.value.find((a) => a.id === current.value.area)?.views ?? []);
+const rest = computed(() => areas.value.filter((a) => !PHONE.includes(a.id)));
+const capture = computed(() => {
+  const view = ['browser', 'radar'].find((id) => views.value.some((v) => v.id === id));
+  return view ? `#/${view}` : '';
+});
 </script>
 
 <template>
@@ -62,17 +83,32 @@ watch([current, sub], () => document.querySelector('.sub a.on')?.scrollIntoView(
   <template v-else-if="enabled">
     <nav class="rail" :aria-label="t('areas')">
       <div class="logo" title="Jobinator 3000" aria-hidden="true">j3</div>
-      <a v-for="a in areas" :key="a.id" :href="`#/${a.views[0].id}`" :title="t(a.id)" :aria-label="t(a.id)"
-        :class="{ on: a.id === current.area, bottom: a.id === 'settings' }" :aria-current="a.id === current.area ? 'page' : undefined">
+      <a v-for="a in areas" :key="a.id" :href="`#/${a.views[0].id}`"
+        :class="{ on: a.id === current.area, bottom: a.id === 'settings', wide: !PHONE.includes(a.id) }" :aria-current="a.id === current.area ? 'page' : undefined">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="ICONS[a.id]" /></svg>
+        <span :class="{ wide: a.id === 'find' }">{{ t(`nav_${a.id}`) }}</span>
+        <span v-if="a.id === 'find'" class="narrow">{{ t('nav_findShort') }}</span>
       </a>
+      <button type="button" class="more" :class="{ on: !PHONE.includes(current.area) }" popovertarget="more">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="ICONS.more" /></svg><span>{{ t('more') }}</span>
+      </button>
     </nav>
-    <aside v-if="sub.length > 1" class="sub">
-      <b>{{ t(current.area) }}</b>
-      <a v-for="v in sub" :key="v.id" :href="`#/${v.id}`" :class="{ on: v.id === current.id }">{{ t(v.id) }}</a>
+    <nav id="more" popover :aria-label="t('more')">
+      <template v-for="a in rest" :key="a.id">
+        <b>{{ t(`nav_${a.id}`) }}</b>
+        <a v-for="v in a.views" :key="v.id" :href="`#/${v.id}`" :class="{ on: v.id === current.id }">{{ t(v.id) }}</a>
+      </template>
+    </nav>
+    <aside v-if="sub.length > 1" class="sub" :class="{ wide: !PHONE.includes(current.area) }">
+      <b>{{ t(`nav_${current.area}`) }}</b>
+      <a v-for="v in sub" :key="v.id" :href="`#/${v.id}`" :class="{ on: v.id === current.id }">
+        <svg v-if="v.id === 'stimme'" viewBox="0 0 24 24" aria-hidden="true"><path :d="ICONS.stimme" /></svg>{{ t(v.id) }}
+      </a>
     </aside>
     <main>
+      <TopBar v-if="current.id !== 'editor'" :capture="capture" />
       <component :is="current.component" :key="current.id + (current.arg ?? '')" :arg="current.arg" :studio-enabled="enabled.includes('studio')" :postfach-enabled="enabled.includes('postfach')" :links-enabled="enabled.includes('links')" :gespraeche-enabled="enabled.includes('gespraeche')" @changed="load" />
     </main>
+    <NewApplication />
   </template>
 </template>
