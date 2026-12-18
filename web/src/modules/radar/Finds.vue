@@ -21,9 +21,9 @@ const agent = ref(null); // the form for the AI browser: what, where, and where 
 const stepstone = ref(false); // StepStone is switched on
 const agentError = ref('');
 async function openAgent() {
-  const wishes = await api('/radar/wishes').catch(() => null);
+  const first = (await api('/radar/profiles').catch(() => [])).find((p) => p.active);
   stepstone.value = (await api('/browser/portals').catch(() => [])).some((p) => p.id === 'stepstone' && p.enabled);
-  agent.value = { what: wishes?.keywords?.[0] ?? '', where: wishes?.locations?.[0] ?? '', url: '', via: stepstone.value ? 'stepstone' : 'url' };
+  agent.value = { what: first?.keywords?.[0] ?? '', where: first?.locations?.[0] ?? '', url: '', via: stepstone.value ? 'stepstone' : 'url' };
 }
 async function startAgent() {
   agentError.value = '';

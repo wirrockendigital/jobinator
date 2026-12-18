@@ -10,7 +10,7 @@ import { getSettings, setSetting, httpError, today } from '../../records.js';
 import { robotsAllows } from '../../robots.js';
 import { portals } from '../scout/research.js';
 import { fenced } from '../stimme/cv.js';
-import { wishesProfile } from '../radar/index.js';
+import { personalWishes } from '../radar/index.js';
 import { entgelt } from './entgelt.js';
 import { addFacts, TOPICS, CONFIDENCE } from './facts.js';
 
@@ -195,9 +195,9 @@ export function routes(app, ctx) {
   (request) => view(store.update(FACTS, row(FACTS, request.params.id).id, request.body)));
 
   app.get('/applications/:id/salary', { schema }, (request) => {
-    row('applications', request.params.id);
-    const p = wishesProfile(store);
-    const min = p?.salary_min ?? null, max = JSON.parse(p?.wishes ?? '{}').salary_target ?? null;
+    const application = row('applications', request.params.id);
+    const jobProfile = application.job_profile_id ? store.get('radar_profiles', application.job_profile_id) : null;
+    const min = jobProfile?.salary_min ?? null, max = personalWishes(store).salary_target;
     return { facts: store.list(FACTS, { application_id: request.params.id, topic: 'salary' }).map(view), wish: min === null && max === null ? null : { min, max } };
   });
 

@@ -86,7 +86,7 @@ const current = computed(() => {
   if (id === 'application') return { id, area: 'applications', component: Application, arg, step: route.value[2] };
   if (id === 'studio' && arg === 'edit') return { id: 'editor', area: 'editor', component: Editor, arg: route.value[2] };
   const view = views.value.find((v) => v.id === id);
-  return view ? { ...view, arg } : views.value[0];
+  return view ? { ...view, arg, step: route.value[2] } : views.value[0];
 });
 const areas = computed(() => Object.entries(NAV).map(([id, order]) => {
   const at = (v) => (order.indexOf(v.id) + 1) || order.length + 1;

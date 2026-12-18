@@ -38,6 +38,15 @@ const getProfile = (store) => {
 };
 const evidence = (store) => store.list('stimme_evidence').map(({ id, statement, source, file_id, hidden }) => ({ id, statement, source, file_id, hidden: hidden ? 1 : 0 }));
 
+/** A station or project the AI may mention: not hidden itself, and a project not of a hidden station. Else null. */
+export function visibleEntry(store, id) {
+  const station = store.get('stimme_stations', id);
+  if (station) return station.hidden ? null : station;
+  const project = store.get('stimme_projects', id);
+  if (!project || project.hidden) return null;
+  return project.station_id && store.get('stimme_stations', project.station_id)?.hidden ? null : project;
+}
+
 /** Profile and evidence as plain text for a prompt. No contact or birth data: templates fill those locally. */
 export function profileForAi(store) {
   const all = getProfile(store);
@@ -45,11 +54,9 @@ export function profileForAi(store) {
   const p = Object.fromEntries(Object.entries(all).map(([f, v]) => [f, all.visibility[f] === 'private' ? (Array.isArray(v) ? [] : '') : v]));
   const shown = (x) => !x.hidden;
   const proofs = evidence(store).filter(shown);
-  const everyJob = stations(store);
-  const jobs = everyJob.filter(shown);
+  const jobs = stations(store).filter(shown);
   // a project of a hidden station is hidden with it (it would otherwise turn up as a project without a station)
-  const hiddenJobs = new Set(everyJob.filter((s) => !shown(s)).map((s) => s.id));
-  const projects = store.list('stimme_projects').filter((x) => shown(x) && !hiddenJobs.has(x.station_id));
+  const projects = store.list('stimme_projects').filter((x) => visibleEntry(store, x.id));
   if (!p.name && !p.headline && !p.cv_facts && !p.usp && !p.roles.length && !proofs.length && !jobs.length) return '';
   const lines = (title, value) => (value ? [`## ${title}`, value, ''] : []);
   const project = (x) => `  - Project: ${[x.title, x.role, x.team_size && `team of ${x.team_size}`, x.tech && `tech: ${x.tech}`, x.result && `result: ${x.result}`, x.description].filter(Boolean).join('; ')}`;

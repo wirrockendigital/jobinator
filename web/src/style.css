@@ -98,7 +98,7 @@ textarea{resize:vertical}label>input[type=range],label>input[type=file]{display:
 .pad{width:100%;cursor:crosshair;touch-action:none}
 
 @media(min-width:701px){.kan{grid-auto-flow:unset;grid-template-columns:repeat(5,minmax(150px,1fr));grid-auto-columns:unset}.col{max-height:calc(100vh - 165px);overflow-y:auto}}
-.tabs{display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap}.tabs .on{border-color:var(--acc);color:var(--acc);font-weight:600}
+.tabs{display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap}.tabs a{border:1px solid var(--line);border-radius:8px;padding:.35rem .6rem;color:inherit;background:var(--card);text-decoration:none}.tabs .on{border-color:var(--acc);color:var(--acc);font-weight:600}
 /* today */
 .work{flex:2}.work .li>svg{width:22px;height:22px;flex:none;fill:none;stroke:var(--acc);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .work .li>span{flex:1 1 12em;min-width:0;hyphens:manual}.work .tag{font-weight:700}.work .btn{flex:none}

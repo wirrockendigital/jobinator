@@ -58,7 +58,7 @@ async function load() {
   const profile = plist.find((p) => p.id === a.job_profile_id);
   [library.value, templates.value] = profile && props.studioEnabled ? await Promise.all([api('/studio/attachments'), api('/studio/templates')]) : [[], []];
   lead.value = profile?.cv_focus?.length ? await Promise.all([api('/stimme/stations').catch(none), api('/stimme/projects').catch(none)]).then(([st, pr]) => profile.cv_focus
-    .map((id) => st.find((x) => x.id === id) ?? pr.find((x) => x.id === id)).filter(Boolean).map((x) => x.title ?? [x.role, x.company].filter(Boolean).join(' · '))) : [];
+    .map((id) => st.find((x) => x.id === id) ?? pr.find((x) => x.id === id)).filter((x) => x && !x.hidden && !st.find((s) => s.id === x.station_id)?.hidden).map((x) => x.title ?? [x.role, x.company].filter(Boolean).join(' · '))) : [];
   profiles.value = plist;
   job.value = jobRow;
   find.value = finds.find((f) => f.application_id === a.id) ?? null;
@@ -232,9 +232,10 @@ async function remove() {
     <div class="head">
       <h1>{{ app.company_name }}<template v-if="app.job_title"> · {{ app.job_title }}</template></h1>
       <a v-if="profile" class="tag chip" :href="`#/jobprofile/${profile.id}`">{{ t('apProfile') }}: {{ profile.name }}</a>
-      <select v-else-if="profiles.length" class="pick" :aria-label="t('apPickProfile')" @change="setProfile($event.target.value)">
-        <option value="">{{ t('apPickProfile') }}</option>
-        <option v-for="p in profiles" :key="p.id" :value="p.id">{{ p.name }}</option>
+      <select v-if="profiles.length" :key="profile?.id" class="pick" :aria-label="t(profile ? 'apChangeProfile' : 'apPickProfile')" @change="setProfile($event.target.value)">
+        <option value="_" selected disabled>{{ t(profile ? 'apChangeProfile' : 'apPickProfile') }}</option>
+        <option v-for="p in profiles.filter((x) => x.id !== profile?.id)" :key="p.id" :value="p.id">{{ p.name }}</option>
+        <option v-if="profile" value="">{{ t('apNoProfile') }}</option>
       </select>
     </div>
     <p class="inline">

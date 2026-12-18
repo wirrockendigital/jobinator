@@ -14,12 +14,10 @@ import ProfilePanel from './ProfilePanel.vue';
 import ProfileDocsPanel from './ProfileDocsPanel.vue';
 import { whereText, lateralText } from './jp.js';
 
-const props = defineProps({ arg: { type: String, default: '' }, gespraecheEnabled: Boolean });
+const props = defineProps({ arg: { type: String, default: '' }, step: { type: String, default: '' }, gespraecheEnabled: Boolean });
 const studio = computed(() => modulesOn.value?.includes('studio'));
 const tabs = computed(() => ['overview', 'finds', 'applications', ...(studio.value ? ['samples'] : [])]);
-const tab = ref(location.hash.split('/')[3]);
-if (!tabs.value.includes(tab.value)) tab.value = 'overview';
-const go = (name) => { tab.value = name; history.replaceState(null, '', `#/jobprofile/${props.arg}/${name}`); }; // no page change: only the tab
+const tab = computed(() => (tabs.value.includes(props.step) ? props.step : 'overview')); // the tab is in the address, so "Back" works
 
 const p = ref(null), missing = ref(false), error = ref('');
 const finds = ref(null), names = ref({ templates: [], focus: [] });
@@ -47,7 +45,7 @@ async function remove() {
   if (!confirm(t('jpDeleteQ'))) return;
   await api(`/radar/profiles/${p.value.id}`, { method: 'DELETE' }).then(() => { location.hash = '#/jobprofiles'; }, (e) => { error.value = e.text; });
 }
-const main = computed(() => ({ overview: [t('jpEdit'), () => edit()], applications: [t('jpNewApp'), newApplication], samples: [t('jpAssign'), assign] })[tab.value]);
+const main = computed(() => ({ overview: [t('jpEdit'), () => edit()], finds: [t('jpAddOwn'), () => { location.hash = '#/radar/add'; }], applications: [t('jpNewApp'), newApplication], samples: [t('jpAssign'), assign] })[tab.value]);
 const template = computed(() => names.value.templates.find((x) => x.id === p.value.template_id)?.name);
 const focus = computed(() => p.value.cv_focus.map((id) => names.value.focus.find(([x]) => x === id)?.[1]).filter(Boolean));
 const salary = computed(() => p.value.salary_min && `${t('set_from')} ${p.value.salary_min.toLocaleString('de-DE')} € / ${t('set_year')}`);
@@ -71,7 +69,7 @@ const kpis = computed(() => [[p.value.counts.finds, 'jpKpiFinds'], [p.value.coun
       <p v-if="p.description" class="mut desc">{{ p.description }}</p>
       <div class="kpis"><div v-for="[n, key] in kpis" :key="key" class="card kpi"><b>{{ n }}</b><span class="mut">{{ t(key) }}</span></div></div>
       <nav class="tabs" :aria-label="p.name">
-        <button v-for="name in tabs" :key="name" :class="{ on: tab === name }" :aria-pressed="tab === name" @click="go(name)">{{ t(`jpTab_${name}`) }}</button>
+        <a v-for="name in tabs" :key="name" :href="`#/jobprofile/${arg}/${name}`" :class="{ on: tab === name }" :aria-current="tab === name ? 'page' : undefined">{{ t(`jpTab_${name}`) }}</a>
       </nav>
 
       <div v-if="tab === 'overview'" class="stack">

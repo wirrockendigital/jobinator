@@ -44,6 +44,7 @@ const resize = () => (phone.value = narrow.matches);
 narrow.addEventListener('change', resize);
 onUnmounted(() => narrow.removeEventListener('change', resize));
 const shown = computed(() => apps.value?.filter((a) => (props.profileId || filter.value ? a.job_profile_id === (props.profileId || filter.value) : true)));
+const newApplication = () => { ui.newApplicationProfile = props.profileId || filter.value; ui.newApplication = true; };
 const inColumn = (column) => shown.value.filter((a) => column.statuses.includes(a.status));
 
 async function move(id, status) {
@@ -69,8 +70,8 @@ const drop = (event, column) => {
     <button v-for="p in profiles" :key="p.id" :class="{ on: filter === p.id }" :aria-pressed="filter === p.id" @click="filter = p.id">{{ p.name }} <span class="mut">{{ apps?.filter((a) => a.job_profile_id === p.id).length ?? 0 }}</span></button>
   </div>
   <p role="alert">{{ error }}</p>
-  <ListState :list="apps" :text="t('noApplications')" :failed="!!error">
-    <button class="p" @click="ui.newApplication = true">＋ {{ t('newApplication') }}</button>
+  <ListState :list="shown" :text="t(profileId || filter ? 'noApplicationsProfile' : 'noApplications')" :failed="!!error">
+    <button :class="{ p: !profileId }" @click="newApplication">＋ {{ t(profileId || filter ? 'jpNewApp' : 'newApplication') }}</button>
   </ListState>
   <div v-if="shown?.length" class="kan">
     <details v-for="column in columns" :key="column.key" class="col" :open="!phone || column.key !== 'closing' && !!inColumn(column).length" @dragover.prevent @drop.prevent="drop($event, column)">

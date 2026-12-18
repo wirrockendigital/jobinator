@@ -325,6 +325,16 @@ test('job profile: its samples start the folder, its template is preferred, its 
   assert.equal(draft.status, 201);
   assert.equal(draft.body.template_id, other.id); // no version yet: the profile's template wins over the default
   assert.match(ai.requests[0].prompt, /KERNBOTSCHAFT .*Anlagen schnell wieder zum Laufen/);
+  // a project of a hidden station is no focus for the AI
+  const station = (await call('POST', '/api/v1/stimme/stations', { kind: 'job', start: '2020-01', company: 'Muster Solar GmbH', role: 'Techniker', hidden: 1 })).body;
+  const secret = (await call('POST', '/api/v1/stimme/projects', { title: 'Geheimprojekt', station_id: station.id })).body;
+  const open = (await call('POST', '/api/v1/stimme/projects', { title: 'Offenes Projekt' })).body;
+  await call('PATCH', `/api/v1/radar/profiles/${profile.id}`, { cv_focus: [station.id, secret.id, open.id] });
+  const again = (await call('POST', '/api/v1/applications', { company_id: fresh.company_id, job_profile_id: profile.id })).body;
+  assert.equal((await call('POST', `/api/v1/studio/applications/${again.id}/draft`, {})).status, 201);
+  const prompt = ai.requests.at(-1).prompt;
+  assert.match(prompt, /SCHWERPUNKT .*Offenes Projekt/);
+  assert.ok(!prompt.includes('Geheimprojekt') && !prompt.includes('Techniker'));
   await call('PUT', `${base}/options`, { attachments: [] });
   assert.deepEqual((await call('GET', base)).body.options.attachments, []); // a choice once made stays
 });

@@ -5,7 +5,7 @@ import { createTable } from '../../db.js';
 import { httpError, setSetting, updateRecord } from '../../records.js';
 import * as docx from './docx.js';
 import * as pdf from './pdf.js';
-import { placeholders, profileForAi, defaultPhoto, signaturePng } from '../stimme/index.js';
+import { placeholders, profileForAi, visibleEntry, defaultPhoto, signaturePng } from '../stimme/index.js';
 
 export const id = 'studio';
 
@@ -250,8 +250,8 @@ export function routes(app, ctx) {
         const company = store.get('companies', application.company_id);
         // the job profile's message and the stations/projects to lead with (their names only)
         const focus = jobProfile(application.id);
-        const lead = JSON.parse(focus?.cv_focus ?? '[]').map((id) => store.get('stimme_stations', id) ?? store.get('stimme_projects', id))
-          .filter((x) => x && !x.hidden).map((x) => x.title ?? [x.role, x.company].filter(Boolean).join(' bei '));
+        const lead = JSON.parse(focus?.cv_focus ?? '[]').map((id) => visibleEntry(store, id))
+          .filter(Boolean).map((x) => x.title ?? [x.role, x.company].filter(Boolean).join(' bei '));
         const steer = [focus?.message && `KERNBOTSCHAFT (vom Nutzer, soll durchscheinen): ${focus.message}`,
           lead.length && `SCHWERPUNKT (diese Stationen und Projekte zuerst nennen): ${lead.join('; ')}`].filter(Boolean).join('\n');
         const answer = await ai.complete({

@@ -36,7 +36,7 @@ function status(id) {
   if (!x) return {};
   const none = { text: t('set_none') };
   switch (id) {
-    case 'jobprofiles': { const a = x.profiles?.filter((p) => p.active && !p.is_wishes) ?? []; return !a.length ? none : { text: `${a.length} ${t('set_active')}` }; }
+    case 'jobprofiles': { const a = x.profiles?.filter((p) => p.active) ?? []; return !a.length ? none : { text: `${a.length} ${t('set_active')}` }; }
     case 'sources': return x.sites?.length || x.ba?.length ? { text: [x.sites?.length && n(x.sites, 'set_site', 'set_sites'), x.ba?.length && n(x.ba, 'set_baOne', 'set_baMany')].filter(Boolean).join(' · ') } : none;
     case 'alerts': return { text: x.alerts?.length ? n(x.alerts, 'set_alertOne', 'set_alertMany') : t('set_none') };
     case 'ai': return { in: { ok: true, text: t('set_aiIn') }, own: { ok: true, text: t('set_aiOwn') }, out: { warn: true, text: t('set_aiOut') }, none }[aiState.value] ?? {};

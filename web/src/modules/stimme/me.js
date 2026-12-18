@@ -90,7 +90,7 @@ export function summary(id) {
     case 'nachweise': return me.attachments.length + me.evidence.length ? [`${me.attachments.length} ${t('me_attachmentsN')}, ${me.evidence.length} ${t('me_proofsN')}`] : [empty];
     case 'wuensche': {
       if (!me.wishes) return [t('me_wishesNeedRadarShort')];
-      return w.keywords?.length && w.locations?.length ? done : [`⚠ ${t('me_sum_missing')}`, true];
+      return w.salary_target || w.available_from ? done : [`⚠ ${t('me_sum_missing')}`, true];
     }
     case 'stil': {
       if (!me.templates.length) return [empty];
