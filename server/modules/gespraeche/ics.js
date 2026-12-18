@@ -13,11 +13,11 @@ export function parseDue(due) {
   return Number.isNaN(+at) ? null : `:${stamp(at)}`;
 }
 
-const stamp = (date) => date.toISOString().replace(/[-:]|\.\d+/g, '');
-const escape = (value) => String(value).replace(/[\\;,]/g, '\\$&').replace(/\r\n?|\n/g, '\\n')
+export const stamp = (date) => date.toISOString().replace(/[-:]|\.\d+/g, '');
+export const escape = (value) => String(value).replace(/[\\;,]/g, '\\$&').replace(/\r\n?|\n/g, '\\n')
   .replace(/[\x00-\x08\x0b-\x1f\x7f]/g, '');
 
-function fold(line) {
+export function fold(line) {
   let out = '', octets = 0;
   for (const char of line) { // whole code points: UTF-8 characters are never split
     const size = Buffer.byteLength(char);

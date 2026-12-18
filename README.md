@@ -10,7 +10,7 @@ Status: early development.
 
 - **Only a human sends and accepts.** No AI, API key, webhook or plugin can send an application or take over a suggestion.
 - **The AI has no tools.** What it produces (a draft, a score, a preparation) is a suggestion. Text from job ads, mails and web pages is passed to it as data.
-- **Credentials are encrypted.** Mail passwords, the Shlink key and webhook secrets are encrypted with a key file in the data folder; your login password is hashed. The TOTP secret and the LiteLLM key are protected by file permissions only, so keep the data folder private.
+- **Credentials are encrypted.** Mail passwords, the Shlink key, webhook secrets and the CalDAV/CardDAV password are encrypted with a key file in the data folder; your login password is hashed. The TOTP secret and the LiteLLM key are protected by file permissions only, so keep the data folder private.
 - **The mailbox is the application address only.** The app is not meant to read your private inbox.
 - **Job portals are never fetched.** Portal jobs arrive through their alert mails.
 
@@ -34,7 +34,7 @@ Each one can be switched on or off in Settings.
 
 | Module | What it does |
 |---|---|
-| `verwaltung` | Applications with today view, pipeline, table, calendar, follow-ups, evidence list, statistics and spreadsheet import. |
+| `verwaltung` | Applications with today view, pipeline, table, month/week calendar, follow-ups, evidence list, statistics and spreadsheet import. |
 | `stimme` | Your profile, evidence, writing style, photo and signature. |
 | `studio` | Word templates, cover letters and CVs per application, attachments and the PDF application folder. |
 | `postfach` | Mail for the application address: send by click, assign replies, or import `.eml` files. |
@@ -45,6 +45,7 @@ Each one can be switched on or off in Settings.
 | `initiativ` | Target companies, from research to the application. |
 | `links` | Your own short links per application (Shlink) and their clicks. |
 | `gespraeche` | Interviews with preparation, notes and calendar files. |
+| `dav` | One-way sync of appointments, tasks and follow-ups to a CalDAV calendar, and of contacts to a CardDAV address book (e.g. Synology). |
 | `automation` | Signed webhooks, for example to n8n. |
 | `abgleich` | Sync between this server and a paired desktop app; conflicts are kept and can be restored. |
 
@@ -105,6 +106,7 @@ All optional, set up in Settings.
 - **AI:** your own signed-in Claude Code (`claude -p`, no tools), or any OpenAI-compatible endpoint such as a LiteLLM proxy. Personal data only goes to a provider you allowed.
 - **Web search:** your own SearXNG instance; DuckDuckGo can be switched on as a fallback.
 - **Short links:** your own Shlink.
+- **Calendar and contacts:** your own CalDAV/CardDAV server (Settings → Calendar & contacts). Jobinator writes every 5 minutes and never reads changes back. The server certificate must be valid.
 - **n8n:** signed webhooks, see [docs/n8n/README.md](docs/n8n/README.md) (German).
 
 ## API and agents

@@ -69,7 +69,7 @@ test('a status change writes a history event, Wiedervorlage can be set and clear
 
   assert.equal((await call('PATCH', `/api/v1/applications/${app.id}`, { follow_up_at: '2000-01-02' })).body.follow_up_at, '2000-01-02');
   assert.equal((await call('GET', '/api/v1/verwaltung/today')).body.followups.length, 1);
-  assert.equal((await call('GET', '/api/v1/verwaltung/calendar?month=2000-01')).body.length, 1);
+  assert.equal((await call('GET', '/api/v1/verwaltung/calendar?from=2000-01-01&to=2000-01-31')).body.length, 1);
   assert.equal((await call('GET', '/api/v1/verwaltung/evidence')).body.length, 1);
   assert.deepEqual((await call('GET', '/api/v1/verwaltung/stats')).body, { total: 1, by_status: { sent: 1 } });
   assert.equal((await call('PATCH', `/api/v1/applications/${app.id}`, { follow_up_at: null })).body.follow_up_at, null);

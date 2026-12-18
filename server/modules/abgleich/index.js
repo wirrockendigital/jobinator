@@ -29,6 +29,7 @@ const OWN_TABLES = new Set(['account', 'api_keys', DEVICES]);
 // Poll state of background services, written past the change log (db.prepare UPDATE in the module): stays local.
 const LOCAL_COLUMNS = {
   automation_hooks: ['last_seq', 'last_status', 'last_sent_at', 'last_error', 'failures', 'failed_at'],
+  dav_settings: ['last_sync_at', 'last_error'],
   links_shlink: ['last_poll_at', 'last_error'],
   postfach_accounts: ['uid_validity', 'last_uid', 'last_check_at', 'last_error'],
 };

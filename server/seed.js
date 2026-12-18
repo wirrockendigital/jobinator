@@ -188,6 +188,9 @@ function fillModules(store, files, dataDir, { solar, logistik, testwerk, meeting
     prep: '## Firma\nMuster Solar plant und wartet Solaranlagen.\n\n## Wahrscheinliche Fragen\n- Welchen Ablauf hast du zuletzt verbessert? Rechnungslauf: von zwei Tagen auf zwei Stunden.\n- Wie nimmst du ein Team mit? Ticketsystem für 40 Personen.\n\n## Eigene Fragen\n- Welche Abläufe kosten heute die meiste Zeit?\n\n## Checkliste\n- Zeugnisse, Anfahrt, Arbeitsprobe' });
   store.insert('gespraeche_meetings', { task_id: meetings[1].id, application_id: meetings[1].application_id, mode: 'phone' });
 
+  // dav: an address without a password, so nothing is sent
+  store.insert('dav_settings', { url: 'https://nas.example.org:5001/caldav/erika/' });
+
   // automation: an inactive webhook; its secret is stored sealed, like the module does
   store.insert('automation_hooks', { name: 'n8n Beispiel', url: 'https://n8n.example.org/webhook/jobinator',
     events: json(['application.status', 'link.clicked']), active: false, last_seq: 0,
