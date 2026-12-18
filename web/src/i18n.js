@@ -358,6 +358,16 @@ const WORDS = {
   syncKind_verwaltung_imports: ['Import', 'Import'],
   mailConfirmOffline: ['Keine Verbindung zur Zentrale. Wurde diese Mail vielleicht schon von einem anderen Gerät gesendet? Trotzdem senden?', 'No connection to the hub. Might this email already have been sent from another device? Send anyway?'],
   mailNotSent: ['Nicht gesendet.', 'Not sent.'],
+  // application path: documents, folder, sending
+  optional: ['freiwillig', 'optional'], docNone: ['fehlt', 'missing'], docDraft: ['Entwurf', 'Draft'], docDone: ['fertig', 'ready'], edit_: ['Bearbeiten', 'Edit'],
+  fillInstead: ['oder aus Vorlage füllen', 'or fill from template'], refill: ['Aus Vorlage neu füllen', 'Fill from template again'], redraft: ['KI-Entwurf neu', 'New AI draft'],
+  toMappe: ['Weiter zur Mappe', 'On to the folder'], toSend: ['Weiter zum Senden', 'On to sending'], toLibrary: ['Zur Bibliothek', 'Open library'], topLeft: ['oben links', 'top left'],
+  checklist: ['Prüfliste', 'Checklist'], checkAccount: ['Mailkonto eingerichtet', 'Mail account set up'], checkTo: ['Empfänger', 'Recipient'],
+  checkMappe: ['Finale Mappe angehängt', 'Final folder attached'], checkLetter: ['Anschreiben fertig', 'Cover letter ready'],
+  checkOk: ['erledigt', 'done'], checkOpen: ['fehlt', 'open'], checkFix: ['Erledigen', 'Fix'], mailSendNow: ['Jetzt senden', 'Send now'],
+  followUpWeek: ['Wiedervorlage in 7 Tagen setzen', 'Set a follow-up in 7 days'], followUpSet: ['Wiedervorlage am', 'Follow-up on'],
+  followUpFailed: ['Die Wiedervorlage ließ sich nicht setzen.', 'Could not set the follow-up.'],
+  sendYourself: ['Du kannst die Bewerbung auch selbst verschicken.', 'You can also send the application yourself.'], ownSpot: ['Eigene Position', 'Custom position'],
 };
 
 export const t = (key) => WORDS[key]?.[lang.value === 'de' ? 0 : 1] ?? key;

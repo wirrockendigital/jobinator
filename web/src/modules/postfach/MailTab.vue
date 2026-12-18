@@ -13,6 +13,6 @@ function refreshAfterSend() {
 </script>
 
 <template>
-  <Thread :key="revision" :application-id="applicationId" />
   <Compose :application-id="applicationId" @sent="refreshAfterSend" />
+  <Thread :key="revision" :application-id="applicationId" />
 </template>

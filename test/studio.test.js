@@ -218,6 +218,12 @@ test('full flow: job -> AI draft -> CV -> signature -> folder PDF with certifica
     return load(...args);
   }, { times: 1 });
   assert.equal((await call('POST', `/api/v1/studio/mappen/${m.id}/signature`, place)).status, 409);
+  // a final folder makes the application ready; later stages are never touched
+  const application = `/api/v1/applications/${m.application_id}`;
+  assert.equal((await call('GET', application)).body.status, 'ready');
+  await call('PATCH', application, { status: 'offer' });
+  await call('POST', `/api/v1/studio/mappen/${m.id}/final`);
+  assert.equal((await call('GET', application)).body.status, 'offer');
   for (const part of [stamped.body, ...stamped.body.parts]) assert.equal((await call('DELETE', '/api/v1/files/' + part.file_id)).status, 409);
   for (const part of [stamped.body, ...stamped.body.parts]) assert.equal((await raw('PUT', '/api/v1/files/' + part.file_id + '/content', Buffer.from('changed'), { 'content-type': 'application/pdf' })).status, 409);
   assert.equal((await call('POST', `/api/v1/studio/mappen/${m.id}/signature`, place)).status, 409);
