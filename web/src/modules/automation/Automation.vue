@@ -2,13 +2,15 @@
 import { onMounted, reactive, ref, useTemplateRef } from 'vue';
 import { api } from '../../api.js';
 import { lang, t } from '../../i18n.js';
+import ListState from '../../ListState.vue';
 
 defineOptions({ inheritAttrs: false });
 
 const EVENTS = ['application.created', 'application.status', 'appointment.saved', 'job.found', 'link.clicked'];
 const empty = () => ({ name: '', url: '', events: [] });
 const form = reactive(empty());
-const hooks = ref([]);
+const hooks = ref(null);
+const nameField = useTemplateRef('nameField');
 const secret = ref(''), busy = ref(false), error = ref(''), message = ref('');
 const secretField = useTemplateRef('secretField');
 const formatRun = (iso) => new Date(iso).toLocaleString(lang.value === 'de' ? 'de-DE' : 'en-GB', { dateStyle: 'short', timeStyle: 'short' });
@@ -20,7 +22,7 @@ async function action(fn) {
   error.value = '';
   message.value = '';
   try { await fn(); await load(); }
-  catch (e) { error.value = e.message; }
+  catch (e) { error.value = e.text; }
   finally { busy.value = false; }
 }
 onMounted(() => action(() => {}));
@@ -52,12 +54,12 @@ function remove(hook) {
 <template>
   <h1>{{ t('automation') }}</h1>
   <p class="mut">{{ t('hookHint') }}</p>
-  <p v-if="error" role="alert">{{ t(error) }}</p>
+  <p v-if="error" role="alert">{{ error }}</p>
   <p role="status">{{ message }}</p>
-  <div class="row">
+  <div class="row grid">
     <form class="card" @submit.prevent="add">
       <h3>{{ t('hookNew') }}</h3>
-      <label>{{ t('hookName') }} <input v-model.trim="form.name" required maxlength="200" /></label>
+      <label>{{ t('hookName') }} <input ref="nameField" v-model.trim="form.name" required maxlength="200" /></label>
       <label>{{ t('hookUrl') }} <input v-model.trim="form.url" type="url" required maxlength="2000" placeholder="https://n8n.example.org/webhook/jobinator" /></label>
       <fieldset>
         <legend>{{ t('hookEvents') }}</legend>
@@ -72,7 +74,7 @@ function remove(hook) {
     </form>
     <section class="card">
       <h3>{{ t('hookList') }}</h3>
-      <p v-if="!hooks.length" class="mut">{{ t('empty') }}</p>
+      <ListState :list="hooks" :text="t('noHooks')" :failed="!!error"><button @click="nameField.focus()">{{ t('hookNew') }}</button></ListState>
       <article v-for="hook in hooks" :key="hook.id" class="hook">
         <b>{{ hook.name }}</b> <span class="tag">{{ t(hook.active ? 'sourceActive' : 'sourceInactive') }}</span>
         <div class="mut">{{ hook.url }}</div>

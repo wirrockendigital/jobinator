@@ -2,16 +2,15 @@
 import { onMounted, reactive, ref } from 'vue';
 import { api } from '../../api.js';
 import { lang, t } from '../../i18n.js';
+import ListState from '../../ListState.vue';
 
 const props = defineProps({ applicationId: String });
 
 const form = reactive({ target_url: '', label: '' });
-const links = ref([]);
+const links = ref(null);
 const visits = reactive({});
 const busy = ref(false), error = ref(''), message = ref('');
 const formatTime = (iso) => new Date(iso).toLocaleString(lang.value === 'de' ? 'de-DE' : 'en-GB', { dateStyle: 'short', timeStyle: 'short' });
-// 'HTTP 401' has no translation and is shown as it is
-const text = (code) => (t(code) === code && !code.startsWith('HTTP ') ? t('linkFailed') : t(code));
 
 async function action(fn) {
   if (busy.value) return;
@@ -19,7 +18,7 @@ async function action(fn) {
   error.value = '';
   message.value = '';
   try { await fn(); }
-  catch (e) { error.value = text(e.message); }
+  catch (e) { error.value = e.message === 'linkCopyFailed' ? t(e.message) : e.text; }
   finally { busy.value = false; }
 }
 const load = async () => { links.value = await api(`/links/links?application_id=${props.applicationId}`); };
@@ -38,7 +37,7 @@ const copy = (link) => action(async () => {
 });
 function open(event, link) {
   if (!event.target.open) return;
-  return api(`/links/links/${link.id}/visits`).then((rows) => { visits[link.id] = rows; }).catch((e) => { error.value = text(e.message); });
+  return api(`/links/links/${link.id}/visits`).then((rows) => { visits[link.id] = rows; }).catch((e) => { error.value = e.text; });
 }
 function remove(link) {
   if (!confirm(t('linkRemoveConfirm'))) return;
@@ -60,7 +59,7 @@ function remove(link) {
       <button class="p" :disabled="busy">{{ t('linkCreate') }}</button>
     </form>
     <p class="mut"><small>{{ t('linkHint') }}</small></p>
-    <p v-if="!links.length" class="mut">{{ t('empty') }}</p>
+    <ListState :list="links" :text="t('noLinks')" :failed="!!error" />
     <article v-for="link in links" :key="link.id" class="link-entry">
       <b v-if="link.label">{{ link.label }}</b>
       <div class="inline">
@@ -71,7 +70,7 @@ function remove(link) {
       <div class="mut">{{ link.target_url }}</div>
       <details @toggle="open($event, link)">
         <summary>{{ t('linkClicks') }}: {{ link.visits }}<template v-if="link.last_visit_at"> · {{ t('linkLastClick') }} {{ formatTime(link.last_visit_at) }}</template></summary>
-        <p v-if="visits[link.id] && !visits[link.id].length" class="mut">{{ t('empty') }}</p>
+        <ListState :list="visits[link.id] ?? null" :text="t('noClicks')" :failed="!!error" />
         <div v-for="visit in visits[link.id]" :key="visit.id" class="li">
           <span>{{ [visit.place, visit.browser, visit.device].filter(Boolean).join(' · ') || '–' }}</span><span class="mut">{{ formatTime(visit.at) }}</span>
         </div>

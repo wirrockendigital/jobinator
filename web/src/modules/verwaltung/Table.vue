@@ -1,20 +1,29 @@
 <script setup>
 import { ref, reactive, computed, onMounted } from 'vue';
-import { api } from '../../api.js';
-import { t, fmt, lang, STATUSES } from '../../i18n.js';
-import NewApplication from '../../views/NewApplication.vue';
+import { api, ui } from '../../api.js';
+import { t, fmt, lang, STATUSES, STATUS_GROUPS } from '../../i18n.js';
+import StatusPill from '../../StatusPill.vue';
+import ListState from '../../ListState.vue';
 
 const COLUMNS = [['company_name', 'company'], ['job_title', 'job'], ['status', 'status'], ['follow_up_at', 'followUp'], ['applied_at', 'appliedAt'], ['source', 'source']];
-const apps = ref([]);
-const filter = ref('');
+const apps = ref(null);
+const filter = ref(''); // id of a status group, '' = all
 const sort = reactive({ key: 'company_name', dir: 1 });
 const error = ref('');
-const load = async () => (apps.value = await api('/applications'));
+const load = async () => {
+  try {
+    apps.value = await api('/applications');
+  } catch (e) {
+    error.value = e.text;
+  }
+};
 onMounted(load);
 
+const chips = computed(() => [{ id: '', label: 'all', statuses: STATUSES }, ...STATUS_GROUPS]
+  .map((g) => ({ ...g, count: apps.value?.filter((a) => g.statuses.includes(a.status)).length ?? 0 })));
 const value = (a, key) => (key === 'status' ? String(STATUSES.indexOf(a.status)).padStart(2, '0') : a[key] ?? '');
-const rows = computed(() => apps.value
-  .filter((a) => !filter.value || a.status === filter.value)
+const rows = computed(() => apps.value && apps.value
+  .filter((a) => chips.value.find((c) => c.id === filter.value).statuses.includes(a.status))
   .sort((a, b) => sort.dir * value(a, sort.key).localeCompare(value(b, sort.key), lang.value)));
 
 function sortBy(key) {
@@ -26,7 +35,7 @@ async function patch(a, body) {
   try {
     await api(`/applications/${a.id}`, { method: 'PATCH', body });
   } catch (e) {
-    error.value = e.message;
+    error.value = e.text;
   }
   await load();
 }
@@ -34,13 +43,12 @@ async function patch(a, body) {
 
 <template>
   <h1>{{ t('table') }}</h1>
-  <NewApplication />
-  <label class="filter">{{ t('status') }}
-    <select v-model="filter"><option value="">{{ t('all') }}</option><option v-for="s in STATUSES" :key="s" :value="s">{{ t(s) }}</option></select>
-  </label>
+  <div class="chips" role="group" :aria-label="t('status')">
+    <button v-for="c in chips" :key="c.id" :class="{ on: filter === c.id }" :aria-pressed="filter === c.id" @click="filter = c.id">{{ t(c.label) }} <span class="mut">{{ c.count }}</span></button>
+  </div>
   <p role="alert">{{ error }}</p>
   <div class="card scroll">
-    <table>
+    <table class="cards sortable">
       <thead>
         <tr>
           <th v-for="[key, label] in COLUMNS" :key="key" :aria-sort="sort.key === key ? (sort.dir > 0 ? 'ascending' : 'descending') : 'none'">
@@ -50,17 +58,18 @@ async function patch(a, body) {
       </thead>
       <tbody>
         <tr v-for="a in rows" :key="a.id">
-          <td><a :href="`#/application/${a.id}`">{{ a.company_name }}</a></td>
+          <td><a :href="`#/application/${a.id}`"><b>{{ a.company_name }}</b></a></td>
           <td>{{ a.job_title }}</td>
-          <td><select :value="a.status" :aria-label="`${t('status')}: ${a.company_name}`" @change="patch(a, { status: $event.target.value })">
-            <option v-for="s in STATUSES" :key="s" :value="s">{{ t(s) }}</option>
-          </select></td>
-          <td><input type="date" :value="a.follow_up_at" :aria-label="`${t('followUp')}: ${a.company_name}`" @change="patch(a, { follow_up_at: $event.target.value || null })" /></td>
-          <td>{{ fmt(a.applied_at) }}</td>
-          <td>{{ a.source }}</td>
+          <td><StatusPill :status="a.status" :name="a.company_name" @change="patch(a, { status: $event })" /></td>
+          <td :data-label="t('followUp')"><input type="date" :value="a.follow_up_at" :aria-label="`${t('followUp')}: ${a.company_name}`" @change="patch(a, { follow_up_at: $event.target.value || null })" /></td>
+          <td :data-label="a.applied_at ? t('appliedAt') : undefined">{{ fmt(a.applied_at) }}</td>
+          <td :data-label="a.source ? t('source') : undefined">{{ a.source }}</td>
         </tr>
       </tbody>
     </table>
-    <p v-if="!rows.length" class="mut">{{ t('empty') }}</p>
+    <ListState :list="rows" :text="t(apps?.length ? 'noneHere' : 'noApplications')" :failed="!!error">
+      <button v-if="apps?.length" @click="filter = ''">{{ t('showAll') }}</button>
+      <button v-else class="p" @click="ui.newApplication = true">＋ {{ t('newApplication') }}</button>
+    </ListState>
   </div>
 </template>

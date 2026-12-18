@@ -2,6 +2,7 @@
 import { onMounted, onUnmounted, ref } from 'vue';
 import { api } from '../../api.js';
 import { fmt, t } from '../../i18n.js';
+import ListState from '../../ListState.vue';
 
 const status = ref('new');
 const suggestions = ref(null);
@@ -25,7 +26,7 @@ async function update(action, tab = status.value) {
     ]);
     status.value = tab;
   } catch (e) {
-    error.value = e.status === 409 ? e.message : 'scoutError';
+    error.value = e.text;
   } finally {
     busy.value = false;
   }
@@ -45,7 +46,7 @@ function search(profile) {
           running.value = null;
           await update();
         } else refreshTimer = setTimeout(refresh, 2000);
-      } catch { running.value = null; error.value = 'scoutError'; }
+      } catch (e) { running.value = null; error.value = e.text; }
     };
     refreshTimer = setTimeout(refresh, 2000);
   }, 'new');
@@ -66,7 +67,7 @@ function take(item) {
 <template>
   <div>
     <h1>{{ t('scout') }}</h1>
-    <p v-if="error" role="alert">{{ t(error) }}</p>
+    <p v-if="error" role="alert">{{ error }}</p>
     <p v-if="running" role="status">{{ t('scoutStarted') }}</p>
     <section v-if="profiles?.length" class="card" :aria-label="t('scoutProfiles')">
       <div v-for="profile in profiles" :key="profile.id" class="search-profile">
@@ -81,13 +82,13 @@ function take(item) {
         <button :disabled="busy || !!running" @click="search(profile)">{{ t('scoutRun') }}</button>
       </div>
     </section>
-    <p v-else-if="profiles" class="mut"><a href="#/scoutProfiles">{{ t('scoutNewProfile') }}</a></p>
+    <p v-else-if="profiles"><a class="btn" href="#/scoutProfiles">{{ t('scoutNewProfile') }}</a></p>
 
     <nav class="tabs" :aria-label="t('scout')">
       <button v-for="tab in tabs" :key="tab" :class="{ on: status === tab }" :aria-pressed="status === tab"
         :disabled="busy" @click="update(null, tab)">{{ t(`radar_${tab}`) }}</button>
     </nav>
-    <p v-if="suggestions?.length === 0" class="mut">{{ t('empty') }}</p>
+    <ListState :list="suggestions" :text="t('noSuggestions')" :failed="!!error"><a class="btn" href="#/scoutProfiles">{{ t('scoutProfiles') }}</a></ListState>
     <article v-for="item in suggestions" :key="item.id" class="card suggestion">
       <h3 v-if="item.status === 'taken'">{{ item.name }}</h3>
       <label v-else>{{ t('name') }} <input v-model.trim="item.name" required maxlength="500" /></label>

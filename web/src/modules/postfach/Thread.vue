@@ -2,6 +2,7 @@
 import { onMounted, ref } from 'vue';
 import { api } from '../../api.js';
 import { fmt, t } from '../../i18n.js';
+import ListState from '../../ListState.vue';
 
 const props = defineProps({ applicationId: { type: String, required: true } });
 const mails = ref(null);
@@ -10,7 +11,7 @@ const error = ref('');
 const message = ref('');
 const path = () => `/postfach/applications/${props.applicationId}`;
 const load = async () => { mails.value = await api(`${path()}/mails`); };
-onMounted(() => load().catch(() => { error.value = t('mailLoadFailed'); }));
+onMounted(() => load().catch((e) => { error.value = e.text; }));
 
 async function importEml(file) {
   if (!file || busy.value) return;
@@ -22,8 +23,8 @@ async function importEml(file) {
     message.value = t(mail.application_id === props.applicationId ? 'mailEmlSaved'
       : mail.application_id ? 'mailInOtherApplication' : 'mailStillUnassigned');
     await load();
-  } catch {
-    error.value = t('mailImportFailed');
+  } catch (e) {
+    error.value = `${t('mailImportFailed')} ${e.text}`;
   } finally {
     busy.value = false;
   }
@@ -40,7 +41,7 @@ function pick(event) {
     <h3>{{ t('mailThread') }}</h3>
     <p v-if="error" role="alert">{{ error }}</p>
     <p v-if="message" role="status">{{ message }}</p>
-    <p v-if="mails?.length === 0" class="mut">{{ t('empty') }}</p>
+    <ListState :list="mails" :text="t('noThread')" :failed="!!error" />
     <details v-for="mail in mails" :key="mail.id" class="mail">
       <summary>
         <span class="tag">{{ t(mail.direction === 'out' ? 'mailOutgoing' : 'mailIncoming') }}</span>
@@ -51,7 +52,7 @@ function pick(event) {
       <p v-if="mail.file_id"><a class="btn" :href="`/api/v1/postfach/mails/${mail.id}/eml`">{{ t('mailDownloadEml') }}</a></p>
     </details>
     <label class="drop" @dragover.prevent @drop.prevent="importEml($event.dataTransfer.files[0])">
-      {{ t('mailDrop') }}
+      {{ t('mailDrop') }} <small class="mut">{{ t('emlHint') }}</small>
       <input type="file" accept=".eml,message/rfc822" :disabled="busy" @change="pick" />
     </label>
   </section>

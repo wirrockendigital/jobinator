@@ -1,8 +1,9 @@
 <script setup>
-import { ref, onMounted } from 'vue';
-import { api } from '../../api.js';
-import { t, fmt, STATUSES } from '../../i18n.js';
-import NewApplication from '../../views/NewApplication.vue';
+import { ref, onMounted, onUnmounted } from 'vue';
+import { api, ui } from '../../api.js';
+import { t, fmt } from '../../i18n.js';
+import StatusPill from '../../StatusPill.vue';
+import ListState from '../../ListState.vue';
 
 const columns = [
   { key: 'interesting', statuses: ['new', 'interesting'] },
@@ -11,17 +12,31 @@ const columns = [
   { key: 'interview', statuses: ['interview', 'offer'] },
   { key: 'closing', statuses: ['accepted', 'rejected', 'discarded'] },
 ];
-const apps = ref([]);
+const apps = ref(null);
 const error = ref('');
-const load = async () => (apps.value = await api('/applications'));
+const load = async () => {
+  try {
+    apps.value = await api('/applications');
+  } catch (e) {
+    error.value = e.text;
+  }
+};
 onMounted(load);
+
+// on a phone the columns stand below each other and fold; on a desktop they are always open
+const narrow = matchMedia('(max-width: 700px)');
+const phone = ref(narrow.matches);
+const resize = () => (phone.value = narrow.matches);
+narrow.addEventListener('change', resize);
+onUnmounted(() => narrow.removeEventListener('change', resize));
+const inColumn = (column) => apps.value.filter((a) => column.statuses.includes(a.status));
 
 async function move(id, status) {
   error.value = '';
   try {
     await api(`/applications/${id}`, { method: 'PATCH', body: { status } });
   } catch (e) {
-    error.value = e.message;
+    error.value = e.text;
   }
   await load();
 }
@@ -34,19 +49,19 @@ const drop = (event, column) => {
 
 <template>
   <h1>{{ t('pipeline') }}</h1>
-  <NewApplication />
   <p role="alert">{{ error }}</p>
-  <div class="kan">
-    <section v-for="column in columns" :key="column.key" class="col" @dragover.prevent @drop.prevent="drop($event, column)">
-      <b>{{ t(column.key) }}</b> <span class="mut">{{ apps.filter((a) => column.statuses.includes(a.status)).length }}</span>
-      <article v-for="a in apps.filter((x) => column.statuses.includes(x.status))" :key="a.id" class="card" draggable="true" @dragstart="drag($event, a)">
+  <ListState :list="apps" :text="t('noApplications')" :failed="!!error">
+    <button class="p" @click="ui.newApplication = true">＋ {{ t('newApplication') }}</button>
+  </ListState>
+  <div v-if="apps?.length" class="kan">
+    <details v-for="column in columns" :key="column.key" class="col" :open="!phone || column.key !== 'closing' && !!inColumn(column).length" @dragover.prevent @drop.prevent="drop($event, column)">
+      <summary :tabindex="phone ? 0 : -1" @click="phone || $event.preventDefault()"><b>{{ t(column.key) }}</b> <span class="mut">{{ inColumn(column).length }}</span></summary>
+      <article v-for="a in inColumn(column)" :key="a.id" class="card" draggable="true" @dragstart="drag($event, a)">
         <a :href="`#/application/${a.id}`" draggable="false"><b>{{ a.company_name }}</b><br /><span class="mut">{{ a.job_title }}</span></a>
         <p v-if="a.follow_up_at" class="tag w">{{ fmt(a.follow_up_at) }}</p>
-        <!-- dragging does not work on touch screens or by keyboard -->
-        <select :value="a.status" :aria-label="`${t('status')}: ${a.company_name}`" @change="move(a.id, $event.target.value)">
-          <option v-for="o in STATUSES" :key="o" :value="o">{{ t(o) }}</option>
-        </select>
+        <!-- the menu is the way without dragging: touch screens and keyboard -->
+        <div><StatusPill :status="a.status" :name="a.company_name" :next="false" @change="move(a.id, $event)" /></div>
       </article>
-    </section>
+    </details>
   </div>
 </template>

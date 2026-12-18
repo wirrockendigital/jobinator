@@ -2,8 +2,9 @@
 import { ref, reactive, onMounted } from 'vue';
 import { api } from '../../api.js';
 import { t } from '../../i18n.js';
+import ListState from '../../ListState.vue';
 
-const list = ref([]);
+const list = ref(null);
 const form = reactive({ statement: '', source: '' });
 const file = ref(null);
 const editing = ref(null); // id of the entry in the form
@@ -15,7 +16,7 @@ async function run(action) {
     await action?.();
     list.value = await api('/stimme/evidence');
   } catch (e) {
-    message.value = e.message;
+    message.value = e.text;
   }
 }
 onMounted(() => run());
@@ -48,9 +49,10 @@ const remove = (e) => run(async () => {
   <section class="card">
     <h3>{{ t('proofs') }}</h3>
     <p class="mut">{{ t('proofsHint') }}</p>
+    <ListState :list="list" :text="t('noProofs')" :failed="!!message" />
     <div v-for="e in list" :key="e.id" class="li">
       <span><b>{{ e.statement }}</b><br /><span class="mut">{{ e.source }}</span>
-        <a v-if="e.file_id" :href="`/api/v1/files/${e.file_id}`" target="_blank"> · {{ t('file') }}</a></span>
+        <a v-if="e.file_id" class="btn" :href="`/api/v1/files/${e.file_id}`" target="_blank">{{ t('file') }}</a></span>
       <span>
         <button :aria-label="`${t('edit')}: ${e.statement}`" @click="edit(e)">{{ t('edit') }}</button>
         <button :aria-label="`${t('delete')}: ${e.statement}`" @click="remove(e)">×</button>

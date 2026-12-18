@@ -5,7 +5,7 @@ import { t } from '../../i18n.js';
 
 const profile = ref(null);
 const message = ref('');
-const show = (e) => (message.value = e.message);
+const show = (e) => (message.value = e.text);
 
 onMounted(async () => (profile.value = await api('/stimme/profile').catch((e) => (show(e), null))));
 async function save() {
@@ -24,13 +24,16 @@ const CARDS = [
 
 <template>
   <form v-if="profile" @submit.prevent="save">
-    <div class="row">
+    <div class="row grid">
       <fieldset v-for="[title, fields] in CARDS" :key="title" class="card">
         <legend>{{ t(`card_${title}`) }}</legend>
-        <label v-for="[f, type] in fields" :key="f">{{ t(`p_${f}`) }}
-          <textarea v-if="type === 'area'" v-model="profile[f]" rows="3" />
-          <input v-else v-model="profile[f]" :type="type ?? 'text'" />
-        </label>
+        <template v-for="[f, type] in fields" :key="f">
+          <label>{{ t(`p_${f}`) }}
+            <textarea v-if="type === 'area'" v-model="profile[f]" rows="3" />
+            <input v-else v-model="profile[f]" :type="type ?? 'text'" />
+          </label>
+          <small v-if="f === 'usp'" class="mut">{{ t('uspHint') }}</small>
+        </template>
       </fieldset>
       <fieldset class="card">
         <legend>{{ t('roles') }}</legend>

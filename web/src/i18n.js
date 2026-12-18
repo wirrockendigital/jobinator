@@ -1,7 +1,22 @@
 import { ref } from 'vue';
+import { errorText, fileSize } from './errors.js';
 
 export const lang = ref(navigator.language.startsWith('de') ? 'de' : 'en');
 export const STATUSES = ['new', 'interesting', 'in_progress', 'ready', 'sent', 'reply', 'interview', 'offer', 'accepted', 'rejected', 'discarded'];
+
+// The status groups: list filter chips and label colours (.g-<id> in style.css).
+export const STATUS_GROUPS = [
+  { id: 'work', label: 'groupWork', statuses: ['new', 'interesting', 'in_progress', 'ready'] },
+  { id: 'sent', label: 'sent', statuses: ['sent'] },
+  { id: 'talk', label: 'groupTalk', statuses: ['reply', 'interview', 'offer'] },
+  { id: 'done', label: 'groupDone', statuses: ['accepted', 'rejected', 'discarded'] },
+];
+export const groupOf = (status) => STATUS_GROUPS.find((g) => g.statuses.includes(status))?.id;
+// the common next step; none once the application is closed
+export const nextStatus = (status) => {
+  const i = STATUSES.indexOf(status);
+  return i < STATUSES.indexOf('accepted') ? STATUSES[i + 1] : null;
+};
 
 // key: [de, en]
 const WORDS = {
@@ -17,7 +32,7 @@ const WORDS = {
   todo: ['Zu erledigen', 'To do'], open: ['Öffnen', 'Open'], imported: ['Bewerbungen importiert', 'applications imported'],
   overview: ['Übersicht', 'Overview'], closing: ['Abschluss', 'Closed'], waiting: ['Seit 14 Tagen ohne Antwort', 'No reply for 14 days'],
   today: ['Heute', 'Today'], applications: ['Bewerbungen', 'Applications'], settings: ['Einstellungen', 'Settings'], areas: ['Bereiche', 'Areas'],
-  pipeline: ['Pipeline', 'Pipeline'], table: ['Tabelle', 'Table'], calendar: ['Kalender', 'Calendar'], evidence: ['Nachweisliste', 'Evidence list'],
+  pipeline: ['Pipeline', 'Pipeline'], table: ['Liste', 'List'], calendar: ['Kalender', 'Calendar'], evidence: ['Nachweisliste', 'Evidence list'],
   stats: ['Auswertung', 'Statistics'], import: ['Import', 'Import'], application: ['Bewerbung', 'Application'],
   company: ['Firma', 'Company'], job: ['Stelle', 'Job'], status: ['Status', 'Status'], followUp: ['Wiedervorlage', 'Follow-up'],
   source: ['Quelle', 'Source'], appliedAt: ['Beworben am', 'Applied on'], notes: ['Notizen', 'Notes'], contacts: ['Kontakte', 'Contacts'],
@@ -52,7 +67,43 @@ const WORDS = {
   downloaded: ['Als Download gespeichert, das Dokument bleibt unverändert:', 'Saved as a download, the document is unchanged:'],
   leaveUnsaved: ['Ungespeicherte Änderungen verwerfen?', 'Discard unsaved changes?'],
   locked: ['Zu viele Fehlversuche. 15 Minuten gesperrt.', 'Too many attempts. Locked for 15 minutes.'],
-  wrong: ['Das war falsch.', 'That was wrong.'],
+  wrong: ['Passwort oder Code stimmt nicht. Bitte noch einmal versuchen.', 'Password or code is wrong. Please try again.'],
+  // navigation, top bar, lists
+  find: ['Suchen', 'Search'], findApplications: ['Bewerbungen suchen (Firma, Stelle, Person)', 'Search applications (company, job, person)'],
+  noHits: ['Keine Treffer.', 'No results.'], captureJob: ['Stelle erfassen', 'Capture a job'], loading: ['Lädt …', 'Loading …'], more: ['Mehr', 'More'],
+  nav_today: ['Heute', 'Today'], nav_applications: ['Bewerbungen', 'Applications'], nav_find: ['Stellen finden', 'Find jobs'],
+  nav_docs: ['Unterlagen', 'Documents'], nav_mail: ['Postfach', 'Mailbox'], nav_settings: ['Einstellungen', 'Settings'], nav_findShort: ['Stellen', 'Jobs'],
+  groupWork: ['In Arbeit', 'In progress'], groupTalk: ['Im Gespräch', 'In talks'], groupDone: ['Abgeschlossen', 'Closed'],
+  createdAs: ['Angelegt:', 'Created:'],
+  noApplications: ['Noch keine Bewerbung.', 'No application yet.'], noneHere: ['In diesem Reiter ist nichts.', 'Nothing in this tab.'],
+  showAll: ['Alle zeigen', 'Show all'], toList: ['Zur Liste', 'Go to the list'],
+  noEvents: ['In diesem Monat steht nichts an. Wiedervorlagen und Termine legst du in einer Bewerbung an.', 'Nothing this month. Add follow-ups and appointments in an application.'],
+  noEvidence: ['Noch nichts gesendet. Hier erscheint jede Bewerbung mit dem Datum „Beworben am“.', 'Nothing sent yet. Every application with an “applied on” date appears here.'],
+  noFinds: ['Hier ist noch kein Fund. Lege fest, wonach Jobinator suchen soll.', 'No finds here yet. Tell Jobinator what to look for.'],
+  noSuggestions: ['Hier ist noch kein Vorschlag. Starte oben eine Suche oder lege eine Vorgabe an.', 'No suggestion here yet. Start a search above or add a profile.'],
+  noTargets: ['Hier ist noch keine Zielfirma. Lege oben eine an oder lass den Scout suchen.', 'No target company here yet. Add one above or let the scout search.'],
+  noMails: ['Keine Mail ohne Bewerbung.', 'No unassigned mail.'], noThread: ['Noch keine Mail zu dieser Bewerbung. Ziehe unten eine .eml hinein.', 'No mail for this application yet. Drop an .eml below.'],
+  noTemplates: ['Noch keine Vorlage.', 'No template yet.'], noAttachments: ['Noch keine Anlage, zum Beispiel Zeugnisse oder Zertifikate.', 'No attachment yet, such as references or certificates.'],
+  chooseFiles: ['Dateien auswählen', 'Choose files'], noHooks: ['Noch kein Webhook.', 'No webhook yet.'], noLinks: ['Noch kein Kurzlink. Lege oben den ersten an.', 'No short link yet. Create the first one above.'],
+  noClicks: ['Noch keine Klicks.', 'No clicks yet.'], noAlerts: ['Noch keine Alarm-Mail ausgewertet.', 'No job alert processed yet.'],
+  noProofs: ['Noch kein Beleg. Trage unten den ersten ein.', 'No evidence yet. Add the first one below.'],
+  mailNoAccountFetch: ['Noch kein Mailkonto eingerichtet, abrufen geht nicht.', 'No mail account yet, so nothing can be fetched.'],
+  mailSuggestion: ['Passt wahrscheinlich zu', 'Probably belongs to'], mailSearchApplication: ['Andere Bewerbung suchen (Firma, Stelle)', 'Find an application (company, job)'],
+  importDone: ['{created} neu angelegt, {duplicates} schon vorhanden, {skipped} ohne Firma übersprungen.', '{created} created, {duplicates} already there, {skipped} skipped without a company.'],
+  // explanations
+  advanced: ['Für Fortgeschrittene', 'Advanced'],
+  appUrlHint: ['Unter dieser Adresse erreichst du Jobinator auch vom Handy. Leer lassen, wenn du nur diesen Rechner nutzt.', 'The address you reach Jobinator at, also from your phone. Leave empty if you only use this computer.'],
+  modulesHint: ['Schalte ab, was du nicht brauchst. Es verschwindet aus den Menüs, die Daten bleiben.', 'Switch off what you do not need. It leaves the menus, the data stays.'],
+  apiKeysHint: ['Damit dürfen andere Programme (z. B. n8n) auf deine Daten zugreifen. Senden können sie nicht.', 'Lets other programs (such as n8n) access your data. They cannot send anything.'],
+  webSearchHint: ['Für den Firmen-Scout. SearXNG ist eine eigene Suchmaschine, die du selbst betreibst.', 'For the company scout. SearXNG is a search engine you host yourself.'],
+  aiOrderHint: ['Wer die Entwürfe schreibt. Der zweite springt ein, wenn der erste ausfällt.', 'Who writes the drafts. The second one steps in if the first fails.'],
+  litellmHint: ['LiteLLM ist ein eigener Dienst, der andere KI-Modelle anbindet. Ohne ihn bleiben diese Felder leer.', 'LiteLLM is a service of your own that connects other AI models. Leave these empty without it.'],
+  aiPersonalHint: ['Angehakt heißt: Diese KI darf dein Profil und Namen aus Bewerbungen lesen.', 'Ticked means this AI may read your profile and the names in applications.'],
+  koHint: ['Ausschlussbegriffe: Kommt eines dieser Wörter in der Anzeige vor, fällt die Stelle durch.', 'Deal breakers: a job ad containing one of these words is rejected.'],
+  uspHint: ['In ein, zwei Sätzen: Was kannst du, was andere nicht so mitbringen?', 'In a sentence or two: what do you offer that others do not?'],
+  shlinkHint: ['Shlink ist ein eigener Dienst für kurze Links. Damit siehst du, ob jemand deine Arbeitsprobe geöffnet hat.', 'Shlink is a short link service of your own. It shows whether someone opened your work sample.'],
+  emlHint: ['Eine .eml-Datei ist eine einzelne gespeicherte Mail aus deinem Mailprogramm.', 'An .eml file is a single mail saved from your mail program.'],
+  bookmarkPhone: ['Anleitung für iPhone/iPad und Code', 'Instructions for iPhone/iPad and code'],
   // module postfach: accounts and sending
   mailAccountHint: ['Nutze eine eigene Adresse nur für Bewerbungen und verwende ein App-Passwort.', 'Use a separate address for job applications and use an app password.'],
   mailSavedAccounts: ['Gespeicherte Konten', 'Saved accounts'], mailNewAccount: ['Neues Mailkonto', 'New mail account'],
@@ -153,7 +204,7 @@ const WORDS = {
   radarField_keywords: ['Suchbegriffe', 'Keywords'], radarField_locations: ['Orte', 'Locations'], radarField_contract: ['Vertragsarten', 'Contract types'], radarField_ko: ['K.-o.-Begriffe', 'Deal breakers'], radarField_excluded_companies: ['Ausgeschlossene Firmen', 'Excluded companies'], radarRemote: ['Arbeitsweise', 'Work arrangement'], radarRemote_any: ['Egal', 'Any'], radarRemote_onsite: ['Vor Ort', 'On site'], radarRemote_hybrid: ['Hybrid', 'Hybrid'], radarRemote_remote: ['Remote', 'Remote'], radarRadius: ['Umkreis in km', 'Radius in km'], radarSalary: ['Mindestgehalt', 'Minimum salary'], radarWishes: ['Wünsche', 'Wishes'],
   scoutNewProfile: ['Neue Scout-Vorgabe', 'New scout profile'], scoutEditProfile: ['Scout-Vorgabe ändern', 'Edit scout profile'],
   scoutProfile: ['Vorgabe', 'Profile'], scoutPlace: ['Ort', 'Place'], scoutOsmTags: ['OpenStreetMap-Kategorien', 'OpenStreetMap categories'],
-  scoutOsmHelp: ['Kategorien im Format Schlüssel=Wert, z. B. office=it für IT-Büros oder craft=* für alle Handwerksbetriebe.', 'Enter categories as key=value, e.g. office=it for IT offices or craft=* for all trades.'],
+  scoutOsmHelp: ['Welche Arten von Betrieben auf der freien Landkarte OpenStreetMap gesucht werden. Schreibweise Schlüssel=Wert: office=it sind IT-Büros, craft=* alle Handwerksbetriebe.', 'Which kinds of businesses to look for on the free map OpenStreetMap, written key=value: office=it are IT offices, craft=* all trades.'],
   scoutSize: ['Unternehmensgröße', 'Company size'], scoutExcluded: ['Ausschlüsse (Firmenname oder Domain)', 'Exclusions (company name or domain)'],
   scoutPerWeek: ['Vorschläge je Suchlauf', 'Suggestions per search'], scoutAutomatic: ['Wöchentlich suchen', 'Search weekly'],
   scoutRemoveConfirm: ['Scout-Vorgabe löschen?', 'Delete scout profile?'],
@@ -294,8 +345,13 @@ const WORDS = {
 
 export const t = (key) => WORDS[key]?.[lang.value === 'de' ? 0 : 1] ?? key;
 export const fmt = (iso) => (iso ? new Date(iso.length === 10 ? `${iso}T00:00` : iso).toLocaleDateString(lang.value === 'de' ? 'de-DE' : 'en-GB') : '');
+const locale = () => (lang.value === 'de' ? 'de-DE' : 'en-GB');
+export const errText = (code) => errorText(code, lang.value, WORDS);
+export const size = (bytes) => fileSize(bytes, locale()); // "12 KB", "1,4 MB"
+// plural(1, 'Seite', 'Seiten') → "1 Seite"
+export const plural = (n, one, many) => `${n.toLocaleString(locale())} ${n === 1 ? one : many}`;
 export const eventText = (e) => {
-  if (e.type === 'status') return `${e.from_status ? t(e.from_status) : t('created')} → ${t(e.to_status)}`;
+  if (e.type === 'status') return e.from_status ? `${t(e.from_status)} → ${t(e.to_status)}` : `${t('createdAs')} ${t(e.to_status)}`;
   if (e.type === 'mail_in') return [t('mailAssigned'), e.text].filter(Boolean).join(' · ');
   if (e.type === 'link_click') return [t('linkOpened'), e.text].filter(Boolean).join(' · ');
   if (e.type === 'mail_out' || e.type === 'mail_self') return [t(e.type), e.text].filter(Boolean).join(' · ');

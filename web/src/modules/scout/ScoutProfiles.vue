@@ -2,6 +2,7 @@
 import { onMounted, ref } from 'vue';
 import { api } from '../../api.js';
 import { t } from '../../i18n.js';
+import Picker from '../../Picker.vue';
 
 const fields = ['osm_tags', 'keywords', 'excluded'];
 const empty = () => ({ name: '', active: true, place: '', radius_km: 25, osm_tags: '', keywords: '', size: '', excluded: '', per_week: 10 });
@@ -26,7 +27,7 @@ async function action(fn) {
   error.value = '';
   message.value = '';
   try { await fn(); }
-  catch (e) { error.value = t(e.message) === e.message ? 'scoutError' : e.message; }
+  catch (e) { error.value = e.text; }
   finally { busy.value = false; }
 }
 onMounted(() => action(load));
@@ -76,9 +77,9 @@ function importList() {
 <template>
   <div>
     <h1>{{ t('scoutProfiles') }}</h1>
-    <p v-if="error" role="alert">{{ t(error) }}</p>
+    <p v-if="error" role="alert">{{ error }}</p>
     <p v-if="message" role="status">{{ message }}</p>
-    <div class="row">
+    <div class="row grid">
       <section v-if="profiles.length" class="card">
         <article v-for="profile in profiles" :key="profile.id" class="new">
           <b>{{ profile.name }}</b> <span class="mut">{{ t(profile.active ? 'radarActive' : 'radarInactive') }}</span>
@@ -94,10 +95,13 @@ function importList() {
         <label>{{ t('name') }} <input v-model.trim="form.name" required maxlength="500" /></label>
         <label>{{ t('scoutPlace') }} <input v-model.trim="form.place" required maxlength="500" /></label>
         <label>{{ t('radarRadius') }} <input v-model.number="form.radius_km" type="number" min="0.001" max="200" step="any" required /></label>
-        <label>{{ t('scoutOsmTags') }}
-          <input v-model="form.osm_tags" aria-describedby="scout-osm-help" :placeholder="t('radarComma')" />
-        </label>
-        <small id="scout-osm-help" class="mut">{{ t('scoutOsmHelp') }}</small>
+        <details class="adv">
+          <summary>{{ t('advanced') }}</summary>
+          <label>{{ t('scoutOsmTags') }}
+            <input v-model="form.osm_tags" aria-describedby="scout-osm-help" :placeholder="t('radarComma')" />
+          </label>
+          <small id="scout-osm-help" class="mut">{{ t('scoutOsmHelp') }}</small>
+        </details>
         <label>{{ t('radarField_keywords') }} <input v-model="form.keywords" :placeholder="t('radarComma')" /></label>
         <label>{{ t('scoutSize') }} <input v-model.trim="form.size" maxlength="500" /></label>
         <label>{{ t('scoutExcluded') }} <input v-model="form.excluded" :placeholder="t('radarComma')" /></label>
@@ -111,9 +115,7 @@ function importList() {
     </div>
     <form v-if="profiles.length" class="card import" @submit.prevent="importList">
       <h3>{{ t('scoutImport') }}</h3>
-      <label>{{ t('scoutProfile') }}
-        <select v-model="importId" required><option v-for="p in profiles" :key="p.id" :value="p.id">{{ p.name }}</option></select>
-      </label>
+      <Picker v-model="importId" :label="t('scoutProfile')" :options="profiles.map((p) => ({ value: p.id, label: p.name, sub: p.place }))" />
       <label>{{ t('scoutList') }}
         <textarea v-model="list" aria-describedby="scout-list-help" rows="4" maxlength="60000" required />
       </label>

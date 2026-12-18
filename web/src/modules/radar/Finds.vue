@@ -2,6 +2,7 @@
 import { onMounted, ref } from 'vue';
 import { api } from '../../api.js';
 import { t } from '../../i18n.js';
+import ListState from '../../ListState.vue';
 
 const status = ref('new');
 const finds = ref(null);
@@ -17,8 +18,8 @@ async function run(action, tab = status.value) {
     if (action) await action();
     finds.value = await api(`/radar/finds?status=${tab}`);
     status.value = tab;
-  } catch {
-    error.value = t('radarError');
+  } catch (e) {
+    error.value = e.text;
   } finally {
     busy.value = false;
   }
@@ -53,7 +54,7 @@ function safeLink(value) {
         :disabled="busy" @click="run(null, tab)">{{ t(`radar_${tab}`) }}</button>
     </nav>
     <p v-if="error" role="alert">{{ error }}</p>
-    <p v-if="finds?.length === 0" class="mut">{{ t('empty') }}</p>
+    <ListState :list="finds" :text="t('noFinds')" :failed="!!error"><a class="btn" href="#/profiles">{{ t('profiles') }}</a></ListState>
     <article v-for="find in finds" :key="find.id" class="card">
       <h3>{{ find.title }}</h3>
       <p v-if="find.company_name || find.location" class="mut">{{ [find.company_name, find.location].filter(Boolean).join(' · ') }}</p>

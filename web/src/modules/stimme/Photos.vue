@@ -17,7 +17,7 @@ async function run(action) {
   try {
     photos.value = await action();
   } catch (e) {
-    message.value = e.message;
+    message.value = e.text;
   }
 }
 onMounted(() => run(() => api('/stimme/photos')));
