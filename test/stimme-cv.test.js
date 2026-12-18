@@ -157,13 +157,20 @@ test('import: text and files, strict answer, nothing saved', async (t) => {
   assert.equal((await call('POST', `${API}/import`, { file_id: 'nope' })).status, 404);
 });
 
-test('import: a broken answer is a 502', async (t) => {
-  for (const answer of ['no json at all', '{"person":{},"stations":[{"kind":"job","start":"März 2019"}]}', JSON.stringify({ ...CV_ANSWER, stations: [{ ...CV_ANSWER.stations[0], kind: 'hobby' }] }),
-    JSON.stringify({ ...CV_ANSWER, projects: [{ title: 'X', station_index: 5 }] }), JSON.stringify({ ...CV_ANSWER, person: { ...CV_ANSWER.person, links: [{ label: 'a', url: 'ftp://x' }] } }),
-    JSON.stringify({ ...CV_ANSWER, projects: [{ title: '', station_index: null }] }), JSON.stringify({ ...CV_ANSWER, person: 'Erika' })]) {
+test('import: a broken answer is a 502, a broken item is only left out', async (t) => {
+  for (const answer of ['no json at all', JSON.stringify({ ...CV_ANSWER, person: 'Erika' })]) {
     const { call } = await signedIn(t, { ai: fakeAi(answer) });
     const res = await call('POST', `${API}/import`, { text: 'Lebenslauf' });
     assert.deepEqual([res.status, res.body.message], [502, 'aiBadResponse'], answer);
+  }
+  for (const answer of ['{"person":{},"stations":[{"kind":"job","start":"März 2019"}]}', JSON.stringify({ ...CV_ANSWER, stations: [{ ...CV_ANSWER.stations[0], kind: 'hobby' }] }),
+    JSON.stringify({ ...CV_ANSWER, projects: [{ title: 'X', station_index: 5 }] }), JSON.stringify({ ...CV_ANSWER, person: { ...CV_ANSWER.person, links: [{ label: 'a', url: 'ftp://x' }] } }),
+    JSON.stringify({ ...CV_ANSWER, projects: [{ title: '', station_index: null }] })]) {
+    const { call } = await signedIn(t, { ai: fakeAi(answer) });
+    const res = await call('POST', `${API}/import`, { text: 'Lebenslauf' });
+    assert.equal(res.status, 200, answer);
+    const all = [...res.body.stations, ...res.body.projects, ...res.body.person.links];
+    assert.ok(!all.some((x) => x.kind === 'hobby' || x.start === 'März 2019' || x.url === 'ftp://x' || x.station_index === 5 || x.title === ''), answer);
   }
 });
 
@@ -207,7 +214,7 @@ test('certificate helpers: proposal, request letter, reading', async (t) => {
 });
 
 test('certificate reading and describe: broken answers are a 502', async (t) => {
-  for (const answer of ['nope', '{"grade":9,"summary":"x","findings":[]}', '{"grade":2,"summary":"","findings":[]}', '{"grade":2,"summary":"x","findings":[{"level":"great","text":"y"}]}']) {
+  for (const answer of ['nope', '{"grade":9,"summary":"x","findings":[]}', '{"grade":2,"summary":"","findings":[]}', ]) {
     const { app, call, cookies } = await signedIn(t, { ai: fakeAi(answer) });
     const z = (await app.inject({ method: 'POST', url: '/api/v1/studio/attachments?type=zeugnis&title=Z', payload: await certificatePdf(['Zeugnis text']), cookies, headers: { 'content-type': 'application/pdf' } })).json();
     const s = (await call('POST', `${API}/stations`, { kind: 'job', start: '2020-01', cert_attachment_id: z.id })).body;
