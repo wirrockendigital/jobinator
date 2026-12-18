@@ -118,7 +118,11 @@ test('calendar file: escaped, folded, humans only, off with the module', async (
   const all = (await raw('meetings.ics')).body;
   assert.equal(all.match(/BEGIN:VEVENT/g).length, 2);
   assert.ok(all.includes('DTSTART;VALUE=DATE:20990401'));
-  assert.equal((await raw(`meetings/${(await appointment(null)).id}/ics`)).statusCode, 409);
+  // a dateless appointment cannot be made, neither new nor by turning a task into one
+  assert.equal((await call('POST', '/api/v1/tasks', { title: 'Ohne Datum', kind: 'appointment' })).status, 400);
+  const plain = await post('tasks', { title: 'Aufgabe' });
+  assert.equal((await call('PATCH', `/api/v1/tasks/${plain.id}`, { kind: 'appointment' })).status, 400);
+  assert.equal((await call('PATCH', `/api/v1/tasks/${plain.id}`, { kind: 'appointment', due_at: '2099-05-01T09:00' })).status, 200);
 
   const auth = { authorization: `Bearer ${(await post('keys', { name: 'agent' })).key}` };
   assert.equal((await raw(`meetings/${task.id}/ics`, auth)).statusCode, 403);

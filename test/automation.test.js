@@ -71,7 +71,7 @@ test('subscribed events arrive in order with small payloads and a valid signatur
   await s.ok('PATCH', `/applications/${app.id}`, { status: 'sent' });
   await s.ok('PATCH', `/applications/${app.id}`, { notes: 'geheimer Volltext' });
   await s.ok('POST', '/tasks', { title: 'keine Aufgabe für n8n' });
-  const gone = await s.ok('POST', '/tasks', { title: 'abgesagt', kind: 'appointment' });
+  const gone = await s.ok('POST', '/tasks', { title: 'abgesagt', kind: 'appointment', due_at: '2027-01-04T09:00' });
   await s.call('DELETE', `/api/v1/tasks/${gone.id}`);
   const meeting = await s.ok('POST', '/tasks', { application_id: app.id, title: 'Gespräch', kind: 'appointment', due_at: '2027-01-05T10:00' });
   await s.run();

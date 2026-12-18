@@ -63,6 +63,8 @@ export async function wordcraftRoutes(app, { dataDir, dir = BUILD }) {
     return reply.type('text/plain; charset=utf-8').header('cache-control', 'private, no-cache').send(readFileSync(at));
   });
 
+  app.get('/api/v1/wordcraft/status', { schema: { tags: ['editor'], summary: 'Whether the editor is built into this server' } }, () => ({ installed: existsSync(dir) }));
+
   let installing = null;
   app.post('/api/v1/wordcraft/dictionary', { schema: { tags: ['editor'], summary: 'Download the German spelling dictionary, if it is not there yet' } }, async (request, reply) => {
     installing ??= installDictionary(dictDir).finally(() => (installing = null));

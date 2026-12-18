@@ -4,6 +4,7 @@ import { unzipSync, strFromU8 } from 'fflate';
 import { PDFDocument } from 'pdf-lib';
 import { signedIn } from './helpers.js';
 import * as docx from '../server/modules/studio/docx.js';
+import { clean } from '../server/modules/studio/index.js';
 import { certificates, pageCount, pdfText } from '../server/modules/studio/pdf.js';
 import { setupProfile, completeCv, photoJpeg, PROFILE_TEXT, JOB_AD, CERTIFICATES, SIGNATURE_SIZE, signaturePng, photoPng, certificatePdf, standInAi, pdfImages } from './studio-fixtures.js';
 
@@ -256,4 +257,15 @@ test('AI draft for an unsolicited application uses company information without a
   assert.match(ai.requests[0].prompt, /INITIATIVBEWERBUNG – FIRMENINFO/);
   for (const value of ['Solaranlagen', 'https://example.org', 'Neues Projekt']) assert.ok(ai.requests[0].prompt.includes(value));
   assert.doesNotMatch(ai.requests[0].prompt, /STELLENANZEIGE/);
+});
+
+test('a folder with open placeholders cannot be made final; file names lose accents and tags', async (t) => {
+  const { call, base } = await setup(t);
+  assert.equal((await call('POST', `${base}/documents`, { doc_type: 'lebenslauf' })).body.missing.includes('Aufgabe'), true);
+  const mappe = (await call('POST', `${base}/mappe`)).body;
+  assert.ok(mappe.missing.length);
+  const final = await call('POST', `/api/v1/studio/mappen/${mappe.id}/final`);
+  assert.equal(final.status, 409);
+  assert.equal(final.body.message, 'folder has open fields');
+  assert.equal(clean('Zoë <b>Ñandú</b> Müller GmbH'), 'Zoe_Nandu_Mueller_GmbH');
 });

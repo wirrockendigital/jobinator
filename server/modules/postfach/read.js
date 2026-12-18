@@ -268,7 +268,7 @@ export function readRoutes(app, ctx) {
   const options = { ...human, bodyLimit: 25 * 1024 * 1024, schema: { ...schema, consumes: [EML] } };
   const importEml = async (request, reply) => {
     const { mail, created } = await saveMail(ctx, request.body, { source: 'eml', applicationId: request.params.id });
-    return reply.code(created ? 201 : 200).send(mailView(mail, request.auth));
+    return reply.code(created ? 201 : 200).send({ ...mailView(mail, request.auth), duplicate: !created });
   };
   app.post('/applications/:id/import-eml', options, importEml);
   app.post('/import-eml', options, importEml);

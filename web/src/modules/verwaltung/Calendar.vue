@@ -216,7 +216,7 @@ function atTime(event, day) {
 
   <template v-else>
     <div class="cal-strip">
-      <span v-for="d in days.slice(0, 7)" :key="d" class="cal-head">{{ say(d, { weekday: 'narrow' }) }}</span>
+      <span v-for="d in days.slice(0, 7)" :key="d" class="cal-head">{{ say(d, { weekday: 'short' }).slice(0, 2) }}</span>
       <button v-for="d in days" :key="d" type="button" :class="{ out: !d.startsWith(month), now: d === today, has: of(d).length }" :aria-label="long(d)" @click="jump(d)">{{ Number(d.slice(8)) }}</button>
     </div>
     <div class="card">

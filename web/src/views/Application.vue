@@ -2,6 +2,8 @@
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, useTemplateRef, watch } from 'vue';
 import { api } from '../api.js';
 import { t, fmt, errText, eventText, STATUSES } from '../i18n.js';
+import { guard } from '../guard.js';
+import { vReveal } from '../reveal.js';
 import Segmented from '../Segmented.vue';
 import StatusPill from '../StatusPill.vue';
 import Studio from '../modules/studio/Studio.vue';
@@ -55,15 +57,25 @@ async function load() {
 // anything saved below (documents, mappe, mail) moves the timeline
 let pending;
 const changed = () => { clearTimeout(pending); pending = setTimeout(() => load().catch(() => {}), 100); };
+// typed but unsaved text: asked when leaving the application, not when moving between its steps
+const dirty = () => (Object.keys(seen).some((k) => form[k] !== seen[k]) || !!note.value || !!task.title || !!contact.name);
+const leaving = () => location.hash.startsWith(`#/application/${props.arg}`) || !dirty() || confirm(t('leaveUnsaved'));
+const onUnload = (event) => dirty() && event.preventDefault();
 onMounted(() => {
+  guard.checks.add(leaving);
+  addEventListener('beforeunload', onUnload);
   addEventListener('api:changed', changed);
   load().catch((e) => { message.value = e.status === 404 ? t('notFound') : e.text ?? errText(e.message); });
 });
-onUnmounted(() => { removeEventListener('api:changed', changed); clearTimeout(pending); });
+onUnmounted(() => { guard.checks.delete(leaving); removeEventListener('beforeunload', onUnload); removeEventListener('api:changed', changed); clearTimeout(pending); });
 
 // ---------- where the application stands
 const sentOrLater = computed(() => STATUSES.indexOf(app.value.status) >= STATUSES.indexOf('sent') && app.value.status !== 'discarded');
-const documents = computed(() => !!studio.value?.documents.some((d) => d.current));
+// done when the letter and the CV exist and no placeholder is open
+const documents = computed(() => ['anschreiben', 'lebenslauf'].every((type) => {
+  const doc = studio.value?.documents.find((d) => d.doc_type === type)?.current;
+  return doc && !doc.missing.length;
+}));
 const mappe = computed(() => !!studio.value?.mappen.length);
 const appointments = computed(() => tasks.value.filter((x) => x.kind === 'appointment'));
 const today = new Date().toLocaleDateString('sv');
@@ -127,11 +139,13 @@ async function go() {
   const { step, focus, appointment } = next.value;
   if (appointment) task.kind = 'appointment';
   if (shown.value !== step) location.hash = `#/application/${props.arg}/${step}`;
+  // the address change arrives as an event: wait until the page shows the step
+  for (let i = 0; i < 20 && shown.value !== step; i++) await new Promise((resolve) => setTimeout(resolve, 25));
   await nextTick();
   if (shown.value !== step) return; // unsaved work kept us here
-  const field = content.value?.querySelector(`[data-focus="${appointment ? 'task' : focus}"]`);
-  if (field) return field.focus();
-  content.value?.scrollIntoView({ behavior: 'smooth' });
+  const field = content.value?.querySelector(`[data-focus="${appointment ? 'task' : focus ?? step}"]`);
+  field?.focus();
+  if (document.activeElement !== field) content.value?.scrollIntoView({ behavior: 'smooth' });
 }
 
 // ---------- changes
@@ -184,18 +198,20 @@ const removeContact = (c) => confirm(t('confirmDeleteNamed').replace('{name}', c
 async function remove() {
   if (!confirm(t('confirmDelete'))) return;
   try {
+    guard.checks.delete(leaving);
     removeEventListener('api:changed', changed);
     await api(`/applications/${props.arg}`, { method: 'DELETE' });
     location.hash = '#/pipeline';
   } catch (e) {
     message.value = e.text;
+    guard.checks.add(leaving);
     addEventListener('api:changed', changed);
   }
 }
 </script>
 
 <template>
-  <p role="alert">{{ message }}</p>
+  <p v-reveal role="alert">{{ message }}</p>
   <template v-if="app">
     <h1>{{ app.company_name }}<template v-if="app.job_title"> · {{ app.job_title }}</template></h1>
     <p class="inline">
@@ -230,7 +246,7 @@ async function remove() {
           <label>{{ t('appliedAt') }} <input v-model="form.applied_at" type="date" /></label>
           <label>{{ t('source') }} <input v-model="form.source" /></label>
           <label>{{ t('notes') }} <textarea v-model="form.notes" rows="6"></textarea></label>
-          <p class="actions"><button class="p">{{ t('save') }}</button> <button type="button" @click="remove">{{ t('delete') }}</button></p>
+          <p class="actions"><button>{{ t('save') }}</button> <button type="button" @click="remove">{{ t('delete') }}</button></p>
         </form>
         <div class="stack">
           <section class="card">
@@ -242,8 +258,8 @@ async function remove() {
             <form class="inline" @submit.prevent="addTask">
               <Segmented v-model="task.kind" bare :label="t('kind')" :options="['task', 'appointment'].map((value) => ({ value, label: t(value) }))" />
               <input v-model="task.title" required :aria-label="t('title')" :placeholder="t('title')" data-focus="task" />
-              <input v-model="task.due_at" type="datetime-local" :aria-label="t('date')" />
-              <button>{{ t('add') }}</button>
+              <input v-model="task.due_at" type="datetime-local" :aria-label="t('date')" :required="task.kind === 'appointment'" />
+              <button :disabled="task.kind === 'appointment' && !task.due_at" :title="task.kind === 'appointment' && !task.due_at ? t('appointmentNeedsDate') : undefined">{{ t('add') }}</button>
             </form>
           </section>
           <section class="card">
@@ -280,7 +296,7 @@ async function remove() {
         <h3>{{ t('outcome') }}</h3>
         <Segmented :model-value="app.status" bare :label="t('outcome')" :options="['offer', 'accepted', 'rejected'].map((value) => ({ value, label: t(value) }))" @change="setStatus" />
         <label>{{ t('notes') }} <textarea v-model="form.notes" rows="6"></textarea></label>
-        <p class="actions"><button class="p">{{ t('save') }}</button></p>
+        <p class="actions"><button>{{ t('save') }}</button></p>
       </form>
     </div>
 

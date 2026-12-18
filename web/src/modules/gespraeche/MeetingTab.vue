@@ -23,15 +23,16 @@ const stored = {};
 const body = (m) => Object.fromEntries(FIELDS.map((f) => [f, m[f] || null]));
 const keep = (m, data = body(m)) => (stored[m.task_id] = JSON.stringify(data));
 const dirty = () => !!meetings.value?.some((m) => JSON.stringify(body(m)) !== stored[m.task_id]);
+const leaving = () => !dirty() || confirm(t('leaveUnsaved'));
 const onUnload = (event) => dirty() && event.preventDefault();
 
 onBeforeUnmount(() => {
   removeEventListener('beforeunload', onUnload);
-  guard.ok = () => true;
+  guard.checks.delete(leaving);
 });
 onMounted(async () => {
   addEventListener('beforeunload', onUnload);
-  guard.ok = () => !dirty() || confirm(t('leaveUnsaved'));
+  guard.checks.add(leaving);
   try {
     const list = await api(`/gespraeche/meetings?application_id=${props.applicationId}`);
     list.forEach((m) => keep(m));
@@ -57,6 +58,11 @@ const save = (m) => action(m, async () => {
   await put(m);
   message.value = t('saved');
 });
+// the date is saved at once: it is the appointment itself, not a note about it
+const setDue = (m, value) => action(m, async () => {
+  await api(`/tasks/${m.task_id}`, { method: 'PATCH', body: { due_at: value } });
+  m.due_at = value;
+});
 const prepare = (m) => {
   if (m.prep && !confirm(t('mtOverwrite'))) return;
   return action(m, async () => {
@@ -71,11 +77,14 @@ const prepare = (m) => {
 <template>
   <p v-if="error" role="alert">{{ error }}</p>
   <p v-if="message" role="status">{{ message }}</p>
-  <section v-if="!meetings?.length" class="card"><h3>{{ t('meeting') }}</h3><ListState :list="meetings" :text="t('mtNone')" :failed="!!error" /></section>
+  <section v-if="!meetings?.length" class="card"><h3>{{ t('meeting') }}</h3>
+    <ListState :list="meetings" :text="t('mtNone')" :failed="!!error"><a class="btn" :href="`#/application/${applicationId}/stelle`">{{ t('mtNoneLink') }}</a></ListState>
+  </section>
   <form v-for="m in meetings" :key="m.task_id" class="card" @submit.prevent="save(m)">
     <h3>{{ m.title }} <span class="mut">{{ when(m.due_at) }}</span></h3>
     <!-- locked while busy: the prepare answer would overwrite what is typed meanwhile -->
     <fieldset :disabled="busy === m.task_id">
+      <label>{{ t('mtDate') }} <input type="datetime-local" required :value="m.due_at?.slice(0, 16)" @change="setDue(m, $event.target.value)" /></label>
       <Segmented v-model="m.mode" clearable :label="t('mtMode')" :options="MODES.map(([value, icon]) => ({ value, icon, label: t(`mt_${value}`) }))" />
       <label>{{ t('mtPlace') }} <input v-model="m.place" maxlength="2000" /></label>
       <label>{{ t('mtPeople') }} <input v-model="m.people" maxlength="2000" /></label>
@@ -83,8 +92,8 @@ const prepare = (m) => {
       <label>{{ t('mtPrep') }} <textarea v-model="m.prep" rows="14" maxlength="100000"></textarea></label>
       <p v-if="m.prep_at" class="mut">{{ t('mtCheck') }} ({{ when(m.prep_at) }})</p>
       <p class="actions">
-        <button class="p" :disabled="!!busy">{{ t('save') }}</button>
-        <button type="button" :disabled="!!busy" @click="prepare(m)">{{ t(busy === m.task_id ? 'aiAsking' : 'mtPrepare') }}</button>
+        <button :disabled="!!busy">{{ t('save') }}</button>
+        <button type="button" :disabled="!!busy" data-focus="gespraech" @click="prepare(m)">{{ t(busy === m.task_id ? 'aiAsking' : 'mtPrepare') }}</button>
         <a v-if="m.due_at" class="btn" :href="`/api/v1/gespraeche/meetings/${m.task_id}/ics`" download>{{ t('mtIcs') }}</a>
       </p>
     </fieldset>

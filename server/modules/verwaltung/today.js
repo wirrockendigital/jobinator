@@ -45,8 +45,8 @@ export function todayRoutes(app, { db, store, modules }) {
       ['drafts', applications("a.status = 'in_progress' ORDER BY a.updated_at")],
       ['due', tasks('task', '0000', date)],
       // a follow-up date set by hand wins over the 14 days
-      ['followup', applications(`a.status NOT IN (${open}) AND (a.follow_up_at <= ?
-        OR (a.status = 'sent' AND a.follow_up_at IS NULL AND a.applied_at <= ?)) ORDER BY COALESCE(a.follow_up_at, a.applied_at)`, date, plusDays(date, -14))],
+      ['followup', applications(`a.status = 'sent' AND (a.follow_up_at <= ?
+        OR (a.follow_up_at IS NULL AND a.applied_at <= ?)) ORDER BY COALESCE(a.follow_up_at, a.applied_at)`, date, plusDays(date, -14))],
       enabled.postfach && ['mail', found("SELECT from_addr AS name FROM postfach_mails WHERE deleted_at IS NULL AND application_id IS NULL AND COALESCE(matched_by, '') = '' ORDER BY date DESC")],
       enabled.gespraeche && ['meetings', tasks('appointment', date, plusDays(date, 7)).filter((m) => m.id)],
     ].filter((r) => r && r[1].length).map(([key, items]) => ({ key, count: items.length, items: items.slice(0, 3) }));

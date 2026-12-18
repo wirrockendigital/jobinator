@@ -115,18 +115,19 @@ function onMessage(event) {
   else if (message?.type === 'wordcraft:save') save(message);
   else if (message?.type === 'wordcraft:failed') note.value = `${t('editorFailed')} ${message.error ?? ''}`;
 }
+const leaving = () => !dirty.value || confirm(t('leaveUnsaved'));
 const onUnload = (event) => dirty.value && event.preventDefault();
 
 onMounted(() => {
   addEventListener('message', onMessage);
   addEventListener('beforeunload', onUnload);
-  guard.ok = () => !dirty.value || confirm(t('leaveUnsaved'));
+  guard.checks.add(leaving);
   load().catch(() => (note.value = t('openFailed')));
 });
 onUnmounted(() => {
   removeEventListener('message', onMessage);
   removeEventListener('beforeunload', onUnload);
-  guard.ok = () => true;
+  guard.checks.delete(leaving);
 });
 </script>
 

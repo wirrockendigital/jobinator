@@ -40,10 +40,9 @@ const groups = computed(() => STATUS_GROUPS.map((g) => ({ ...g, count: g.statuse
       <h3>{{ t('todo') }}</h3>
       <div v-for="r in data.rows" :key="r.key" class="li">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="ROWS[r.key][0]" /></svg>
-        <span><b>{{ t(`row_${r.key}`) }}</b><br>
+        <span><b>{{ t(`row_${r.key}`) }}</b> <a class="tag" :href="ROWS[r.key][2](r.items[0])" :aria-label="`${r.count} ${t(`row_${r.key}`)}`">{{ r.count }}</a><br>
           <span class="mut"><template v-for="(i, n) in r.items" :key="n">{{ n ? ', ' : '' }}<a :href="ROWS[r.key][2](i)">{{ i.name || '–' }}</a></template><template v-if="r.count > r.items.length"> {{ t('andMore').replace('{n}', r.count - r.items.length) }}</template></span>
         </span>
-        <span class="n">{{ r.count }}</span>
         <a class="btn" :href="ROWS[r.key][2](r.items[0])" :aria-label="`${t(ROWS[r.key][1])}: ${t(`row_${r.key}`)}`">{{ t(ROWS[r.key][1]) }}</a>
       </div>
       <template v-if="!data.rows.length">
