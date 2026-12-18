@@ -141,7 +141,7 @@ async function setFollowUp() {
             <span><span class="mut">{{ t(key) }}</span> {{ value }}</span>
             <button type="button" @click="copy(key, value)">{{ copied === key ? `✓ ${t('copied')}` : t('copy') }}</button>
           </div>
-          <p v-if="!lines.length" class="mut">{{ t('portalNoProfile') }} <a href="#/stimme">{{ t('fieldsFill') }}</a></p>
+          <p v-if="!lines.length" class="mut">{{ t('portalNoProfile') }} <a href="#/me/person">{{ t('fieldsFill') }}</a></p>
           <p class="inline">
             <button v-if="letter" type="button" @click="copy('letter')">{{ copied === 'letter' ? `✓ ${t('copied')}` : t('portalLetterCopy') }}</button>
             <a v-if="letter" class="btn" :href="`/api/v1/files/${letter.file_id}`" download>{{ t('portalLetter') }}</a>

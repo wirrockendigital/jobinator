@@ -28,11 +28,14 @@ const ROWS = {
 const week = ref(null);
 const dayKey = (d) => d.toLocaleDateString('sv');
 onMounted(async () => {
-  const from = new Date(), to = new Date(Date.now() + 6 * 864e5);
+  const from = new Date(), to = new Date();
+  to.setDate(to.getDate() + 6);
   try { week.value = await api(`/verwaltung/calendar?from=${dayKey(from)}&to=${dayKey(to)}`); } catch { week.value = []; }
 });
 const days = computed(() => Array.from({ length: 7 }, (_, n) => {
-  const d = new Date(Date.now() + n * 864e5), key = dayKey(d);
+  const d = new Date();
+  d.setDate(d.getDate() + n);
+  const key = dayKey(d);
   return { key, label: d.toLocaleDateString(lang.value === 'de' ? 'de-DE' : 'en-GB', { weekday: 'short', day: 'numeric' }),
     items: (week.value ?? []).filter((e) => e.date?.slice(0, 10) === key && !e.done) };
 }));

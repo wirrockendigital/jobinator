@@ -81,7 +81,7 @@ function safeLink(value) {
     </nav>
     <p v-if="error" role="alert">{{ error }}</p>
     <ListState :list="finds" :text="status === 'new' ? t('radarEmpty') : t('noFinds')" :failed="!!error">
-      <p><a class="btn" href="#/stimme">{{ t('radarEmptyMe') }}</a> <a class="btn" href="#/sources">{{ t('radarEmptySources') }}</a></p>
+      <p><a class="btn" href="#/me/person">{{ t('radarEmptyMe') }}</a> <a class="btn" href="#/sources">{{ t('radarEmptySources') }}</a></p>
     </ListState>
     <article v-for="(find, n) in finds" :key="find.id" class="card">
       <h3>{{ find.title }}</h3>

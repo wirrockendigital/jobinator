@@ -32,7 +32,7 @@ export function checkCv(stations, person, now = new Date()) {
     if (reach !== null && from - reach - 1 > 2) add('should', 'gap', s, { from: fmt(reach + 1), to: fmt(from - 1), months: from - reach - 1 });
     reach = Math.max(reach ?? to, to);
   }
-  if (reach !== null && !spans.some(({ s }) => !s.end) && cur - reach > 2) add('should', 'gap_now', null, { from: fmt(reach + 1), months: cur - reach });
+  if (reach !== null && !spans.some(({ s }) => !s.end) && cur - reach - 1 > 2) add('should', 'gap_now', null, { from: fmt(reach + 1), months: cur - reach - 1 });
 
   const start = (f) => stations.find((s) => s.id === f.station_id)?.start ?? '9';
   return out.sort((a, b) => (a.level === 'must' ? 0 : 1) - (b.level === 'must' ? 0 : 1) || start(b).localeCompare(start(a)));

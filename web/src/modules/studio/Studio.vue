@@ -131,7 +131,7 @@ const stamp = (m) => `${fmt(m.created_at)} ${m.created_at.slice(11, 16)} · ${pl
           <button v-else class="main" :disabled="!!busy" :data-focus="d.doc_type === 'anschreiben' ? 'unterlagen' : undefined" @click="draft(d)">{{ busy === `draft ${d.doc_type}` ? t('drafting') : t('draft') }}</button>
         </div>
         <div v-if="d.current?.missing.length" class="mut fields">
-          {{ openFields(d.current.missing).length }} {{ t('fieldsOpen') }} – <a href="#/stimme">{{ t('fieldsFill') }}</a>. {{ t('placeholderHint') }}
+          {{ openFields(d.current.missing).length }} {{ t('fieldsOpen') }} – <a href="#/me/person">{{ t('fieldsFill') }}</a>. {{ t('placeholderHint') }}
           <details class="adv"><summary>{{ t('fieldsList') }}</summary>{{ openFields(d.current.missing).join(', ') }}</details>
         </div>
         <details class="adv">
@@ -182,7 +182,7 @@ const stamp = (m) => `${fmt(m.created_at)} ${m.created_at.slice(11, 16)} · ${pl
             <span>{{ a.title }} <span class="mut">{{ [a.provider, fmt(a.date)].filter(Boolean).join(' · ') }}</span></span>
             <button :aria-label="`${t('add')}: ${a.title}`" @click="order([...state.options.attachments, a.id])">+</button>
           </div>
-          <p><a class="btn" href="#/attachments">{{ t('toLibrary') }}</a></p>
+          <p><a class="btn" href="#/me/nachweise">{{ t('toLibrary') }}</a></p>
         </section>
       </div>
 

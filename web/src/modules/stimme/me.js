@@ -30,7 +30,7 @@ export function steps() {
   const all = [
     { id: 'person', done: Boolean(p.name && p.email && p.city), tab: 'person' },
     { id: 'cv', done: me.stations.length > 0 && !me.findings.some((f) => f.level === 'must'), tab: 'lebenslauf' },
-    { id: 'wishes', done: Boolean(w.keywords?.length && w.locations?.length), tab: 'wuensche' },
+    { id: 'wishes', done: !me.wishes || Boolean(w.keywords?.length && w.locations?.length), tab: 'wuensche' }, // no Radar: nothing to do here
     { id: 'style', done: style, tab: 'stil' },
     { id: 'first', done: me.applications.length > 0, tab: null },
   ];

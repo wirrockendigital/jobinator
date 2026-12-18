@@ -97,7 +97,7 @@ export function sendRoutes(app, ctx) {
       if (application) {
         if (PRE_SEND.has(application.status)) updateRecord(store, 'applications', id, { status: 'sent' });
         createRecord(store, 'events', {
-          application_id: id, ...(fields.source === 'portal' ? { type: 'note', text: 'Über Portal beworben' }
+          application_id: id, ...(fields.source === 'portal' ? { type: 'mail_portal', text: fields.subject ?? null }
             : { type: fields.source === 'self' ? 'mail_self' : 'mail_out', text: fields.subject ?? null }),
         });
       }

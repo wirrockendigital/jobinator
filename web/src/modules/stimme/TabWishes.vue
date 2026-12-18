@@ -6,7 +6,8 @@ import { t } from '../../i18n.js';
 import Segmented from '../../Segmented.vue';
 
 const lines = (list) => (list ?? []).join('\n');
-const draft = reactive({ ...JSON.parse(JSON.stringify(me.wishes)), keywords: lines(me.wishes.keywords), locations: lines(me.wishes.locations), contract: lines(me.wishes.contract), ko: lines(me.wishes.ko) });
+const w = me.wishes ?? {}; // null: the Radar module is off
+const draft = reactive({ ...JSON.parse(JSON.stringify(w)), keywords: lines(w.keywords), locations: lines(w.locations), contract: lines(w.contract), ko: lines(w.ko) });
 const message = ref('');
 const list = (text) => text.split(/[\n,]/).map((x) => x.trim()).filter(Boolean);
 const num = (v) => (v === '' || v == null ? null : Number(v));
@@ -25,7 +26,8 @@ async function save() {
 </script>
 
 <template>
-  <form @submit.prevent="save">
+  <p v-if="!me.wishes" class="mut">{{ t('me_wishesNeedRadar') }}</p>
+  <form v-else @submit.prevent="save">
     <p class="mut">{{ t('me_wishesHint') }}</p>
     <div class="row grid">
       <fieldset class="card">

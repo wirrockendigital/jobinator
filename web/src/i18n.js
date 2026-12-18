@@ -154,6 +154,7 @@ const WORDS = {
   imap_append_failed: ['Die Mail wurde gesendet. Die Kopie konnte im Gesendet-Ordner nicht abgelegt werden.', 'The email was sent. The copy could not be saved in the Sent folder.'],
   mail_out: ['Bewerbung per E-Mail gesendet', 'Application sent by email'],
   mail_self: ['Bewerbung selbst gesendet', 'Application sent manually'],
+  mail_portal: ['Über Portal beworben', 'Applied via a portal'],
   // module studio
   studio: ['Studio', 'Studio'], studioTab: ['Studio: Dokumente & Mappe', 'Studio: documents & folder'], templates: ['Vorlagen', 'Templates'],
   sourceSites: ['Karriereseiten', 'Career pages'], sourceUrl: ['URL', 'URL'], sourceName: ['Firma (optional)', 'Company (optional)'], sourceInterval: ['Intervall (Tage)', 'Interval (days)'],
@@ -565,6 +566,8 @@ const WORDS = {
   me_station: ['Station', 'Station'],
   me_describe: ['Beschreibung mit KI', 'Describe with AI'],
   me_attachedTo: ['Zeugnis für', 'Certificate for'],
+  me_importInvalid: ['Eine gewählte Station oder ein Projekt ist unvollständig (Art, Beginn JJJJ-MM, Titel). Nichts wurde gespeichert.', 'A chosen station or project is incomplete (kind, start YYYY-MM, title). Nothing was saved.'],
+  me_wishesNeedRadar: ['Wünsche brauchen das Modul Radar (Einstellungen → Module).', 'Wishes need the Radar module (Settings → Modules).'],
   me_wishesHint: ['Das ist auch deine Suche unter Stellen. Weitere Suchprofile bleiben in den Einstellungen.', 'This is also your search under Jobs. More search profiles stay in the settings.'],
   me_wishSearch: ['Was du suchst', 'What you look for'],
   me_wishTerms: ['Bedingungen', 'Terms'],
@@ -619,6 +622,6 @@ export const eventText = (e) => {
   if (e.type === 'status') return e.from_status ? `${t(e.from_status)} → ${t(e.to_status)}` : `${t('createdAs')} ${t(e.to_status)}`;
   if (e.type === 'mail_in') return [t('mailAssigned'), e.text].filter(Boolean).join(' · ');
   if (e.type === 'link_click') return [t('linkOpened'), e.text].filter(Boolean).join(' · ');
-  if (e.type === 'mail_out' || e.type === 'mail_self') return [t(e.type), e.text].filter(Boolean).join(' · ');
+  if (['mail_out', 'mail_self', 'mail_portal'].includes(e.type)) return [t(e.type), e.text].filter(Boolean).join(' · ');
   return e.text;
 };
