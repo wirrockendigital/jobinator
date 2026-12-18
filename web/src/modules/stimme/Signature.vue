@@ -92,7 +92,7 @@ const remove = () => run(() => api('/stimme/signature', { method: 'DELETE' }));
     <canvas ref="pad" class="paper pad" width="600" height="200" role="img" :aria-label="t('drawHere')"
       @pointerdown="start" @pointermove="line" @pointerup="last = null" @pointercancel="last = null" />
     <p class="inline">
-      <button class="p" :disabled="!drawn" @click="save(pad)">{{ t('save') }}</button>
+      <button :disabled="!drawn" @click="save(pad)">{{ t('save') }}</button>
       <button :disabled="!drawn" @click="clear">{{ t('clear') }}</button>
     </p>
     <label>{{ t('uploadSignature') }} <input type="file" accept="image/*" @change="pick" /></label>

@@ -67,6 +67,9 @@ test('documents: fill from template, photo swap, missing flagged, versions and r
   assert.deepEqual(letter.missing, ['Einstieg', 'Erfahrung', 'Passung_zur_Stelle', 'Beispiel', 'Motivation'], 'text the AI has not written yet');
   const footer = xmlOf((await raw('GET', `/api/v1/files/${letter.file_id}`)).bytes, 'word/footer1.xml');
   assert.ok(footer.includes('Erika Musterfrau') && footer.includes('Lebenslauf'));
+  const text = (await call('GET', `/api/v1/studio/documents/${letter.id}/text`)).body.text;
+  assert.ok(text.includes('Erika Musterfrau') && text.includes('{{Einstieg}}'), 'the letter as text, open fields visible');
+  assert.equal((await call('GET', '/api/v1/studio/documents/nope/text')).status, 404);
 
   const state = (await call('GET', `${base}`)).body;
   const cvs = state.documents.find((d) => d.doc_type === 'lebenslauf');

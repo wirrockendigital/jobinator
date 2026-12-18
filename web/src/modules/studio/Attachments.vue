@@ -67,7 +67,7 @@ async function remove(x) {
     <div class="inline">
       <label>{{ t('tags') }} <input v-model="form.tags" placeholder="IT, Klima" /></label>
       <input ref="file" type="file" accept=".pdf,image/png,image/jpeg" multiple required :aria-label="t('file')" />
-      <button class="p" :disabled="busy">{{ t('add') }}</button>
+      <button :disabled="busy">{{ t('add') }}</button>
     </div>
     <p role="status">{{ message }}</p>
   </form>

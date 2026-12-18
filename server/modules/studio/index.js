@@ -288,6 +288,9 @@ export function routes(app, ctx) {
       return reply.type('application/pdf').header('content-disposition', `inline; filename="${LABEL[doc.doc_type]}.pdf"`).send(await toPdf(doc));
     });
 
+    scope.get('/documents/:id/text', { schema: { tags, summary: 'The document as plain text, one line per paragraph (to copy into a portal)' } }, (request) =>
+      ({ text: docx.docxText(files.read(get('studio_documents', request.params.id).file_id)) }));
+
     // ---------- attachments library
     scope.get('/attachments', { schema: { tags, summary: 'Attachments library' } }, () => store.list('studio_attachments'));
 

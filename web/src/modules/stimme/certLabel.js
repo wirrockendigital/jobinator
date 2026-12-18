@@ -6,8 +6,8 @@ export function certLabel(s) {
   switch (s.cert_status) {
     case 'present': return { text: `✓ ${t('me_cert_present')}${grade ? ` · ${t('me_grade')} ${grade}` : ''}`, group: 'talk' };
     case 'requested': return { text: `${t('me_cert_requested')}${s.cert_requested_at ? ` ${fmt(s.cert_requested_at)}` : ''}`, group: 'sent' };
-    case 'missing': return { text: t('me_cert_missing'), group: 'work' };
-    case 'unobtainable': return { text: t('me_cert_unobtainable'), group: 'done' };
+    case 'missing': return { text: t('me_cert_missing'), group: 'warn' };
+    case 'unobtainable': return { text: t('me_cert_unobtainable'), group: 'warn' };
     case 'not_needed': return { text: t('me_cert_not_needed'), group: 'done' };
     default: return { text: t('me_cert_unknown'), group: 'done' };
   }

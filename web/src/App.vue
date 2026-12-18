@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, watch, onMounted } from 'vue';
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
 import { api, session } from './api.js';
 import { t, lang } from './i18n.js';
 import { views as moduleViews } from './modules/index.js';
@@ -54,6 +54,13 @@ onMounted(async () => {
   lang.value = session.status.setup_required ? lang.value : session.status.language;
 });
 watch(() => session.status?.authenticated, (ok) => ok && load());
+const mails = ref(0); // mail that belongs to no application yet: the number on the mailbox
+async function countMails() {
+  mails.value = enabled.value?.includes('postfach') ? (await api('/postfach/unassigned').catch(() => [])).length : 0;
+}
+watch(enabled, countMails);
+onMounted(() => addEventListener('api:changed', countMails));
+onUnmounted(() => removeEventListener('api:changed', countMails));
 watch(lang, (l) => (document.documentElement.lang = l));
 
 const views = computed(() => {
@@ -76,7 +83,7 @@ const sub = computed(() => areas.value.find((a) => a.id === current.value.area)?
 const rest = computed(() => areas.value.filter((a) => !PHONE.includes(a.id)));
 const capture = computed(() => {
   const view = ['browser', 'radar'].find((id) => views.value.some((v) => v.id === id));
-  return view ? `#/${view}` : '';
+  return view ? `#/${view}${view === 'radar' ? '/add' : ''}` : '';
 });
 </script>
 
@@ -89,17 +96,18 @@ const capture = computed(() => {
         :class="{ on: a.id === current.area, bottom: a.id === 'settings', wide: !PHONE.includes(a.id) }" :aria-current="a.id === current.area ? 'page' : undefined">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="ICONS[a.id]" /></svg>
         <i v-if="STEP[a.id]" class="no" aria-hidden="true">{{ STEP[a.id] }}</i>
+        <i v-if="a.id === 'mail' && mails" class="no n" :aria-label="`${mails} ${t('mailsOpen')}`">{{ mails }}</i>
         <span>{{ t(`nav_${a.id}`) }}</span>
       </a>
       <button type="button" class="more" :class="{ on: !PHONE.includes(current.area) }" popovertarget="more">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="ICONS.more" /></svg><span>{{ t('more') }}</span>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="ICONS.more" /></svg><i v-if="mails" class="no n" aria-hidden="true">{{ mails }}</i><span>{{ t('more') }}</span>
       </button>
     </nav>
     <nav id="more" popover :aria-label="t('more')">
       <a v-if="capture" :href="capture">{{ t('captureJob') }}</a>
       <template v-for="a in rest" :key="a.id">
         <b>{{ t(`nav_${a.id}`) }}</b>
-        <a v-for="v in a.views" :key="v.id" :href="`#/${v.id}`" :class="{ on: v.id === current.id }">{{ t(v.id) }}</a>
+        <a v-for="v in a.views" :key="v.id" :href="`#/${v.id}`" :class="{ on: v.id === current.id }">{{ t(v.id) }}<template v-if="v.id === 'inbox' && mails"> ({{ mails }})</template></a>
       </template>
     </nav>
     <aside v-if="sub.length > 1" class="sub" :class="{ wide: !PHONE.includes(current.area) }">

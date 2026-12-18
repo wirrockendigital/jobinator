@@ -1,5 +1,7 @@
 <script setup>
 import { onMounted, ref } from 'vue';
+
+const props = defineProps({ arg: { type: String, default: '' } }); // 'add': the capture button of the top bar opens the link form
 import { api } from '../../api.js';
 import { t } from '../../i18n.js';
 import ListState from '../../ListState.vue';
@@ -11,7 +13,7 @@ const busy = ref(false);
 const tabs = ['new', 'kept', 'dismissed']; // taken finds live on as applications
 const reasons = ['skills', 'distance', 'salary', 'company', 'other'];
 const asking = ref(null); // find id whose "away" waits for a reason
-const adding = ref(false);
+const adding = ref(props.arg === 'add');
 const link = ref({ url: '', title: '', company_name: '' });
 
 async function run(action, tab = status.value) {
@@ -67,7 +69,6 @@ function safeLink(value) {
 <template>
   <div>
     <h1>{{ t('radarTitle') }}</h1>
-    <p><button :aria-expanded="adding" @click="adding = !adding">{{ t('radarAddLink') }}</button></p>
     <form v-if="adding" class="card" @submit.prevent="addLink">
       <label>{{ t('radarLinkUrl') }} <input v-model.trim="link.url" type="url" required placeholder="https://example.org/jobs/1" /></label>
       <label>{{ t('radarLinkTitle') }} <input v-model.trim="link.title" maxlength="500" /></label>
@@ -82,7 +83,7 @@ function safeLink(value) {
     <ListState :list="finds" :text="status === 'new' ? t('radarEmpty') : t('noFinds')" :failed="!!error">
       <p><a class="btn" href="#/stimme">{{ t('radarEmptyMe') }}</a> <a class="btn" href="#/sources">{{ t('radarEmptySources') }}</a></p>
     </ListState>
-    <article v-for="find in finds" :key="find.id" class="card">
+    <article v-for="(find, n) in finds" :key="find.id" class="card">
       <h3>{{ find.title }}</h3>
       <p v-if="find.company_name || find.location" class="mut">{{ [find.company_name, find.location].filter(Boolean).join(' · ') }}</p>
       <p v-if="find.score !== null || find.score_reason">
@@ -103,7 +104,7 @@ function safeLink(value) {
         <template v-if="find.status !== 'taken'">
           <button v-if="find.status !== 'kept'" :disabled="busy" @click="change(find.id, 'kept')">{{ t('radarKeep') }}</button>
           <button v-if="find.status !== 'dismissed'" :disabled="busy" :aria-expanded="asking === find.id" @click="asking = asking === find.id ? null : find.id">{{ t('radarDismiss') }}</button>
-          <button class="p" :disabled="busy || !find.company_name" @click="take(find.id)">{{ t('radarTake') }}</button>
+          <button :class="{ p: !n && !adding }" :disabled="busy || !find.company_name" @click="take(find.id)">{{ t('radarTake') }}</button>
           <span v-if="!find.company_name" class="mut">{{ t('radarCompanyRequired') }}</span>
         </template>
       </div>
