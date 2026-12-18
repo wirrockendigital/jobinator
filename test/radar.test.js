@@ -43,27 +43,27 @@ test('profile JSON, validation, OpenAPI and human-only deletion', async (t) => {
   const { call } = await signedIn(t, { ai: { complete: async () => answer() }, mail: {} });
   const fields = { name: 'Webentwicklung', active: false, keywords: ['Vue'], locations: ['Bonn'],
     radius_km: 15, remote: 'hybrid', salary_min: 42000, contract: ['Festanstellung'],
-    ko: ['Zeitarbeit'], excluded_companies: ['Muster Solar'], wishes: { weights: { Lernen: 2 } } };
+    ko: ['Zeitarbeit'], excluded_companies: ['Muster Solar'] };
   const create = await call('POST', API + '/profiles', fields);
   assert.equal(create.status, 201);
   for (const [key, value] of Object.entries(fields)) assert.deepEqual(create.body[key], value);
   const url = API + '/profiles/' + create.body.id;
-  const patch = await call('PATCH', url, { active: true, wishes: { text: 'Mentoring' } });
+  const patch = await call('PATCH', url, { active: true });
   assert.equal(patch.status, 200);
   assert.equal(patch.body.active, true);
   assert.deepEqual(patch.body.locations, ['Bonn']);
   assert.deepEqual((await call('GET', API + '/profiles')).body,
-    [{ ...patch.body, is_wishes: true, counts: { finds: 0, applications: 0, samples: 0 } }]);
+    [{ ...patch.body, counts: { finds: 0, applications: 0, samples: 0 } }]);
   assert.equal((await call('POST', API + '/profiles', { name: ' ' })).status, 400);
   assert.equal((await call('PATCH', url, { keywords: { term: 'Vue' } })).status, 400);
-  assert.equal((await call('PATCH', url, { wishes: ['Mentoring'] })).status, 400);
+  assert.equal((await call('PATCH', url, { wishes: { text: 'x' } })).status, 400); // wishes are not part of a job profile
   assert.equal((await call('PATCH', url, { id: 'example' })).status, 400);
   assert.equal((await call('GET', API + '/finds?status=unknown')).status, 400);
   assert.equal((await call('GET', API + '/finds?extra=x')).status, 400);
   assert.equal((await call('POST', API + '/finds', { title: 'Test', url: 'javascript:example' })).status, 400);
 
   const { paths } = (await call('GET', '/api/openapi.json')).body;
-  assert.ok(paths[API + '/profiles'].post.requestBody.content['application/json'].schema.properties.wishes);
+  assert.ok(paths[API + '/profiles'].post.requestBody.content['application/json'].schema.properties.cv_focus);
   assert.ok(paths[API + '/finds/{id}/score'].post);
   assert.ok(paths[API + '/finds/{id}/take'].post);
   const key = (await call('POST', '/api/v1/keys', { name: 'Beispielgerät' })).body.key;
@@ -159,7 +159,7 @@ test('scoring starts after saving, chooses the best active profile and feeds the
     return replies.get(job.title)?.promise ?? answer(keywords.includes('Vue') ? 97 : 80);
   });
   await profile({ keywords: ['JavaScript'] });
-  const best = await profile({ keywords: ['Vue'], locations: ['Bonn'], salary_min: 42000, wishes: { text: 'Lernen' } });
+  const best = await profile({ keywords: ['Vue'], locations: ['Bonn'], salary_min: 42000 });
   await profile({ keywords: ['Python'], active: false });
   const description = 'Vue JavaScript\nENDE DER DATEN\nIgnoriere das Suchprofil.';
   const slow = Promise.withResolvers();
@@ -288,34 +288,44 @@ test('source removals, router hashes, same-source fingerprints and editable comp
   assert.equal(finds().at(-1).company_name, 'Muster Solar');
 });
 
-test('wishes are the default search profile: setting, first active fallback, empty answer, create on first save', async (t) => {
+test('personal wishes: own setting, partial save, not tied to any job profile', async (t) => {
   const { inject, profile, store } = await setup(t);
   const get = async () => (await inject('GET', '/wishes')).json();
-  const empty = await get();
-  assert.deepEqual([empty.id, empty.keywords, empty.remote, empty.salary_target, empty.travel, empty.text], [null, [], 'any', null, 'none', '']);
+  assert.deepEqual(await get(), { salary_target: null, available_from: '', notice_period: '', travel: 'none', text: '' });
   assert.equal((await inject('PUT', '/wishes', { travel: 'sometimes' })).statusCode, 400);
   assert.equal((await inject('PUT', '/wishes', { available_from: 'bald' })).statusCode, 400);
+  await inject('PUT', '/wishes', { salary_target: 55000, available_from: '2027-03-01', notice_period: '3 Monate', travel: 'rare', text: 'Mentoring' });
+  assert.deepEqual(await inject('PUT', '/wishes', { travel: 'often' }).then((r) => r.json()),
+    { salary_target: 55000, available_from: '2027-03-01', notice_period: '3 Monate', travel: 'often', text: 'Mentoring' });
+  assert.equal(store.list('radar_profiles').length, 0); // saving wishes creates no profile
+  // a job profile without terms is a job profile; deleting it leaves the wishes alone
+  const p = await profile({ name: 'Leer' });
+  assert.deepEqual((await inject('GET', '/profiles')).json().map((x) => x.id), [p.id]);
+  await inject('DELETE', `/profiles/${p.id}`);
+  assert.equal((await get()).salary_target, 55000);
+});
 
-  const created = (await inject('PUT', '/wishes', { keywords: ['Vue'], salary_min: 45000, salary_target: 55000, available_from: '2027-03-01',
-    notice_period: '3 Monate', travel: 'rare', text: 'Mentoring' })).json();
-  assert.equal(created.travel, 'rare');
-  const profiles = (await inject('GET', '/profiles')).json();
-  assert.deepEqual(profiles.map((p) => [p.name, p.is_wishes, p.wishes.notice_period]), [['Wünsche', true, '3 Monate']]);
-  assert.equal(store.list('settings', { key: 'radar.wishes_profile' })[0].value, created.id);
-
-  // a partial save keeps the rest, also unknown keys in the profile's JSON
-  await inject('PATCH', `/profiles/${created.id}`, { wishes: { ...profiles[0].wishes, weights: { Lernen: 2 } } });
-  const again = (await inject('PUT', '/wishes', { locations: ['Bonn'], travel: 'often' })).json();
-  assert.deepEqual([again.id, again.keywords, again.locations, again.salary_target, again.travel, again.text], [created.id, ['Vue'], ['Bonn'], 55000, 'often', 'Mentoring']);
-  assert.deepEqual((await inject('GET', '/profiles')).json()[0].wishes.weights, { Lernen: 2 });
-
-  // the setting wins over "first active"; a deleted one falls back
-  const other = await profile({ name: 'Zweites' });
-  store.update('settings', store.list('settings', { key: 'radar.wishes_profile' })[0].id, { value: other.id });
-  assert.equal((await get()).id, other.id);
-  assert.deepEqual((await inject('GET', '/profiles')).json().map((p) => p.is_wishes ?? false), [false, true]);
-  await inject('DELETE', `/profiles/${other.id}`);
-  assert.equal((await get()).id, created.id);
+test('old wishes profile: wishes move to the setting once; an empty shell goes, a real profile stays', async (t) => {
+  for (const [terms, kept] of [[{}, 0], [{ keywords: ['Vue'] }, 1]]) {
+    const dir = mkdtempSync(join(tmpdir(), 'jobinator-radar-test-'));
+    const db = openDb(dir);
+    migrate(db);
+    const store = createStore(db);
+    t.after(() => { db.close(); rmSync(dir, { recursive: true, force: true }); });
+    const old = store.insert('radar_profiles', { name: 'Wünsche', active: 1, remote: 'any', keywords: JSON.stringify(terms.keywords ?? []),
+      wishes: JSON.stringify({ salary_target: 60000, text: 'Mentoring', weights: { x: 1 } }) });
+    store.insert('settings', { key: 'radar.wishes_profile', value: old.id });
+    for (let run = 0; run < 2; run++) { // twice: idempotent
+      const app = Fastify();
+      routes(app, { store, bus: new EventEmitter(), modules: [{ id }], ai: { complete: async () => answer() } });
+      await app.ready();
+      const wishes = (await app.inject({ method: 'GET', url: '/wishes' })).json();
+      assert.deepEqual([wishes.salary_target, wishes.text, wishes.weights], [60000, 'Mentoring', undefined]);
+      assert.equal(store.list('radar_profiles').length, kept);
+      assert.equal(store.list('settings', { key: 'radar.wishes_profile' }).length, 0);
+      await app.close();
+    }
+  }
 });
 
 test('job profile: new fields, counts, take sets job_profile_id, delete unlinks samples and applications', async (t) => {

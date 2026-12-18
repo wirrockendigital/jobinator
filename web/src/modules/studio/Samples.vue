@@ -7,7 +7,6 @@ import { openPane } from '../../pane.js';
 import ListState from '../../ListState.vue';
 import RowMenu from '../../RowMenu.vue';
 import SamplePanel from './SamplePanel.vue';
-import { jobProfiles } from '../radar/jp.js';
 
 const props = defineProps({ embedded: Boolean, profileId: { type: String, default: '' } });
 const all = ref(null), error = ref('');
@@ -17,7 +16,6 @@ const get = (path) => api(path).catch(() => []); // the module behind it may be 
 const load = async () => {
   try {
     [profiles.value, projects.value] = await Promise.all([get('/radar/profiles'), get('/stimme/projects')]);
-    profiles.value = jobProfiles(profiles.value);
     all.value = (await api('/studio/attachments')).filter((x) => x.type === 'arbeitsprobe');
   } catch (e) { error.value = e.text; }
 };

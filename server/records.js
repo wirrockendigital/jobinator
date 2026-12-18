@@ -9,9 +9,10 @@ const CASCADE = { companies: [['initiativ_targets', 'company_id']], applications
   ['links_links', 'application_id'], ['links_visits', 'application_id']],
   tasks: [['gespraeche_meetings', 'task_id']] };
 
-function checkRefs(store, table, row) {
+// patch: on update only the references that are in it (a dead link elsewhere must not block e.g. a status change)
+function checkRefs(store, table, row, patch) {
   for (const [field, target] of Object.entries(REFS)) {
-    if (field in ENTITIES[table].fields && row[field] && !store.get(target, row[field])) throw httpError(400, `unknown ${field}`);
+    if (field in ENTITIES[table].fields && (!patch || field in patch) && row[field] && !store.get(target, row[field])) throw httpError(400, `unknown ${field}`);
   }
   if (table === 'applications' && row.job_id && store.get('jobs', row.job_id).company_id !== row.company_id) {
     throw httpError(400, 'job belongs to another company');
@@ -50,7 +51,7 @@ export function updateRecord(store, table, id, patch) {
     const old = store.get(table, id);
     if (!old) throw httpError(404, 'not found');
     const next = { ...patch };
-    checkRefs(store, table, { ...old, ...next });
+    checkRefs(store, table, { ...old, ...next }, next);
     if (table === 'tasks') checkAppointment({ ...old, ...next }, next);
     const statusChanged = table === 'applications' && next.status && next.status !== old.status;
     if (statusChanged && next.status === 'sent' && !old.applied_at && !('applied_at' in next)) next.applied_at = today();

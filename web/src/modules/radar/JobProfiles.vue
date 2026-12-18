@@ -5,10 +5,10 @@ import { t, plural } from '../../i18n.js';
 import { openPane } from '../../pane.js';
 import ListState from '../../ListState.vue';
 import ProfilePanel from './ProfilePanel.vue';
-import { whereText, lateralText, jobProfiles } from './jp.js';
+import { whereText, lateralText } from './jp.js';
 
 const profiles = ref(null), error = ref('');
-const load = async () => { profiles.value = jobProfiles(await api('/radar/profiles')); };
+const load = async () => { profiles.value = await api('/radar/profiles'); };
 onMounted(() => load().catch((e) => { error.value = e.text; }));
 const sorted = computed(() => profiles.value && [...profiles.value].sort((a, b) => Number(b.active) - Number(a.active)));
 const create = () => openPane(ProfilePanel, { title: t('jpNew'), sheet: true, onSaved: load });

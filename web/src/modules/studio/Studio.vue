@@ -2,6 +2,7 @@
 import { ref, reactive, computed, onMounted } from 'vue';
 import { api } from '../../api.js';
 import { t, fmt, size, plural, openFields } from '../../i18n.js';
+const toSend = () => document.getElementById('senden')?.scrollIntoView({ behavior: 'smooth' });
 import { vReveal } from '../../reveal.js';
 import Segmented from '../../Segmented.vue';
 import Picker from '../../Picker.vue';
@@ -238,7 +239,7 @@ const stamp = (m) => `${fmt(m.created_at)} ${m.created_at.slice(11, 16)} · ${pl
           </p>
         </template>
       </component>
-      <p v-if="embedded" class="onward"><a class="btn" href="#senden" @click.prevent="document.getElementById('senden')?.scrollIntoView({ behavior: 'smooth' })">{{ t('toSend') }} →</a></p>
+      <p v-if="embedded" class="onward"><a class="btn" href="#senden" @click.prevent="toSend">{{ t('toSend') }} →</a></p>
   </template>
 </template>
 
