@@ -9,6 +9,7 @@ import Settings from './views/Settings.vue';
 import Editor from './views/Editor.vue';
 import NewApplication from './views/NewApplication.vue';
 import TopBar from './TopBar.vue';
+import SidePane from './SidePane.vue';
 import { guard } from './guard.js';
 
 const ICONS = {
@@ -120,6 +121,7 @@ const capture = computed(() => {
       <TopBar v-if="current.id !== 'editor'" :capture="capture" />
       <component :is="current.component" :key="current.id + (current.arg ?? '')" :arg="current.arg" :step="current.step" :studio-enabled="enabled.includes('studio')" :postfach-enabled="enabled.includes('postfach')" :links-enabled="enabled.includes('links')" :gespraeche-enabled="enabled.includes('gespraeche')" :scout-enabled="enabled.includes('scout')" @changed="load" />
     </main>
+    <SidePane />
     <NewApplication />
   </template>
 </template>
