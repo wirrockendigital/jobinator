@@ -3,6 +3,8 @@ import { Parser } from 'htmlparser2';
 import { getSettings } from '../../records.js';
 import { createBrowser, publicUrl } from './playwright.js';
 import { startBrowserProxy } from './proxy.js';
+import { portalOpen } from '../../portals.js';
+import { agentRoutes } from './agent.js';
 
 export const id = 'browser';
 export function migrate() {}
@@ -40,9 +42,10 @@ function suggestion(result) {
 }
 export async function routes(app, ctx) {
   const proxyPort = process.env.JOBINATOR_BROWSER_PROXY_PORT;
-  if (proxyPort) await startBrowserProxy(app, Number(proxyPort));
+  if (proxyPort) await startBrowserProxy(app, Number(proxyPort), portalOpen(ctx.store));
   const browser = ctx.browser ?? (process.env.JOBINATOR_BROWSER_WS ? createBrowser(process.env.JOBINATOR_BROWSER_WS) : null);
   const captures = new Map();
+  agentRoutes(app, ctx, browser, suggestion);
   if (!ctx.browser && browser) app.addHook('onClose', async () => browser.close());
   // Data the person's own browser handed over (bookmarklet): same mapping as /open, nothing fetched, nothing stored.
   app.post('/parse', { schema: { body: { type: 'object', required: ['url', 'title', 'text', 'jobPostings'], properties: {

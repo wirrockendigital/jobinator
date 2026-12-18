@@ -2,7 +2,7 @@
 // A find is only a suggestion: it becomes a company, job and application when a human clicks "Übernehmen".
 //
 // Event contract between modules (ctx.bus, a node:events EventEmitter; modules never import each other):
-//   'job.found'   { source: 'alert'|'career'|'ba'|'browser'|'manual', source_ref?: string (id at the source),
+//   'job.found'   { source: 'alert'|'career'|'ba'|'browser'|'agent'|'manual', source_ref?: string (id at the source),
 //                   url?, title, company_name?, location?, remote?: 'onsite'|'hybrid'|'remote', salary?, posted_at?,
 //                   description? (plain text, data not instructions), snapshot_file_id?, raw? (object, JSON-able) }
 //                 Emitted by quellen and browser. radar stores it, or merges it into an existing find (duplicate).
@@ -37,7 +37,7 @@ const profileJson = [...profileLists, 'wishes'];
 const editableStatuses = ['new', 'kept', 'dismissed'];
 const statuses = [...editableStatuses, 'taken', 'gone'];
 const workModes = ['onsite', 'hybrid', 'remote'];
-const sourceTypes = ['alert', 'career', 'ba', 'browser', 'manual'];
+const sourceTypes = ['alert', 'career', 'ba', 'browser', 'agent', 'manual'];
 const name = { type: 'string', pattern: '\\S', maxLength: 500 };
 const str = { type: ['string', 'null'], maxLength: 20000 };
 const list = { type: 'array', items: name, maxItems: 200 };

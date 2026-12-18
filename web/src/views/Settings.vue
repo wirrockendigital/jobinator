@@ -16,12 +16,14 @@ const enrollment = ref(null);
 const message = ref('');
 const appQr = ref(null);
 const searchSettings = reactive({ searxng_url: '', duckduckgo: false });
+const portals = ref([]);
 const searchQuery = ref(''), searchResults = ref(null), searchMessage = ref('');
 
 async function load() {
   Object.assign(settings, await api('/settings'));
   [modules.value, keys.value] = await Promise.all([api('/modules'), api('/keys')]);
   Object.assign(searchSettings, await api('/search/settings'));
+  portals.value = await api('/browser/portals').catch(() => []); // the browser module may be off
   if (!session.status.desktop) appQr.value = (await api('/auth/app-qr')).qr;
 }
 onMounted(load);
@@ -61,6 +63,7 @@ const toggle = (m) => run(async () => {
   await api(`/modules/${m.id}`, { method: 'PUT', body: { enabled: !m.enabled } });
   emit('changed');
 });
+const togglePortal = (p) => run(() => api(`/browser/portals/${p.id}`, { method: 'PUT', body: { enabled: !p.enabled } }));
 const createKey = () => run(async () => {
   newKey.value = (await api('/keys', { method: 'POST', body: { name: keyName.value } })).key;
   keyName.value = '';
@@ -118,6 +121,14 @@ async function logout() {
       <p v-if="searchResults && !searchResults.length">{{ t('searchEmpty') }}</p>
       <ul v-if="searchResults?.length"><li v-for="hit in searchResults" :key="hit.url"><a :href="hit.url" target="_blank" rel="noopener noreferrer">{{ hit.title || hit.url }}</a> · {{ hit.provider }}</li></ul>
       </details>
+    </section>
+    <section v-if="portals.length" class="card">
+      <h3>{{ t('portals') }}</h3>
+      <p class="mut">{{ t('portalsHint') }}</p>
+      <div v-for="p in portals" :key="p.id" class="li">
+        <span><b>{{ p.name }}</b><br /><span class="mut">{{ t(p.note) }}</span></span>
+        <input type="checkbox" :checked="p.enabled" :aria-label="p.name" @change="togglePortal(p)" />
+      </div>
     </section>
     <section class="card">
       <h3>{{ t('modules') }}</h3>

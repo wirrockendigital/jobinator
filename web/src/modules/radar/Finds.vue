@@ -5,6 +5,8 @@ const props = defineProps({ arg: { type: String, default: '' } }); // 'add': the
 import { api } from '../../api.js';
 import { t } from '../../i18n.js';
 import ListState from '../../ListState.vue';
+import AgentBrowser from '../browser/AgentBrowser.vue';
+import { openPane } from '../../pane.js';
 
 const status = ref('new');
 const finds = ref(null);
@@ -15,6 +17,21 @@ const reasons = ['skills', 'distance', 'salary', 'company', 'other'];
 const asking = ref(null); // find id whose "away" waits for a reason
 const adding = ref(props.arg === 'add');
 const link = ref({ url: '', title: '', company_name: '' });
+const agent = ref(null); // the form for the AI browser: what, where, start address
+const agentError = ref('');
+async function openAgent() {
+  const wishes = await api('/radar/wishes').catch(() => null);
+  agent.value = { what: wishes?.keywords?.[0] ?? '', where: wishes?.locations?.[0] ?? '', url: '' };
+}
+async function startAgent() {
+  agentError.value = '';
+  const { what, where, url } = agent.value;
+  try {
+    const { id } = await api('/browser/sessions', { method: 'POST', body: { purpose: 'jobs', params: { what, where }, start_url: url } });
+    agent.value = null;
+    openPane(AgentBrowser, { title: t('agentTitle'), wide: true, sessionId: id });
+  } catch (e) { agentError.value = t({ browser_unavailable: 'agentUnavailable', portal_off: 'agentPortalOff', public_url_required: 'agentAddressBad' }[e.message] ?? 'agentFailed'); }
+}
 
 async function run(action, tab = status.value) {
   if (busy.value) return;
@@ -79,6 +96,14 @@ function safeLink(value) {
       <label>{{ t('radarLinkTitle') }} <input v-model.trim="link.title" maxlength="500" /></label>
       <label>{{ t('radarCompany') }} <input v-model.trim="link.company_name" maxlength="500" /></label>
       <p><button class="p" :disabled="busy">{{ t('radarLinkAdd') }}</button> <button type="button" @click="close">{{ t('cancel') }}</button></p>
+    </form>
+    <p v-if="!agent"><button @click="openAgent">{{ t('agentSearch') }}</button></p>
+    <form v-else class="card" @submit.prevent="startAgent">
+      <label>{{ t('agentWhat') }} <input v-model.trim="agent.what" required maxlength="100" /></label>
+      <label>{{ t('agentWhere') }} <input v-model.trim="agent.where" maxlength="100" /></label>
+      <label>{{ t('agentUrl') }} <input v-model.trim="agent.url" type="url" required maxlength="2048" placeholder="https://example.org/karriere" /></label>
+      <p v-if="agentError" role="alert">{{ agentError }}</p>
+      <p><button class="p">{{ t('agentStart') }}</button> <button type="button" @click="agent = null">{{ t('cancel') }}</button></p>
     </form>
     <nav class="tabs" :aria-label="t('radarTitle')">
       <button v-for="tab in tabs" :key="tab" :class="{ on: status === tab }" :aria-pressed="status === tab"

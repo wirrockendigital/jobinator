@@ -2,12 +2,15 @@ import http from 'node:http';
 import { connect, isIP } from 'node:net';
 import { once } from 'node:events';
 import { isPublicIp, publicLookup } from '../../fetch.js';
+import { portalFor } from '../../portals.js';
 
-const portals = /(^|\.)(linkedin\.com|lnkd\.in|indeed\.[a-z.]+|stepstone\.[a-z.]+|xing\.com)$/i;
+// Never reachable. The portals of server/portals.js are, while the person has switched them on (open).
+const blocked = /(^|\.)(linkedin\.com|lnkd\.in|indeed\.[a-z.]+|stepstone\.(?!de$)[a-z.]+|xing\.com)$/i;
 
-export function publicHost(hostname) {
+export function publicHost(hostname, open = () => false) {
   const host = hostname.replace(/^\[|\]$/g, '');
-  if (!host || portals.test(host.replace(/\.$/, '')) || (isIP(host) && !isPublicIp(host))) return;
+  const bare = host.replace(/\.$/, '');
+  if (!host || blocked.test(bare) || (portalFor(bare) && !open(bare)) || (isIP(host) && !isPublicIp(host))) return;
   return host;
 }
 
@@ -21,9 +24,9 @@ function headersForNextHop(headers) {
   return Object.fromEntries(Object.entries(headers).filter(([name]) => !omit.has(name)));
 }
 
-function forward(request, reply) {
+function forward(request, reply, open) {
   const target = /^http:\/\//i.test(request.url) && URL.parse(request.url);
-  const host = target && publicHost(target.hostname);
+  const host = target && publicHost(target.hostname, open);
   const port = Number(target?.port || 80);
   if (!host || target.username || target.password || !allowedPort(port)) {
     reply.writeHead(403).end();
@@ -55,10 +58,10 @@ function forward(request, reply) {
   request.pipe(upstream);
 }
 
-function tunnel(request, client, head) {
+function tunnel(request, client, head, open) {
   const authority = /^(\[[0-9a-f:.]+\]|[^\s:/\\?#@%\[\]]+):(\d+)$/i.exec(request.url);
   const target = authority && URL.parse(`http://${authority[1]}`);
-  const host = target && publicHost(target.hostname);
+  const host = target && publicHost(target.hostname, open);
   const port = Number(authority?.[2]);
   client.on('error', () => client.destroy());
   if (!host || !allowedPort(port)) {
@@ -85,12 +88,12 @@ function tunnel(request, client, head) {
   upstream.once('close', () => { if (connected) client.end(); });
 }
 
-export function createBrowserProxy() {
-  return http.createServer(forward).on('connect', tunnel);
+export function createBrowserProxy(open) {
+  return http.createServer((request, reply) => forward(request, reply, open)).on('connect', (request, client, head) => tunnel(request, client, head, open));
 }
 
-export async function startBrowserProxy(app, port) {
-  const proxy = createBrowserProxy();
+export async function startBrowserProxy(app, port, open) {
+  const proxy = createBrowserProxy(open);
   const sockets = new Set();
   proxy.on('connection', (socket) => {
     sockets.add(socket);
