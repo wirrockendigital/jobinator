@@ -20,7 +20,7 @@ async function setup(t, { appUrl = 'https://jobs.example.org' } = {}) {
 }
 const at = (ms) => new Date(ms).toISOString().slice(0, 16);
 
-test('cheatsheet: stored data only; facts only when the table exists and only accepted ones', async (t) => {
+test('cheatsheet: stored data only; only accepted facts of known topics', async (t) => {
   const { call, meeting, sheet, company, dataDir } = await setup(t);
   const m = await meeting('2099-03-01T10:00');
   await call('PUT', `/api/v1/gespraeche/meetings/${m.id}`, { mode: 'video', people: 'Frau Muster', notes: 'Notiz', prep: '## Fragen\n- eins' });
@@ -29,10 +29,10 @@ test('cheatsheet: stored data only; facts only when the table exists and only ac
   assert.match(first.prep, /Fragen/);
 
   const db = new DatabaseSync(path.join(dataDir, 'jobinator.sqlite'));
-  db.exec('CREATE TABLE recherche_facts (id TEXT PRIMARY KEY, created_at TEXT, updated_at TEXT, deleted_at TEXT, company_id TEXT, topic TEXT, text TEXT, source_url TEXT, status TEXT)');
-  const add = db.prepare('INSERT INTO recherche_facts (id, created_at, company_id, topic, text, source_url, status) VALUES (?, ?, ?, ?, ?, ?, ?)');
-  ['accepted', 'accepted', 'accepted', 'accepted', 'proposed', 'rejected'].forEach((status, n) => add.run(`f${n}`, `2026-01-0${n + 1}`, company.id, 'culture', `Fakt ${n}`, 'https://example.com/q', status));
-  add.run('x', '2026-01-01', company.id, 'unknown_topic', 'Fremd', null, 'accepted');
+  // the recherche module (10a) creates the table; with no facts the sheet above had none
+  const add = db.prepare("INSERT INTO recherche_facts (id, created_at, updated_at, company_id, topic, text, source_url, source_kind, fetched_at, confidence, status) VALUES (?, ?, ?, ?, ?, ?, ?, 'web', ?, 'high', ?)");
+  ['accepted', 'accepted', 'accepted', 'accepted', 'suggested', 'rejected'].forEach((status, n) => add.run(`f${n}`, `2026-01-0${n + 1}`, `2026-01-0${n + 1}`, company.id, 'culture', `Fakt ${n}`, 'https://example.com/q', `2026-01-0${n + 1}`, status));
+  add.run('x', '2026-01-01', '2026-01-01', company.id, 'unknown_topic', 'Fremd', null, '2026-01-01', 'accepted');
   db.close();
   assert.deepEqual((await sheet(m.id)).body.facts.map((f) => f.text), ['Fakt 0', 'Fakt 1', 'Fakt 2']);
   assert.equal((await sheet('nope')).status, 404);
