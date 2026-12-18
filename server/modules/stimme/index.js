@@ -32,6 +32,8 @@ const getProfile = (store) => {
   const row = store.list('stimme_profile')[0];
   const json = Object.fromEntries(Object.entries(JSON_FIELDS).map(([f, empty]) => [f, row?.[f] ? JSON.parse(row[f]) : empty]));
   const defaults = Object.fromEntries(VISIBLE.map((f) => [f, PRIVATE_BY_DEFAULT.includes(f) ? 'private' : 'cv']));
+  // birth_date was 'cv' by default until schema 5: a profile saved before keeps it (every save since stores the choice)
+  if (row && !('birth_date' in json.visibility)) defaults.birth_date = 'cv';
   return { ...Object.fromEntries(PROFILE.map((f) => [f, row?.[f] ?? ''])), ...json, visibility: { ...defaults, ...json.visibility } };
 };
 const evidence = (store) => store.list('stimme_evidence').map(({ id, statement, source, file_id, hidden }) => ({ id, statement, source, file_id, hidden: hidden ? 1 : 0 }));
@@ -147,7 +149,9 @@ export function routes(app, ctx) {
       }),
     },
   }, (request) => {
-    const data = Object.fromEntries(Object.entries(request.body).map(([f, v]) => [f, f in JSON_FIELDS ? JSON.stringify(v) : v]));
+    // the choices are stored in full, also those not sent, so a later change of a default never changes a saved profile
+    const body = { ...request.body, visibility: { ...getProfile(store).visibility, ...request.body.visibility } };
+    const data = Object.fromEntries(Object.entries(body).map(([f, v]) => [f, f in JSON_FIELDS ? JSON.stringify(v) : v]));
     const row = store.list('stimme_profile')[0];
     if (row) store.update('stimme_profile', row.id, data);
     else store.insert('stimme_profile', data);

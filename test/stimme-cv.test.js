@@ -318,3 +318,22 @@ test('hidden entries: kept for the person, never given to the AI or the document
   assert.match(profileForAi(store), /Geheim AG/);
   assert.ok(station.id);
 });
+
+test('birth date: private for new profiles, a profile saved before keeps it in the CV', async (t) => {
+  const { call, dataDir } = await signedIn(t);
+  const db = openDb(dataDir);
+  t.after(() => db.close());
+  const store = createStore(db);
+  // saved before schema 5: no choice stored for birth_date, so it was 'cv'
+  store.insert('stimme_profile', { name: 'Erika Beispiel', birth_date: '1990-04-03', visibility: JSON.stringify({ name: 'cv' }) });
+  assert.equal((await call('GET', `${API}/profile`)).body.visibility.birth_date, 'cv');
+  assert.match(placeholders(store).Geburtsdatum, /1990/);
+  await call('PUT', `${API}/profile`, { city: 'Musterstadt', visibility: { city: 'ai' } });
+  assert.equal(JSON.parse(store.list('stimme_profile')[0].visibility).birth_date, 'cv', 'stored once saved');
+  assert.match(placeholders(store).Geburtsdatum, /1990/);
+
+  store.remove('stimme_profile', store.list('stimme_profile')[0].id);
+  await call('PUT', `${API}/profile`, { name: 'Neu', birth_date: '1991-05-06' });
+  assert.equal(JSON.parse(store.list('stimme_profile')[0].visibility).birth_date, 'private');
+  assert.equal(placeholders(store).Geburtsdatum, '');
+});
