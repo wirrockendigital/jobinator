@@ -58,7 +58,7 @@ const drop = (event, column) => {
       <summary :tabindex="phone ? 0 : -1" @click="phone || $event.preventDefault()"><b>{{ t(column.key) }}</b> <span class="mut">{{ inColumn(column).length }}</span></summary>
       <article v-for="a in inColumn(column)" :key="a.id" class="card" draggable="true" @dragstart="drag($event, a)">
         <a :href="`#/application/${a.id}`" draggable="false"><b>{{ a.company_name }}</b><br /><span class="mut">{{ a.job_title }}</span></a>
-        <p v-if="a.follow_up_at" class="tag w">{{ fmt(a.follow_up_at) }}</p>
+        <p v-if="a.follow_up_at" class="tag w">{{ t('followUp') }} {{ fmt(a.follow_up_at) }}</p>
         <!-- the menu is the way without dragging: touch screens and keyboard -->
         <div><StatusPill :status="a.status" :name="a.company_name" :next="false" @change="move(a.id, $event)" /></div>
       </article>

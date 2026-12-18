@@ -27,7 +27,7 @@ export function migrate(db) {
   // ko_hit: the K.-o. point it failed, if any. job_id/application_id: set by "Übernehmen".
   createTable(db, 'radar_finds', ['profile_id', 'title', 'company_name', 'location', 'remote', 'salary', 'posted_at',
     'url', 'description', 'snapshot_file_id', 'fingerprint', 'sources', 'status', 'score', 'score_reason', 'ko_hit',
-    'scored_at', 'job_id', 'application_id']);
+    'scored_at', 'job_id', 'application_id', 'dismiss_reason']);
 }
 
 const PROFILES = 'radar_profiles';
@@ -262,7 +262,7 @@ export function routes(app, { store, bus, ai, modules }) {
     bus.emit('job.found', { ...req.body, source: 'manual', source_ref: randomUUID() });
     return reply.code(202).send({ accepted: true });
   });
-  app.patch('/finds/:id', { schema: { ...schema, body: object({ status: { type: 'string', enum: editableStatuses }, company_name: findFields.company_name, title: findFields.title, location: findFields.location }) } },
+  app.patch('/finds/:id', { schema: { ...schema, body: object({ status: { type: 'string', enum: editableStatuses }, company_name: findFields.company_name, title: findFields.title, location: findFields.location, dismiss_reason: { type: ['string', 'null'], maxLength: 200 } }) } },
     (req) => store.tx(() => {
       const row = requireRow(store, FINDS, req.params.id);
       if (row.status === 'taken') throw httpError(409, 'already taken');

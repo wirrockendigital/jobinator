@@ -8,7 +8,11 @@ const status = ref('new');
 const finds = ref(null);
 const error = ref('');
 const busy = ref(false);
-const tabs = ['new', 'kept', 'dismissed', 'taken', 'gone'];
+const tabs = ['new', 'kept', 'dismissed']; // taken finds live on as applications
+const reasons = ['skills', 'distance', 'salary', 'company', 'other'];
+const asking = ref(null); // find id whose "away" waits for a reason
+const adding = ref(false);
+const link = ref({ url: '', title: '', company_name: '' });
 
 async function run(action, tab = status.value) {
   if (busy.value) return;
@@ -30,8 +34,22 @@ function change(id, next) {
   return run(() => api(`/radar/finds/${id}`, { method: 'PATCH', body: { status: next } }));
 }
 
-function take(id) {
-  return run(() => api(`/radar/finds/${id}/take`, { method: 'POST' }), 'taken');
+function dismiss(id, reason) {
+  asking.value = null;
+  return run(() => api(`/radar/finds/${id}`, { method: 'PATCH', body: { status: 'dismissed', dismiss_reason: reason } }));
+}
+
+async function take(id) {
+  await run(async () => { const taken = await api(`/radar/finds/${id}/take`, { method: 'POST' }); location.hash = `#/application/${taken.application_id}/stelle`; });
+}
+
+function addLink() {
+  const { url, title, company_name } = link.value;
+  return run(async () => {
+    await api('/radar/finds', { method: 'POST', body: { url, title: title || new URL(url).hostname, ...(company_name && { company_name }) } });
+    link.value = { url: '', title: '', company_name: '' };
+    adding.value = false;
+  }, 'new');
 }
 
 function saveCompany(find) {
@@ -49,12 +67,21 @@ function safeLink(value) {
 <template>
   <div>
     <h1>{{ t('radarTitle') }}</h1>
+    <p><button :aria-expanded="adding" @click="adding = !adding">{{ t('radarAddLink') }}</button></p>
+    <form v-if="adding" class="card" @submit.prevent="addLink">
+      <label>{{ t('radarLinkUrl') }} <input v-model.trim="link.url" type="url" required placeholder="https://example.org/jobs/1" /></label>
+      <label>{{ t('radarLinkTitle') }} <input v-model.trim="link.title" maxlength="500" /></label>
+      <label>{{ t('radarCompany') }} <input v-model.trim="link.company_name" maxlength="500" /></label>
+      <button class="p" :disabled="busy">{{ t('radarLinkAdd') }}</button>
+    </form>
     <nav class="tabs" :aria-label="t('radarTitle')">
       <button v-for="tab in tabs" :key="tab" :class="{ on: status === tab }" :aria-pressed="status === tab"
         :disabled="busy" @click="run(null, tab)">{{ t(`radar_${tab}`) }}</button>
     </nav>
     <p v-if="error" role="alert">{{ error }}</p>
-    <ListState :list="finds" :text="t('noFinds')" :failed="!!error"><a class="btn" href="#/profiles">{{ t('profiles') }}</a></ListState>
+    <ListState :list="finds" :text="status === 'new' ? t('radarEmpty') : t('noFinds')" :failed="!!error">
+      <p><a class="btn" href="#/stimme">{{ t('radarEmptyMe') }}</a> <a class="btn" href="#/sources">{{ t('radarEmptySources') }}</a></p>
+    </ListState>
     <article v-for="find in finds" :key="find.id" class="card">
       <h3>{{ find.title }}</h3>
       <p v-if="find.company_name || find.location" class="mut">{{ [find.company_name, find.location].filter(Boolean).join(' · ') }}</p>
@@ -63,7 +90,8 @@ function safeLink(value) {
         <span v-if="find.ko_hit" class="tag w">{{ t('radarKo') }}</span>
         {{ find.ko_hit || find.score_reason }}
       </p>
-      <p class="mut">{{ t('sources') }} · {{ [...new Set(find.sources.map(s => t(`radarSource_${s.source}`)))].join(', ') }}</p>
+      <p><span v-for="s in new Set(find.sources.map((x) => x.source))" :key="s" class="tag">{{ t(`radarSource_${s}`) }}</span></p>
+      <p v-if="find.dismiss_reason" class="mut">{{ t('dismissReason') }}: {{ t(`dismiss_${find.dismiss_reason}`) }}</p>
       <form v-if="!find.company_name && find.status !== 'taken'" @submit.prevent="saveCompany(find)">
         <label>{{ t('radarCompany') }} <input v-model.trim="find.companyDraft" required maxlength="500" /></label>
         <button :disabled="busy">{{ t('save') }}</button>
@@ -74,10 +102,14 @@ function safeLink(value) {
         <a v-if="find.application_id" class="btn" :href="`#/application/${find.application_id}`">{{ t('radarApplication') }}</a>
         <template v-if="find.status !== 'taken'">
           <button v-if="find.status !== 'kept'" :disabled="busy" @click="change(find.id, 'kept')">{{ t('radarKeep') }}</button>
-          <button v-if="find.status !== 'dismissed'" :disabled="busy" @click="change(find.id, 'dismissed')">{{ t('radarDismiss') }}</button>
+          <button v-if="find.status !== 'dismissed'" :disabled="busy" :aria-expanded="asking === find.id" @click="asking = asking === find.id ? null : find.id">{{ t('radarDismiss') }}</button>
           <button class="p" :disabled="busy || !find.company_name" @click="take(find.id)">{{ t('radarTake') }}</button>
           <span v-if="!find.company_name" class="mut">{{ t('radarCompanyRequired') }}</span>
         </template>
+      </div>
+      <div v-if="asking === find.id" class="inline why" role="group" :aria-label="t('dismissWhy')">
+        <span class="mut">{{ t('dismissWhy') }}</span>
+        <button v-for="r in reasons" :key="r" :disabled="busy" @click="dismiss(find.id, r)">{{ t(`dismiss_${r}`) }}</button>
       </div>
     </article>
   </div>
@@ -88,4 +120,7 @@ article { margin-bottom: 12px; min-width: 0; overflow-wrap: anywhere; }
 p { margin: 0 0 8px; }
 .tag, p b { margin-right: .4rem; }
 .inline { margin-bottom: 0; }
+.why { margin-top: 8px; }
+form.card { margin-bottom: 12px; }
+form.card label { display: block; margin-bottom: 8px; }
 </style>

@@ -188,7 +188,8 @@ test('scoring starts after saving, chooses the best active profile and feeds the
   assert.deepEqual((await inject('GET', '/finds')).json().map((r) => r.score), [97, 97, 30]);
   assert.ok(!calls.some(({ keywords }) => keywords.includes('Python')));
   assert.equal((await inject('PATCH', '/finds/' + high.id, { status: 'kept' })).json().status, 'kept');
-  assert.equal((await inject('PATCH', '/finds/' + high.id, { status: 'dismissed' })).json().status, 'dismissed');
+  const gone = (await inject('PATCH', '/finds/' + high.id, { status: 'dismissed', dismiss_reason: 'Gehalt' })).json();
+  assert.deepEqual([gone.status, gone.dismiss_reason], ['dismissed', 'Gehalt']);
   assert.equal((await inject('PATCH', '/finds/' + high.id, { status: 'new' })).json().status, 'new');
 });
 

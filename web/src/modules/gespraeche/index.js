@@ -4,6 +4,6 @@ import Meetings from './Meetings.vue';
 export default {
   id: 'gespraeche',
   views: [
-    { id: 'meetings', area: 'applications', component: Meetings }, // upcoming appointments with their preparation
+    { id: 'meetings', area: 'applications', component: Meetings, hidden: true }, // upcoming appointments with their preparation
   ],
 };
