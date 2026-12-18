@@ -3,7 +3,7 @@
 import { ref, reactive, watch } from 'vue';
 import { api } from '../../api.js';
 import { me } from './me.js';
-import { autosave, cancel } from './autosave.js';
+import { autosave, cancel, keyFor } from './autosave.js';
 import { t, month } from '../../i18n.js';
 import Field from './Field.vue';
 import Proposal from './Proposal.vue';
@@ -13,6 +13,7 @@ const emit = defineEmits(['created', 'gone']);
 const KEYS = ['station_id', 'title', 'start', 'end', 'role', 'team_size', 'tech', 'result', 'description'];
 const f = reactive(Object.fromEntries(KEYS.map((k) => [k, props.project[k] ?? (k === 'station_id' ? null : '')])));
 const known = ref(props.project.id);
+const key = keyFor('pr', props.project.id);
 const message = ref('');
 const busy = ref(false);
 const proposal = ref(null); // a description from the AI, not applied yet
@@ -22,7 +23,7 @@ watch(f, () => {
   if (!known.value && !f.title.trim()) return;
   const body = { ...f, team_size: f.team_size === '' || f.team_size == null ? null : Number(f.team_size) };
   if (!body.title.trim()) delete body.title; // a project keeps its title until a new one is typed
-  autosave(`pr-${known.value ?? 'new'}`, async () => {
+  autosave(key, async () => {
     if (known.value) return api(`/stimme/projects/${known.value}`, { method: 'PATCH', body });
     known.value = (await api('/stimme/projects', { method: 'POST', body })).id;
     emit('created', known.value);
@@ -40,7 +41,7 @@ async function describe() {
   busy.value = false;
 }
 const take = () => { f.description = proposal.value; proposal.value = null; };
-const remove = () => confirm(`${t('delete')}: ${f.title}?`) && (cancel(`pr-${known.value}`), api(`/stimme/projects/${known.value}`, { method: 'DELETE' })).then(() => emit('gone'), (e) => (message.value = e.text));
+const remove = () => confirm(`${t('delete')}: ${f.title}?`) && (cancel(key), api(`/stimme/projects/${known.value}`, { method: 'DELETE' })).then(() => emit('gone'), (e) => (message.value = e.text));
 </script>
 
 <template>

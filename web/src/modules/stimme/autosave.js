@@ -44,6 +44,10 @@ export function autosave(key, fn, { section = '', docs = true, wait = 800 } = {}
   refresh();
 }
 
+let fresh = 0;
+/** The key of one thing for its whole time in a form: a new one gets its own, which stays after it was created, so its saves run in order. */
+export const keyFor = (kind, id) => `${kind}-${id ?? `new${++fresh}`}`;
+
 /** A deleted thing must not be saved afterwards. */
 export const cancel = (key) => { clearTimeout(jobs.get(key)?.timer); jobs.delete(key); refresh(); };
 export const pending = (key) => jobs.has(key);

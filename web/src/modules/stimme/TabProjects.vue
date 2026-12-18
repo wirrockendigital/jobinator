@@ -13,7 +13,7 @@ const draft = ref(null); // a project being typed, or just created: it keeps its
 const groups = computed(() => [...me.stations.map((s) => ({ id: s.id, name: [s.role, s.company].filter(Boolean).join(', ') || t(`kind_${s.kind}`), period: period(s) })), { id: null, name: t('me_noStation'), period: '' }]
   .map((g) => ({ ...g, items: me.projects.filter((x) => x.id !== draft.value?.id && ((x.station_id ?? null) === g.id || (g.id === null && !me.stations.some((s) => s.id === x.station_id)))) })).filter((g) => g.items.length));
 const current = computed(() => me.projects.find((x) => x.id === draft.value?.id) ?? draft.value);
-const hide = (x) => autosave(`hide-${x.id}`, () => api(`/stimme/projects/${x.id}`, { method: 'PATCH', body: { hidden: x.hidden ? 0 : 1 } }), { wait: 0 });
+const hide = (x) => { const hidden = (x.hidden = x.hidden ? 0 : 1); autosave(`hide-${x.id}`, () => api(`/stimme/projects/${x.id}`, { method: 'PATCH', body: { hidden } }), { wait: 0 }); };
 const gone = () => { open.value = draft.value = null; };
 const add = () => { open.value = null; draft.value = { id: null, station_id: me.stations[0]?.id ?? null }; };
 </script>

@@ -39,7 +39,9 @@ export function profileBody(draft, saved) {
   const errors = {};
   const body = clone(draft);
   if (body.email && !MAIL.test(body.email)) (errors.email = t('me_err_email')), (body.email = saved.email);
-  body.links = draft.links.filter((l, i) => !l.url || URL_OK.test(l.url) || ((errors[`link${i}`] = t('me_err_url')), false)).filter((l) => l.url); // an empty row is not an error, it is just not saved yet
+  draft.links.forEach((l, i) => { if (l.url && !URL_OK.test(l.url)) errors[`link${i}`] = t('me_err_url'); });
+  // a wrong address keeps the saved links (dropping it would delete the link being corrected); an empty row is just not saved yet
+  body.links = Object.keys(errors).some((k) => k.startsWith('link')) ? saved.links : draft.links.filter((l) => l.url);
   body.children = body.children.filter((c) => c.name.trim());
   body.roles = body.roles.filter((r) => r.name.trim());
   return { body, errors };
