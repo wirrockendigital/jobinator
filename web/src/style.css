@@ -206,6 +206,7 @@ dialog.import{width:min(640px,calc(100vw - 28px));max-height:90vh;overflow-y:aut
 
 /* Einstellungen */
 :root{--ok:#1c6b3a;--bad:#b3261e}@media(prefers-color-scheme:dark){:root{--ok:#7fd9a0;--bad:#ff8a80}}
+:root:has(dialog.modal[open],.pane.sheet) .sphead .p{background:var(--card);border-color:var(--line);color:var(--fg)} /* a dialog or panel is open: its own button is the one main button */
 .sp{max-width:880px}.sp>.back{display:none}.sphead{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;justify-content:space-between;margin-bottom:6px}.sphead h1{margin:0}.sp .lead{margin:0 0 16px}
 .snav{width:210px;flex:none;position:sticky;top:0;height:100vh;overflow-y:auto;border-right:1px solid var(--line);padding:16px 10px;display:flex;flex-direction:column;gap:2px}
 .snav b{padding:12px 8px 4px;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--mut)}.snav a{padding:.35rem .7rem;border-radius:8px}.snav a.on{background:var(--accs);color:var(--acc);font-weight:600}.snav a:hover:not(.on){background:var(--soft)}

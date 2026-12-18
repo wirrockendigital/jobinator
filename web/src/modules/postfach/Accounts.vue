@@ -47,9 +47,10 @@ async function save() {
   busy.value = true;
   let created;
   try {
-    // the servers are looked up unless the person typed them
+    // the servers are looked up unless the person typed them; those of an earlier lookup follow a corrected address
+    if (preset && preset.address !== f.address && f.imap_host === preset.imap_host && f.smtp_host === preset.smtp_host) f.imap_host = f.smtp_host = '';
     if (!f.imap_host || !f.smtp_host) {
-      preset = await api(`${path}/preset?address=${encodeURIComponent(f.address)}`);
+      preset = { ...await api(`${path}/preset?address=${encodeURIComponent(f.address)}`), address: f.address };
       const { imap_host, imap_port, smtp_host, smtp_port } = preset;
       Object.assign(f, { imap_host: f.imap_host || imap_host, imap_port: f.imap_host ? f.imap_port : imap_port, smtp_host: f.smtp_host || smtp_host, smtp_port: f.smtp_host ? f.smtp_port : smtp_port });
     }

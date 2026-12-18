@@ -314,8 +314,12 @@ test('hidden entries: kept for the person, never given to the AI or the document
   assert.equal((await call('GET', `${API}/stations`)).body.length, 2, 'the person still sees them');
   assert.equal((await call('GET', `${API}/evidence`)).body[0].hidden, 1);
 
+  // hiding only the station also keeps its (shown) project out
+  await call('PATCH', `${API}/projects/${project.id}`, { hidden: 0 });
+  assert.doesNotMatch(profileForAi(store), /Geheim/, 'the project of a hidden station stays out');
+
   await call('PATCH', `${API}/stations/${secret.id}`, { hidden: 0 });
-  assert.match(profileForAi(store), /Geheim AG/);
+  assert.match(profileForAi(store), /Geheim AG[\s\S]*Geheimprojekt/);
   assert.ok(station.id);
 });
 
