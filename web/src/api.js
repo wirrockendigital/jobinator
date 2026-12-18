@@ -2,7 +2,7 @@ import { reactive } from 'vue';
 import { errText } from './i18n.js';
 
 export const session = reactive({ status: null });
-export const ui = reactive({ newApplication: false });
+export const ui = reactive({ newApplication: false, context: null });
 
 export async function api(path, { method = 'GET', body, type } = {}) {
   const headers = body === undefined ? {} : { 'content-type': type ?? 'application/json' };

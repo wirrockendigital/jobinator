@@ -6,8 +6,8 @@ import { vReveal } from '../../reveal.js';
 import Segmented from '../../Segmented.vue';
 import Picker from '../../Picker.vue';
 
-// step: 'unterlagen' | 'mappe' (the application's path); without it both, for #/mappe/<id>
-const props = defineProps({ arg: String, embedded: Boolean, step: String });
+// embedded: one step of the application's path (with its checklist and the way on); else the page #/mappe/<id>
+const props = defineProps({ arg: String, embedded: Boolean });
 const emit = defineEmits(['changed']); // the server moved the application on
 const app = ref(null);
 const state = ref(null);
@@ -74,6 +74,16 @@ const suggest = () => run('suggest', async () => {
   await api(`${base.value}/options`, { method: 'PUT', body: { attachments: ids } });
 });
 
+// the page's checklist: done when the letter, the CV and a final folder without open fields are there
+const checks = computed(() => {
+  const doc = (type) => state.value.documents.find((d) => d.doc_type === type)?.current;
+  const latest = state.value.mappen[0];
+  const open = [doc('anschreiben'), doc('lebenslauf'), latest].some((x) => x?.missing.length);
+  return [
+    { ok: !!doc('anschreiben'), label: 's_letter' }, { ok: !!doc('lebenslauf'), label: 's_cv' },
+    { ok: !open, label: 's_noOpen' }, { ok: !!latest, label: 's_built' }, { ok: !!latest?.final && !latest.missing.length, label: 's_final' },
+  ];
+});
 const build = () => run('mappe', () => api(`${base.value}/mappe`, { method: 'POST' }));
 function corner(name) {
   sign.corner = name;
@@ -101,7 +111,10 @@ const stamp = (m) => `${fmt(m.created_at)} ${m.created_at.slice(11, 16)} · ${pl
   <template v-if="state">
     <h1 v-if="!embedded"><a :href="`#/application/${app.id}`">{{ app.company_name }}<template v-if="app.job_title"> · {{ app.job_title }}</template></a> · Studio</h1>
 
-    <template v-if="step !== 'mappe'">
+    <ul class="checks" :aria-label="t('checklist')">
+      <li v-for="c in checks" :key="c.label" :class="{ bad: !c.ok }"><span aria-hidden="true">{{ c.ok ? '✓' : '⚠' }}</span> {{ t(c.label) }}<span class="sr">: {{ t(c.ok ? 'checkOk' : 'checkOpen') }}</span></li>
+    </ul>
+
       <h3>{{ t('documents') }}</h3>
       <section v-for="d in state.documents" :key="d.doc_type" class="card doc">
         <div class="head">
@@ -146,10 +159,7 @@ const stamp = (m) => `${fmt(m.created_at)} ${m.created_at.slice(11, 16)} · ${pl
           </template>
         </details>
       </section>
-      <p v-if="step" class="onward"><a class="btn" :href="`#/application/${app.id}/mappe`">{{ t('toMappe') }} →</a></p>
-    </template>
 
-    <template v-if="step !== 'unterlagen'">
       <h3>1. {{ t('attachments') }}</h3>
       <div class="row">
         <section class="card">
@@ -217,17 +227,22 @@ const stamp = (m) => `${fmt(m.created_at)} ${m.created_at.slice(11, 16)} · ${pl
             </div>
           </form>
           <p>
-            <button :disabled="!!busy || !!m.missing.length" @click="finalize(m)">{{ t('makeFinal') }}</button>
+            <button :disabled="!!busy || !!m.missing.length" data-focus="final" @click="finalize(m)">{{ t('makeFinal') }}</button>
             <span v-if="m.missing.length" class="mut"> {{ t('finalBlocked') }}</span>
           </p>
         </template>
       </component>
-      <p v-if="step" class="onward"><a class="btn" :href="`#/application/${app.id}/senden`">{{ t('toSend') }} →</a></p>
-    </template>
+      <p v-if="embedded" class="onward"><a class="btn" :href="`#/application/${app.id}/senden`">{{ t('toSend') }} →</a></p>
   </template>
 </template>
 
 <style scoped>
+.checks { list-style: none; padding: 0; margin: 0 0 12px; }
+.checks li { display: flex; gap: 8px; padding: 4px 0; min-height: 28px; }
+.checks li > span:first-child { color: #1c6b3a; font-weight: 700; }
+.checks li.bad > span:first-child { color: var(--warn); }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+@media (prefers-color-scheme: dark) { .checks li > span:first-child { color: #7fd9a0; } }
 .doc { margin-bottom: 10px; }
 .doc h3 { margin: 0; }
 .head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
