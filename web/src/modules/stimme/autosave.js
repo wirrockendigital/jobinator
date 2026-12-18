@@ -54,10 +54,13 @@ export const pending = (key) => jobs.has(key);
 export const retry = () => [...jobs.keys()].filter((k) => jobs.get(k).fail).forEach(run);
 export const flush = () => [...jobs.keys()].filter((k) => jobs.get(k).timer).forEach(run);
 
-/** For guard.js: waiting saves start at once; only a failed save asks the person. */
+/** A field the person typed into that cannot be saved yet (shown with its error). */
+export const invalid = () => Boolean(document.querySelector('[aria-invalid="true"]'));
+
+/** For guard.js: waiting saves start at once; a failed save or a field that cannot be saved asks the person. */
 export function leave() {
   flush();
-  if (saver.state !== 'error') return true;
+  if (saver.state !== 'error' && !invalid()) return true;
   if (!confirm(t('leaveUnsaved'))) return false;
   jobs.clear();
   refresh();

@@ -5,7 +5,7 @@ import { guard } from '../../guard.js';
 import { t } from '../../i18n.js';
 import Segmented from '../../Segmented.vue';
 import { edit, loadMe, me, summary, SECTIONS } from './me.js';
-import { flush, leave, retry, saver } from './autosave.js';
+import { flush, invalid, leave, retry, saver } from './autosave.js';
 import ImportCv from './ImportCv.vue';
 import Preview from './Preview.vue';
 import StaleHint from './StaleHint.vue';
@@ -31,7 +31,7 @@ const manualStart = () => { manual.value = true; me.section = 'person'; };
 
 const reload = () => loadMe();
 const leaving = () => leave();
-const unload = (event) => { if (saver.state !== 'saved') (flush(), event.preventDefault()); };
+const unload = (event) => { if (saver.state !== 'saved' || invalid()) (flush(), event.preventDefault()); };
 onMounted(async () => {
   addEventListener('api:changed', reload); // every save may change a summary
   addEventListener('beforeunload', unload);
