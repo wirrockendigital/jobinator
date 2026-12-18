@@ -61,7 +61,7 @@ function dismiss(id, reason) {
 }
 
 async function take(id) {
-  await run(async () => { const taken = await api(`/radar/finds/${id}/take`, { method: 'POST' }); location.hash = `#/application/${taken.application_id}/stelle`; });
+  await run(async () => { const taken = await api(`/radar/finds/${id}/take`, { method: 'POST' }); location.hash = `#/application/${taken.application_id}/uebersicht`; });
 }
 
 function addLink() {

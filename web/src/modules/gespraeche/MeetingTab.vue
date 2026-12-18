@@ -92,7 +92,7 @@ const prepare = (m) => {
   <p v-if="error" role="alert">{{ error }}</p>
   <p v-if="message" role="status">{{ message }}</p>
   <section v-if="!meetings?.length" class="card"><h3>{{ t('meeting') }}</h3>
-    <ListState :list="meetings" :text="t('mtNone')" :failed="!!error"><a class="btn" :href="`#/application/${applicationId}/stelle`">{{ t('mtNoneLink') }}</a></ListState>
+    <ListState :list="meetings" :text="t('mtNone')" :failed="!!error"><a class="btn" :href="`#/application/${applicationId}/uebersicht`">{{ t('mtNoneLink') }}</a></ListState>
   </section>
   <form v-for="m in meetings" :key="m.task_id" class="card" @submit.prevent="save(m)">
     <h3>{{ m.title }} <span class="mut">{{ when(m.due_at) }}</span></h3>
