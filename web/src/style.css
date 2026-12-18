@@ -155,12 +155,13 @@ button.cal-item{display:block;width:100%;flex:none;border:0;border-left:3px soli
 .gap{border-style:dashed;margin-bottom:8px}.gap p{margin:0 0 6px}.f-bad{color:var(--acc)}.f-warn{color:var(--warn)}
 .thumb iframe{width:100%;height:340px;border:1px solid var(--line);border-radius:8px;background:#fff}.sect{margin:16px 0 6px}
 dialog.import{width:min(640px,calc(100vw - 28px));max-height:90vh;overflow-y:auto}
+.checks .grow{flex:1}
 .checks button{hyphens:none;white-space:nowrap}
 
 /* 11d: context bar in the header, application switcher */
 .top>.ctx{text-align:left;justify-content:flex-start}.ctx{display:flex;flex-wrap:wrap;align-items:center;gap:0 8px;flex:1 1 100%;min-width:0;max-height:34px;overflow:hidden;background:none;border:0;padding:2px 4px;text-align:left}
 .ctx .logo{flex:none;width:28px;height:28px;border-radius:6px;color:#fff;font-weight:700;display:grid;place-items:center}
-.ctx .name,#switcher .name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ctx .name{flex:0 1 auto;min-width:0;max-width:12em}
+.ctx .name,#switcher .name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ctx .name{flex:0 1 auto;min-width:0;max-width:32em}
 .ctx .chips{display:contents}.ctx .chip{flex:none;white-space:nowrap}
 .pin{display:flex;align-items:center;gap:4px;flex:1 1 0;min-width:0;font-size:.85rem}.pin a{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pin button{border:0;background:none;padding:0 6px;min-width:0}

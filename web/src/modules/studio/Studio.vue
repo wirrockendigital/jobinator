@@ -112,7 +112,7 @@ const stamp = (m) => `${fmt(m.created_at)} ${m.created_at.slice(11, 16)} · ${pl
     <h1 v-if="!embedded"><a :href="`#/application/${app.id}`">{{ app.company_name }}<template v-if="app.job_title"> · {{ app.job_title }}</template></a> · Studio</h1>
 
     <ul class="checks" :aria-label="t('checklist')">
-      <li v-for="c in checks" :key="c.label" :class="{ bad: !c.ok }"><span aria-hidden="true">{{ c.ok ? '✓' : '⚠' }}</span> {{ t(c.label) }}<span class="sr">: {{ t(c.ok ? 'checkOk' : 'checkOpen') }}</span></li>
+      <li v-for="c in checks" :key="c.label" :class="{ bad: !c.ok }"><span aria-hidden="true">{{ c.ok ? '✓' : '⚠' }}</span><span class="grow">{{ t(c.label) }}</span><span class="sr">: {{ t(c.ok ? 'checkOk' : 'checkOpen') }}</span></li>
     </ul>
 
       <h3>{{ t('documents') }}</h3>
