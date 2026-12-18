@@ -110,7 +110,7 @@ const verdict = computed(() => {
           </p>
           <p class="inline">
             <template v-if="f.status === 'suggested'">
-              <button type="button" class="p" @click="patch(f, { status: 'accepted' })">{{ t('rec_accept') }}</button>
+              <button type="button" @click="patch(f, { status: 'accepted' })">{{ t('rec_accept') }}</button>
               <button type="button" @click="patch(f, { status: 'rejected' })">{{ t('rec_reject') }}</button>
             </template>
             <button type="button" @click="Object.assign(edit, { id: f.id, text: f.text })">{{ t('rec_edit') }}</button>
