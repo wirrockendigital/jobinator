@@ -2,7 +2,7 @@
 // APIs: github.com/bundesAPI/berufenet-api and entgeltatlas-api. The keys are the public client IDs from that documentation.
 const HOST = 'rest.arbeitsagentur.de';
 const BERUFENET = { url: `https://${HOST}/infosysbub/bnet/pc/v1/berufe`, key: 'infosysbub-berufenet' };
-const ATLAS = { url: `https://${HOST}/infosysbub/entgeltatlas/pc/v1/entgelte`, key: 'c4f0d292-9d0f-4763-87dd-d3f9e78fb006' };
+const ATLAS = { url: `https://${HOST}/infosysbub/entgeltatlas/pc/v1/entgelte`, key: 'infosysbub-ega' };
 // Entgeltatlas region ids. shortcut: states and the big cities the atlas lists, any other place counts as Germany.
 const REGIONS = [[1, 'Deutschland', ''], [11, 'Baden-Württemberg', 'baden-württemberg'], [12, 'Bayern', 'bayern'], [14, 'Berlin', 'berlin'],
   [15, 'Brandenburg', 'brandenburg'], [7, 'Bremen', 'bremen'], [5, 'Hamburg', 'hamburg'], [9, 'Hessen', 'hessen'],
@@ -17,7 +17,7 @@ const REGIONS = [[1, 'Deutschland', ''], [11, 'Baden-Württemberg', 'baden-würt
 const region = (place = '') => [...REGIONS.slice(17), ...REGIONS.slice(1, 17)].find(([, , re]) => new RegExp(re, 'i').test(place)) ?? REGIONS[0];
 
 async function getJson(fetch, { url, key }, path) {
-  const res = await fetch(url + path, { headers: { 'x-api-key': key, accept: 'application/json' }, checkUrl: (u) => { if (new URL(u).host !== HOST) throw new Error('host'); } });
+  const res = await fetch(url + path, { headers: { 'x-api-key': key } /* BERUFENET answers 406 to accept: application/json */, checkUrl: (u) => { if (new URL(u).host !== HOST) throw new Error('host'); } });
   if (res.status !== 200) throw new Error(`HTTP ${res.status}`);
   return JSON.parse(res.text());
 }
@@ -29,11 +29,12 @@ export async function entgelt(fetch, title, place) {
     if (!words) return null;
     const hit = (await getJson(fetch, BERUFENET, `?suchwoerter=${encodeURIComponent(words)}&page=0`))._embedded?.berufSucheList?.[0];
     if (!hit) return null;
-    const kldb = /\d{5}/.exec((await getJson(fetch, BERUFENET, `/${hit.id}`)).kldb2010)?.[0];
+    const detail = [].concat(await getJson(fetch, BERUFENET, `/${hit.id}`))[0]; // the detail route answers with a list
+    const kldb = /\d{5}/.exec(detail?.kldb2010)?.[0];
     if (!kldb) return null;
     const [id, name] = region(place);
     // Without a performance level the atlas lists several; the best staffed row is the one for the whole occupation.
-    const rows = (await getJson(fetch, ATLAS, `/${kldb}?r=${id}&g=1&a=1&b=1`)).filter((r) => r.region?.id === id && Number.isFinite(r.entgelt));
+    const rows = (await getJson(fetch, ATLAS, `/${kldb}?r=${id}&g=1&a=1&b=1`)).filter((r) => r.region?.id === id && r.entgelt > 0);
     const row = rows.sort((a, b) => (b.besetzung ?? 0) - (a.besetzung ?? 0))[0];
     return row && { median: row.entgelt, q1: row.entgeltQ25, q3: row.entgeltQ75, region: name, kldb };
   } catch { return null; }
