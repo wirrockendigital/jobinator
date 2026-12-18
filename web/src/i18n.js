@@ -21,6 +21,23 @@ export const nextStatus = (status) => {
 
 // key: [de, en]
 const WORDS = {
+  rec_title: ['Prüfen', 'Check'], rec_start: ['Recherche starten', 'Start research'], rec_refresh: ['Recherche auffrischen', 'Refresh research'], rec_running: ['Recherche läuft …', 'Researching …'],
+  rec_busy: ['Für diese Firma läuft schon eine Recherche.', 'Research for this company is already running.'], rec_last: ['Letzte Recherche:', 'Last research:'],
+  rec_noSite: ['Für die Firma ist keine Webseite hinterlegt. Dann laufen nur die Websuche und das Gehalt.', 'No website is stored for the company, so only the web search and the pay run.'],
+  rec_nothing: ['Die Recherche hat nichts gefunden. Ist eine Websuche eingerichtet?', 'The research found nothing. Is a web search set up?'],
+  rec_folder: ['Firmenmappe', 'Company folder'], rec_empty: ['Noch nichts gesammelt. „Recherche starten“ liest die Firmen-Webseite, macht ein paar Websuchen und fragt den Entgeltatlas ab. Alles kommt nur als Vorschlag mit Quelle; du entscheidest, was du übernimmst.', 'Nothing collected yet. “Start research” reads the company website, runs a few web searches and asks the Entgeltatlas. Everything is only a suggestion with its source; you decide what to keep.'],
+  rec_t_profile: ['Steckbrief', 'Profile'], rec_t_culture: ['Kultur', 'Culture'], rec_t_benefits: ['Benefits', 'Benefits'], rec_t_contacts: ['Ansprechpartner', 'Contacts'],
+  rec_t_press: ['Presse', 'Press'], rec_t_reviews: ['Bewertungen', 'Reviews'], rec_t_register: ['Register', 'Register'], rec_t_finance: ['Finanzen', 'Finance'],
+  rec_suggestion: ['Vorschlag', 'Suggestion'], rec_accept: ['Ja, übernehmen', 'Yes, keep'], rec_reject: ['Verwerfen', 'Discard'], rec_acceptAll: ['Alle übernehmen', 'Keep all'],
+  rec_edit: ['Bearbeiten', 'Edit'], rec_text: ['Text', 'Text'], rec_rejected: ['Verworfen', 'Discarded'], rec_restore: ['Zurückholen', 'Restore'],
+  rec_noSource: ['ohne Quelle', 'no source'], rec_confidence: ['Sicherheit', 'Confidence'], rec_c_high: ['hoch', 'high'], rec_c_medium: ['mittel', 'medium'], rec_c_low: ['niedrig', 'low'],
+  rec_salary: ['Gehalt', 'Pay'], rec_median: ['Median', 'Median'], rec_range: ['mittlere 50 %', 'middle 50%'], rec_perMonth: ['brutto pro Monat', 'gross per month'], rec_wish: ['Dein Wunsch', 'Your wish'],
+  rec_atlas: ['Entgeltatlas der Bundesagentur für Arbeit', 'Entgeltatlas of the Federal Employment Agency'], rec_noSalary: ['Noch keine Gehaltsangabe. Die Recherche fragt den Entgeltatlas ab.', 'No pay figure yet. The research asks the Entgeltatlas.'],
+  rec_setWish: ['Kein Wunschgehalt hinterlegt. Jetzt unter „Wünsche“ eintragen.', 'No wished salary stored. Enter it under “Wishes”.'],
+  rec_wishAbove: ['Dein Wunsch liegt über der mittleren Spanne.', 'Your wish is above the middle range.'], rec_wishAboveMedian: ['Dein Wunsch liegt über dem Median.', 'Your wish is above the median.'],
+  rec_wishBelow: ['Dein Wunsch liegt unter der mittleren Spanne.', 'Your wish is below the middle range.'], rec_wishInside: ['Dein Wunsch liegt beim Median oder darunter, innerhalb der mittleren Spanne.', 'Your wish is at or below the median, within the middle range.'],
+  rec_estimate: ['KI-Schätzung', 'AI estimate'], rec_estimateNote: ['Von der KI aus den gefundenen Quellen geschätzt, nicht belegt.', 'Estimated by the AI from the sources found, not proven.'],
+  rec_fit: ['Passt / fehlt', 'Fits / missing'], rec_ko: ['K.-o.', 'Knock-out'],
   webSearch: ['Websuche', 'Web search'], searxngUrl: ['SearXNG-Adresse', 'SearXNG address'],
   duckduckgoFallback: ['DuckDuckGo als Ersatz (inoffiziell, kann blockieren)', 'DuckDuckGo fallback (unofficial, may be blocked)'],
   searchQuery: ['Suchbegriff', 'Search query'], searchTest: ['Testsuche', 'Test search'], searchEmpty: ['Keine Treffer.', 'No results.'],

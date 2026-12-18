@@ -120,7 +120,7 @@ const capture = computed(() => {
     </aside>
     <main>
       <TopBar v-if="current.id !== 'editor' && !bare" :capture="capture" />
-      <component :is="current.component" :key="current.id + (current.arg ?? '')" :arg="current.arg" :step="current.step" :studio-enabled="enabled.includes('studio')" :postfach-enabled="enabled.includes('postfach')" :links-enabled="enabled.includes('links')" :gespraeche-enabled="enabled.includes('gespraeche')" :scout-enabled="enabled.includes('scout')" @changed="load" />
+      <component :is="current.component" :key="current.id + (current.arg ?? '')" :arg="current.arg" :step="current.step" :studio-enabled="enabled.includes('studio')" :postfach-enabled="enabled.includes('postfach')" :links-enabled="enabled.includes('links')" :gespraeche-enabled="enabled.includes('gespraeche')" :scout-enabled="enabled.includes('scout')" :recherche-enabled="enabled.includes('recherche')" @changed="load" />
     </main>
     <SidePane v-if="!bare" />
     <NewApplication />
