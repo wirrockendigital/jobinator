@@ -209,6 +209,22 @@ test('manual sending works without a mail account and leaves the PDF available i
   assert.deepEqual(download.rawPayload, files.read(mappe.file_id));
 });
 
+test('applying via a portal marks it sent, writes a history note and shows in the draft', async (t) => {
+  const ctx = await setup(t);
+  const { call, store } = ctx;
+  const application = await makeApplication(ctx);
+  const mappe = await makeMappe(ctx, application);
+  const path = `${POSTFACH}/applications/${application.id}`;
+  assert.equal((await call('POST', `${path}/sent-manually`, { mappe_id: mappe.id, portal: true })).status, 201);
+  const row = store.get('applications', application.id);
+  assert.equal(row.status, 'sent');
+  assert.ok(row.applied_at && row.follow_up_at);
+  assert.equal(store.list('events', { application_id: application.id, type: 'note' }).filter((e) => e.text === 'Über Portal beworben').length, 1);
+  const draft = (await call('GET', `${path}/draft`)).body;
+  assert.deepEqual([draft.already_sent, draft.sent.source], [true, 'portal']);
+  assert.equal((await call('POST', `${path}/sent-manually`, { mappe_id: mappe.id, portal: true })).status, 409);
+});
+
 test('iCloud presets use the known servers and standard TLS ports', async (t) => {
   const { call } = await setup(t);
   const response = await call('GET', `${ACCOUNTS}/preset?address=fixture-no-send@icloud.com`);

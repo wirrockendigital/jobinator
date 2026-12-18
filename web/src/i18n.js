@@ -99,7 +99,7 @@ const WORDS = {
   row_mail: ['Mail zuordnen', 'Assign mail'], row_meetings: ['Gespräch vorbereiten', 'Prepare interview'],
   review: ['Prüfen', 'Review'], andMore: ['und {n} weitere', 'and {n} more'], moreEntry: ['weiterer Eintrag', 'more entry'], moreEntries: ['weitere Einträge', 'more entries'],
   // one application: timeline and next step
-  steps: ['Weg der Bewerbung', 'Application steps'], s_stelle: ['Stelle', 'Job'], s_unterlagen: ['Unterlagen', 'Documents'], s_mappe: ['Mappe', 'Folder'], s_senden: ['Senden', 'Send'], s_antwort: ['Antwort', 'Reply'], s_gespraech: ['Gespräch', 'Interview'], s_ergebnis: ['Ergebnis', 'Outcome'],
+  steps: ['Weg der Bewerbung', 'Application steps'], s_stelle: ['Stelle', 'Job'], s_unterlagen: ['Unterlagen', 'Documents'], s_senden: ['Senden', 'Send'], s_antwort: ['Antwort', 'Reply'], s_gespraech: ['Gespräch', 'Interview'], s_ergebnis: ['Ergebnis', 'Outcome'],
   now: ['jetzt', 'now'], todoStep: ['offen', 'open'], nextUp: ['Nächster Schritt', 'Next step'],
   n_draft: ['Anschreiben entwerfen', 'Draft the cover letter'], n_mappe: ['Mappe erstellen', 'Build the folder'], n_send: ['Zur Vorschau und senden', 'Preview and send'],
   n_setFollowUp: ['Wiedervorlage setzen', 'Set a follow-up'], n_followUp: ['Nachfassen', 'Follow up'], n_wait: ['Antwort ansehen', 'View replies'], n_waitText: ['Wiedervorlage am {date}.', 'Follow-up on {date}.'],
@@ -590,6 +590,17 @@ const WORDS = {
   me_noPreview: ['Keine Vorschau möglich (PDF-Wandler fehlt).', 'No preview possible (PDF converter missing).'],
   me_stale: ['Offene Entwürfe nutzen noch die alten Angaben – in der Bewerbung „Aus Vorlage neu füllen“.', 'Open drafts still use the old details – use “Fill from template again” in the application.'],
   me_staleLink: ['Zu den Bewerbungen', 'To the applications'],
+  // 11d
+  of: ['von', 'of'], fit: ['Passt', 'Fit'], switchApplication: ['Bewerbung wechseln', 'Switch application'], backTo: ['zurück zu', 'back to'], closeIt: ['Schließen', 'Close'],
+  needsYou: ['Braucht dich', 'Needs you'], recentApps: ['Zuletzt', 'Recent'], allActive: ['Alle aktiven', 'All active'],
+  s_letter: ['Anschreiben da', 'Cover letter there'], s_cv: ['Lebenslauf da', 'CV there'], s_noOpen: ['Keine offenen Felder', 'No open fields'], s_built: ['Mappe gebaut', 'Folder built'], s_final: ['Mappe final', 'Folder final'],
+  n_final: ['Mappe final machen', 'Make the folder final'],
+  sendWay: ['Weg des Sendens', 'Way of sending'], wayMail: ['Per Mail senden', 'Send by email'], wayPortal: ['Über ein Portal', 'Via a portal'],
+  portalTitle: ['Über ein Portal bewerben', 'Apply via a portal'], portalHint: ['Bewirb dich im Portal selbst. Hier findest du alles zum Kopieren.', 'Apply in the portal yourself. Everything to copy is here.'],
+  portalOpen: ['Portal öffnen', 'Open the portal'], portalLetter: ['Anschreiben herunterladen', 'Download cover letter'], portalMark: ['Als gesendet markieren', 'Mark as sent'],
+  portalConfirm: ['Hast du dich über das Portal beworben?', 'Have you applied through the portal?'], portalNoProfile: ['Deine Angaben fehlen noch.', 'Your details are missing.'],
+  viaPortal: ['über Portal', 'via portal'], firstName: ['Vorname', 'First name'], lastName: ['Nachname', 'Last name'], portalCity: ['PLZ / Ort', 'Postcode / city'],
+  copy: ['Kopieren', 'Copy'], copied: ['Kopiert', 'Copied'], copyFailed: ['Kopieren ging nicht.', 'Copying failed.'],
 };
 
 export const t = (key) => WORDS[key]?.[lang.value === 'de' ? 0 : 1] ?? key;
