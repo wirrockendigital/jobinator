@@ -1,6 +1,8 @@
 <script setup>
 import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { api } from '../../api.js';
+import { pane } from '../../pane.js';
+import CompanyLookup from '../browser/CompanyLookup.vue';
 import { t, fmt, month, errText, lang } from '../../i18n.js';
 
 const props = defineProps({ application: Object, company: Object });
@@ -21,6 +23,7 @@ async function load() {
 }
 onMounted(() => load().catch((e) => { message.value = e.text ?? errText(e.message); }));
 watch(() => props.application.id, () => load().catch(() => {}));
+watch(pane, (open) => { if (!open) load().catch(() => {}); }); // facts taken over in the agent browser
 
 const mine = computed(() => facts.value.filter((f) => f.topic !== 'salary'));
 const groups = computed(() => TOPICS.map((topic) => ({ topic, items: mine.value.filter((f) => f.topic === topic && f.status !== 'rejected') })).filter((g) => g.items.length));
@@ -123,7 +126,7 @@ const verdict = computed(() => {
       <div v-for="f in rejected" :key="f.id" class="li"><span class="mut">{{ f.text }}</span><button type="button" @click="patch(f, { status: 'suggested' })">{{ t('rec_restore') }}</button></div>
     </details>
 
-    <!-- 10d: CompanyLookup -->
+    <CompanyLookup :company="company" :application="application" />
 
     <!-- pay -->
     <h4>{{ t('rec_salary') }}</h4>
