@@ -36,6 +36,8 @@ const hash = ref(location.hash);
 addEventListener('hashchange', (event) => {
   // a view with unsaved work may refuse to be left: put its address back
   if (!guard.ok()) return history.replaceState(null, '', new URL(event.oldURL).hash || location.pathname);
+  const from = new URL(event.oldURL).hash;
+  if (location.hash.startsWith('#/studio/edit/')) sessionStorage.setItem('editorBack', /^#\/(application|mappe)\//.test(from) ? from : '');
   hash.value = location.hash;
   document.querySelector('#more:popover-open')?.hidePopover();
 });
@@ -61,7 +63,7 @@ const views = computed(() => {
 });
 const current = computed(() => {
   const [id, arg] = route.value;
-  if (id === 'application') return { id, area: 'applications', component: Application, arg };
+  if (id === 'application') return { id, area: 'applications', component: Application, arg, step: route.value[2] };
   if (id === 'studio' && arg === 'edit') return { id: 'editor', area: 'editor', component: Editor, arg: route.value[2] };
   const view = views.value.find((v) => v.id === id);
   return view ? { ...view, arg } : views.value[0];
@@ -94,6 +96,7 @@ const capture = computed(() => {
       </button>
     </nav>
     <nav id="more" popover :aria-label="t('more')">
+      <a v-if="capture" :href="capture">{{ t('captureJob') }}</a>
       <template v-for="a in rest" :key="a.id">
         <b>{{ t(`nav_${a.id}`) }}</b>
         <a v-for="v in a.views" :key="v.id" :href="`#/${v.id}`" :class="{ on: v.id === current.id }">{{ t(v.id) }}</a>
@@ -107,7 +110,7 @@ const capture = computed(() => {
     </aside>
     <main>
       <TopBar v-if="current.id !== 'editor'" :capture="capture" />
-      <component :is="current.component" :key="current.id + (current.arg ?? '')" :arg="current.arg" :studio-enabled="enabled.includes('studio')" :postfach-enabled="enabled.includes('postfach')" :links-enabled="enabled.includes('links')" :gespraeche-enabled="enabled.includes('gespraeche')" @changed="load" />
+      <component :is="current.component" :key="current.id + (current.arg ?? '')" :arg="current.arg" :step="current.step" :studio-enabled="enabled.includes('studio')" :postfach-enabled="enabled.includes('postfach')" :links-enabled="enabled.includes('links')" :gespraeche-enabled="enabled.includes('gespraeche')" @changed="load" />
     </main>
     <NewApplication />
   </template>

@@ -11,6 +11,8 @@ const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.doc
 const FONTS = ['Lato', 'Gelasio'].flatMap((f) => ['Regular', 'Bold', 'Italic', 'BoldItalic'].map((w) => `${f}-${w}.ttf`))
   .concat('Lato-Light.ttf', 'Lato-LightItalic.ttf');
 
+// set by App.vue when the editor was opened from an application
+const back = sessionStorage.getItem('editorBack');
 const frame = ref(null);
 const src = ref('');
 const title = ref('');
@@ -131,6 +133,7 @@ onUnmounted(() => {
 <template>
   <div class="editor">
     <div class="head">
+      <a v-if="back" class="btn" :href="back">{{ t('backToApplication') }}</a>
       <h1>{{ title }}</h1>
       <span v-if="saving" class="tag">{{ t('saving') }}</span>
       <span v-else-if="dirty" class="tag w dirty">● {{ t('unsaved') }}</span>

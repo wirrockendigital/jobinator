@@ -16,5 +16,7 @@ export async function api(path, { method = 'GET', body, type } = {}) {
     const code = data?.message ?? data?.error ?? res.statusText;
     throw Object.assign(new Error(code), { status: res.status, text: errText(code) });
   }
+  // pages that derive their state from several endpoints reload on this
+  if (method !== 'GET') dispatchEvent(new Event('api:changed'));
   return data;
 }

@@ -1,6 +1,6 @@
 <script setup>
 // Same on every page: search for applications (company, job, person; key "/"), capture a job, new application.
-import { ref, computed, onMounted, onUnmounted, useTemplateRef } from 'vue';
+import { ref, computed, nextTick, onMounted, onUnmounted, useTemplateRef } from 'vue';
 import { api, ui } from './api.js';
 import { t } from './i18n.js';
 
@@ -8,6 +8,7 @@ const props = defineProps({ capture: { type: String, default: '' } }); // hash o
 const query = ref('');
 const data = ref(null);
 const open = ref(false);
+const expanded = ref(false); // phone: the search field hides behind a magnifier
 const root = useTemplateRef('root');
 const input = useTemplateRef('input');
 
@@ -29,7 +30,13 @@ const person = (a) => a.people.find((p) => query.value.trim() && p.toLowerCase()
 
 function close() {
   open.value = false;
+  expanded.value = false;
   query.value = '';
+}
+async function expand() {
+  expanded.value = true;
+  await nextTick();
+  input.value.focus();
 }
 function key(event) {
   if (event.key === 'Escape') {
@@ -46,7 +53,7 @@ function key(event) {
 function slash(event) {
   if (event.key !== '/' || event.metaKey || event.ctrlKey || event.altKey || event.target.closest?.('input,textarea,select,[contenteditable],dialog')) return;
   event.preventDefault();
-  input.value.focus();
+  expand();
 }
 onMounted(() => addEventListener('keydown', slash));
 onUnmounted(() => removeEventListener('keydown', slash));
@@ -54,7 +61,10 @@ onUnmounted(() => removeEventListener('keydown', slash));
 
 <template>
   <header class="top noprint">
-    <div ref="root" class="find" role="search" @keydown="key" @focusout="root.contains($event.relatedTarget) || (open = false)">
+    <button type="button" class="lupe" :aria-label="t('findApplications')" :aria-expanded="expanded" @click="expand">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4a7 7 0 100 14 7 7 0 000-14M16 16l5 5" /></svg>
+    </button>
+    <div ref="root" class="find" :class="{ expanded }" role="search" @keydown="key" @focusout="root.contains($event.relatedTarget) || (open = false, query || (expanded = false))">
       <input ref="input" v-model="query" type="search" :placeholder="`${t('find')} (/)`" :aria-label="t('findApplications')" @focus="load" @input="open = true" />
       <!-- mousedown.prevent: Safari does not focus a clicked link, the list would close before the click -->
       <div v-if="open && query.trim()" class="hits" @mousedown.prevent>
@@ -64,7 +74,7 @@ onUnmounted(() => removeEventListener('keydown', slash));
         <p v-if="!hits.length" class="mut" role="status">{{ t(data ? 'noHits' : 'loading') }}</p>
       </div>
     </div>
-    <a v-if="props.capture" class="btn" :href="props.capture">{{ t('captureJob') }}</a>
+    <a v-if="props.capture" class="btn capture" :href="props.capture">{{ t('captureJob') }}</a>
     <button type="button" class="p" @click="ui.newApplication = true">＋ {{ t('newApplication') }}</button>
   </header>
 </template>
