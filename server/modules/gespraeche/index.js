@@ -1,5 +1,7 @@
 // Interviews: an appointment is a core task of kind 'appointment'; this module adds how and where,
 // who, an AI preparation (a suggestion from stored text) and notes, and a calendar file.
+import { createHash, randomBytes } from 'node:crypto';
+import QRCode from 'qrcode';
 import { createTable } from '../../db.js';
 import { getSettings, httpError, today } from '../../records.js';
 import { profileForAi } from '../stimme/index.js';
@@ -7,9 +9,16 @@ import { calendar, parseDue } from './ics.js';
 
 export const id = 'gespraeche';
 export function migrate(db) {
+  // one link per appointment (the task id is the key); only the token's hash is kept
+  db.exec('CREATE TABLE IF NOT EXISTS gespraeche_shares (task_id TEXT PRIMARY KEY, token_hash TEXT NOT NULL, expires_at INTEGER NOT NULL)');
   createTable(db, 'gespraeche_meetings', ['task_id', 'application_id', 'mode', 'place', 'people', 'prep', 'prep_at', 'notes']);
 }
 
+const TOPICS = ['profile', 'culture', 'benefits', 'contacts', 'press', 'salary'];
+const SHARE_PATH = '/api/v1/gespraeche/s/';
+const HOUR = 3600 * 1000;
+const sha256 = (s) => createHash('sha256').update(s).digest('hex');
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const MODES = { onsite: 'vor Ort', video: 'Video', phone: 'Telefon' };
 const SYSTEM = [
   'Du bereitest eine Person auf ein Bewerbungsgespräch vor. Antworte auf Deutsch, nur mit Markdown-Text, mit genau diesen Teilen:',
@@ -22,7 +31,7 @@ const SYSTEM = [
 ].join('\n');
 
 export function routes(app, ctx) {
-  const { db, store, ai, modules } = ctx;
+  const { db, store, ai, modules, now } = ctx;
   const tags = [id];
   const human = { config: { sessionOnly: true } };
 
@@ -100,6 +109,60 @@ export function routes(app, ctx) {
     }
     if (!prep) throw httpError(502, 'the AI gave an empty answer');
     return save(task.id, { prep, prep_at: new Date().toISOString() });
+  });
+
+  // What the cheat sheet shows, put together from stored data: no AI call. Never contact or birth data of the user.
+  function cheatsheet(taskId) {
+    const task = appointment(taskId);
+    const m = meetings('t.id = ?', taskId)[0];
+    const company = task.application_id && store.get('applications', task.application_id)?.company_id;
+    // facts of the company research (module recherche may not exist yet): only those the person accepted
+    const facts = company && db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'recherche_facts'").get()
+      ? TOPICS.flatMap((topic) => db.prepare(`SELECT topic, text, source_url FROM recherche_facts
+          WHERE company_id = ? AND topic = ? AND status = 'accepted' AND deleted_at IS NULL ORDER BY created_at LIMIT 3`).all(company, topic))
+      : [];
+    return {
+      meeting: { due_at: m.due_at, mode: m.mode, people: m.people, place: m.place },
+      job: { title: m.job_title, company: m.company_name },
+      prep: m.prep, facts, notes: m.notes,
+    };
+  }
+  app.get('/meetings/:task_id/cheatsheet', { schema: { tags, summary: 'Everything for the conversation on one sheet (no AI call)' } },
+    (request) => cheatsheet(request.params.task_id));
+
+  // The same sheet for a phone: a link that works for a while, without signing in.
+  app.post('/meetings/:task_id/share', { ...human, schema: { tags, summary: 'Link to the cheat sheet for a phone; replaces the earlier link' } }, async (request) => {
+    const task = appointment(request.params.task_id);
+    const base = getSettings(store, modules).app_url.replace(/\/+$/, '');
+    if (!base) throw httpError(409, 'app_url_missing');
+    const due = Date.parse(task.due_at?.length > 10 ? task.due_at : '');
+    const expires_at = (Number.isNaN(due) ? now() + 4 * HOUR : due + 2 * HOUR);
+    const token = randomBytes(32).toString('base64url');
+    db.prepare('INSERT OR REPLACE INTO gespraeche_shares VALUES (?, ?, ?)').run(task.id, sha256(token), expires_at);
+    const url = `${base}${SHARE_PATH}${token}`;
+    return { url, qr: await QRCode.toDataURL(url), expires_at: new Date(expires_at).toISOString() };
+  });
+  app.delete('/meetings/:task_id/share', { ...human, schema: { tags, summary: 'Revoke the phone link' } }, (request, reply) => {
+    db.prepare('DELETE FROM gespraeche_shares WHERE task_id = ?').run(request.params.task_id);
+    return reply.code(204).send();
+  });
+
+  const section = (title, body) => (body ? `<h2>${esc(title)}</h2>${body}` : '');
+  const lines = (text) => esc(text).replace(/^#+ (.*)$/gm, '<b>$1</b>');
+  app.get('/s/:token', { config: { public: true }, schema: { tags, summary: 'Cheat sheet page for a phone (the link is the key)' } }, (request, reply) => {
+    const row = db.prepare('SELECT task_id, expires_at FROM gespraeche_shares WHERE token_hash = ?').get(sha256(String(request.params.token)));
+    if (!row || row.expires_at < now()) return reply.code(404).send();
+    const s = cheatsheet(row.task_id);
+    const facts = s.facts.map((f) => `<p><b>${esc(f.topic)}</b>: ${esc(f.text)}${/^https?:\/\//.test(f.source_url ?? '') ? ` <a href="${esc(f.source_url)}" rel="noreferrer">↗</a>` : ''}</p>`).join('');
+    const head = [s.job.company, s.job.title].filter(Boolean).join(' · ');
+    const meta = [s.meeting.due_at, MODES[s.meeting.mode], s.meeting.place, s.meeting.people].filter(Boolean).join(' · ');
+    // CSP: no script, no outside content; the page only reads
+    return reply.type('text/html; charset=utf-8')
+      .header('content-security-policy', "default-src 'none'; style-src 'unsafe-inline'")
+      .header('x-robots-tag', 'noindex')
+      .send(`<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${esc(head)}</title>
+<style>:root{color-scheme:light dark}body{font:19px/1.5 system-ui,sans-serif;margin:0 auto;max-width:42rem;padding:1rem}h1{font-size:1.4em}h2{font-size:1.1em;margin-top:1.5em}.t{white-space:pre-wrap}a{color:inherit}</style></head><body>
+<h1>${esc(head)}</h1><p>${esc(meta)}</p>${section('Firma', facts)}${section('Vorbereitung', s.prep && `<div class="t">${lines(s.prep)}</div>`)}${section('Notizen', s.notes && `<div class="t">${esc(s.notes)}</div>`)}</body></html>`);
   });
 
   const download = (reply, name, rows) => reply.type('text/calendar; charset=utf-8')

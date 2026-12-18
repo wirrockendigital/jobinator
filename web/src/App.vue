@@ -44,6 +44,7 @@ addEventListener('hashchange', (event) => {
 });
 const route = computed(() => hash.value.replace(/^#\/?/, '').split('/'));
 
+const bare = computed(() => route.value[0] === 'cheatsheet'); // its own window: no navigation
 const enabled = ref(null); // ids of the enabled modules
 async function load() {
   const [settings, modules] = await Promise.all([api('/settings'), api('/modules')]);
@@ -91,7 +92,7 @@ const capture = computed(() => {
 <template>
   <Auth v-if="session.status && !session.status.authenticated" />
   <template v-else-if="enabled">
-    <nav class="rail" :aria-label="t('areas')">
+    <nav v-if="!bare" class="rail" :aria-label="t('areas')">
       <div class="logo" title="Jobinator 3000" aria-hidden="true">j3</div>
       <a v-for="a in areas" :key="a.id" :href="`#/${a.views[0].id}`"
         :class="{ on: a.id === current.area, bottom: a.id === 'settings', wide: !PHONE.includes(a.id) }" :aria-current="a.id === current.area ? 'page' : undefined">
@@ -104,24 +105,24 @@ const capture = computed(() => {
         <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="ICONS.more" /></svg><i v-if="mails" class="no n" aria-hidden="true">{{ mails }}</i><span>{{ t('more') }}</span>
       </button>
     </nav>
-    <nav id="more" popover :aria-label="t('more')">
+    <nav v-if="!bare" id="more" popover :aria-label="t('more')">
       <a v-if="capture" :href="capture">{{ t('captureJob') }}</a>
       <template v-for="a in rest" :key="a.id">
         <b>{{ t(`nav_${a.id}`) }}</b>
         <a v-for="v in a.views" :key="v.id" :href="`#/${v.id}`" :class="{ on: v.id === current.id }">{{ t(v.id) }}<template v-if="v.id === 'inbox' && mails"> ({{ mails }})</template></a>
       </template>
     </nav>
-    <aside v-if="sub.length > 1" class="sub" :class="{ wide: !PHONE.includes(current.area) }">
+    <aside v-if="!bare && sub.length > 1" class="sub" :class="{ wide: !PHONE.includes(current.area) }">
       <b>{{ t(`nav_${current.area}`) }}</b>
       <a v-for="v in sub" :key="v.id" :href="`#/${v.id}`" :class="{ on: v.id === current.id }">
         {{ t(v.id) }}
       </a>
     </aside>
     <main>
-      <TopBar v-if="current.id !== 'editor'" :capture="capture" />
+      <TopBar v-if="current.id !== 'editor' && !bare" :capture="capture" />
       <component :is="current.component" :key="current.id + (current.arg ?? '')" :arg="current.arg" :step="current.step" :studio-enabled="enabled.includes('studio')" :postfach-enabled="enabled.includes('postfach')" :links-enabled="enabled.includes('links')" :gespraeche-enabled="enabled.includes('gespraeche')" :scout-enabled="enabled.includes('scout')" @changed="load" />
     </main>
-    <SidePane />
+    <SidePane v-if="!bare" />
     <NewApplication />
   </template>
 </template>
