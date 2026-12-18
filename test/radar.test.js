@@ -52,7 +52,8 @@ test('profile JSON, validation, OpenAPI and human-only deletion', async (t) => {
   assert.equal(patch.status, 200);
   assert.equal(patch.body.active, true);
   assert.deepEqual(patch.body.locations, ['Bonn']);
-  assert.deepEqual((await call('GET', API + '/profiles')).body, [{ ...patch.body, is_wishes: true }]);
+  assert.deepEqual((await call('GET', API + '/profiles')).body,
+    [{ ...patch.body, is_wishes: true, counts: { finds: 0, applications: 0, samples: 0 } }]);
   assert.equal((await call('POST', API + '/profiles', { name: ' ' })).status, 400);
   assert.equal((await call('PATCH', url, { keywords: { term: 'Vue' } })).status, 400);
   assert.equal((await call('PATCH', url, { wishes: ['Mentoring'] })).status, 400);
@@ -315,4 +316,48 @@ test('wishes are the default search profile: setting, first active fallback, emp
   assert.deepEqual((await inject('GET', '/profiles')).json().map((p) => p.is_wishes ?? false), [false, true]);
   await inject('DELETE', `/profiles/${other.id}`);
   assert.equal((await get()).id, created.id);
+});
+
+test('job profile: new fields, counts, take sets job_profile_id, delete unlinks samples and applications', async (t) => {
+  const { call } = await signedIn(t, { ai: { complete: async () => answer() }, mail: {} });
+  const fields = { description: 'Automatisierung für kleine Teams', lateral: 'yes', cv_focus: ['s1', 's2'], message: 'Ich baue Abläufe.' };
+  const p = (await call('POST', API + '/profiles', { name: 'KI-Automatisierung', ...fields })).body;
+  for (const [k, v] of Object.entries(fields)) assert.deepEqual(p[k], v);
+  assert.equal((await call('PATCH', API + '/profiles/' + p.id, { lateral: 'maybe' })).status, 400);
+  assert.equal((await call('PATCH', API + '/profiles/' + p.id, { lateral: null })).body.lateral, null);
+
+  const company = (await call('POST', '/api/v1/companies', { name: 'Muster Solar GmbH' })).body;
+  assert.equal((await call('POST', '/api/v1/applications', { company_id: company.id, job_profile_id: 'nope' })).status, 400);
+  const own = (await call('POST', '/api/v1/applications', { company_id: company.id, job_profile_id: p.id })).body;
+  await call('POST', '/api/v1/applications', { company_id: company.id });
+  assert.deepEqual((await call('GET', '/api/v1/applications?job_profile_id=' + p.id)).body.map((a) => a.id), [own.id]);
+
+  const sample = (await call('POST', '/api/v1/studio/attachments/link', { title: 'Demo', url: 'https://example.org/demo', profiles: [p.id] })).body;
+  await call('POST', API + '/finds', { title: 'Automatisierer', company_name: 'Beispiel AG' });
+  let find;
+  for (let i = 0; i < 100 && !find?.profile_id; i++) {
+    await turn();
+    [find] = (await call('GET', API + '/finds?status=new')).body;
+  }
+  assert.equal(find.profile_id, p.id);
+  const counts = async () => (await call('GET', API + '/profiles')).body[0].counts;
+  assert.deepEqual(await counts(), { finds: 1, applications: 1, samples: 1 });
+  const taken = (await call('POST', API + '/finds/' + find.id + '/take')).body;
+  assert.equal((await call('GET', '/api/v1/applications/' + taken.application_id)).body.job_profile_id, p.id);
+
+  assert.equal((await call('DELETE', API + '/profiles/' + p.id)).status, 204);
+  assert.deepEqual((await call('GET', '/api/v1/studio/attachments')).body.find((a) => a.id === sample.id).profiles, []);
+  assert.equal((await call('GET', '/api/v1/applications/' + own.id)).body.job_profile_id, null);
+});
+
+test('assessment prompt carries lateral entry and the description', async (t) => {
+  const prompts = [];
+  const { profile, emit } = await setup(t, async (req) => { prompts.push(req); return answer(); });
+  await profile({ lateral: 'no', description: 'Nur Schreinerei' });
+  await profile({ lateral: 'yes' });
+  emit({ title: 'Tischler', company_name: 'Beispiel Holz GmbH' });
+  for (let i = 0; i < 20 && prompts.length < 2; i++) await turn();
+  assert.ok(prompts.some((r) => r.system.includes('Quereinstieg nicht gewünscht: Stellen, die eine ganz andere Ausbildung verlangen, deutlich abwerten')));
+  assert.ok(prompts.some((r) => r.system.includes('Quereinstieg möglich: fehlende Branchenerfahrung nicht abwerten')));
+  assert.ok(prompts.some((r) => r.prompt.includes('Nur Schreinerei')));
 });

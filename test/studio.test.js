@@ -286,3 +286,21 @@ test('default template: set per document type, flagged in the list, used for new
   assert.equal((await call('PUT', '/api/v1/studio/templates/nope/default')).status, 404);
   assert.equal((await call('GET', '/api/v1/studio/templates/nope/preview')).status, 404);
 });
+
+test('link samples: no file, profiles as array, bad URL refused, folder skips them', async (t) => {
+  const { call, base } = await setup(t);
+  const link = (body) => call('POST', '/api/v1/studio/attachments/link', body);
+  assert.equal((await link({ title: 'Demo', url: 'javascript:alert(1)' })).status, 400);
+  assert.equal((await link({ title: 'Demo', url: 'ftp://example.org/x' })).status, 400);
+  const made = await link({ title: 'Automatisierung', url: 'https://example.org/demo', description: 'Ein Beispiel', profiles: ['p1', 'p2'] });
+  assert.equal(made.status, 201);
+  assert.deepEqual([made.body.type, made.body.file_id, made.body.profiles], ['arbeitsprobe', null, ['p1', 'p2']]);
+  const patched = await call('PATCH', `/api/v1/studio/attachments/${made.body.id}`, { profiles: ['p2'], project_id: 'x', description: 'Neu' });
+  assert.deepEqual([patched.body.profiles, patched.body.project_id, patched.body.description], [['p2'], 'x', 'Neu']);
+  assert.equal((await call('PATCH', `/api/v1/studio/attachments/${made.body.id}`, { url: 'file:///etc/passwd' })).status, 400);
+  assert.deepEqual((await call('GET', '/api/v1/studio/attachments')).body[0].profiles, ['p2']);
+
+  await call('POST', `${base}/documents`, { doc_type: 'anschreiben' });
+  await call('PUT', `${base}/options`, { attachments: [made.body.id] });
+  assert.equal((await call('POST', `${base}/mappe`)).status, 201);
+});

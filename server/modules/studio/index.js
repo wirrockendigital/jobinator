@@ -20,7 +20,7 @@ const OPTIONS = { attachments: [], photo: true, cert_overview: true, cert_sort: 
 export function migrate(db) {
   createTable(db, 'studio_templates', ['file_id', 'name', 'family', 'doc_type']);
   createTable(db, 'studio_documents', ['application_id', 'doc_type', 'version', 'file_id', 'template_id', 'source']);
-  createTable(db, 'studio_attachments', ['file_id', 'type', 'title', 'provider', 'date', 'duration', 'tags']);
+  createTable(db, 'studio_attachments', ['file_id', 'type', 'title', 'provider', 'date', 'duration', 'tags', 'description', 'url', 'project_id', 'profiles']);
   createTable(db, 'studio_options', ['application_id', 'value']);
   createTable(db, 'studio_mappen', ['application_id', 'file_id', 'parts', 'pages', 'size', 'too_large', 'missing', 'final']);
 }
@@ -73,7 +73,9 @@ export function routes(app, ctx) {
     const row = store.list('studio_options', { application_id: applicationId })[0];
     return { ...OPTIONS, ...(row && JSON.parse(row.value)) };
   }
-  const attachmentsOf = (o) => o.attachments.map((a) => store.get('studio_attachments', a)).filter(Boolean);
+  // Samples without a file (links) never go into the folder.
+  const attachmentsOf = (o) => o.attachments.map((a) => store.get('studio_attachments', a)).filter((a) => a?.file_id);
+  const sample = (row) => ({ ...row, profiles: JSON.parse(row.profiles ?? '[]') });
 
   const versions = (applicationId, docType) => store.list('studio_documents', { application_id: applicationId, doc_type: docType }).sort((a, b) => a.version - b.version);
   const current = (applicationId, docType) => versions(applicationId, docType).at(-1);
@@ -292,9 +294,17 @@ export function routes(app, ctx) {
       ({ text: docx.docxText(files.read(get('studio_documents', request.params.id).file_id)) }));
 
     // ---------- attachments library
-    scope.get('/attachments', { schema: { tags, summary: 'Attachments library' } }, () => store.list('studio_attachments'));
+    scope.get('/attachments', { schema: { tags, summary: 'Attachments library' } }, () => store.list('studio_attachments').map(sample));
 
     const meta = { type: { type: 'string', enum: KINDS }, title: str(), provider: str(200), date: { type: ['string', 'null'], format: 'date' }, duration: str(100), tags: str(500) };
+    const link = { description: str(1000), url: { type: 'string', format: 'uri', pattern: '^https?://', maxLength: 2000 },
+      project_id: { type: ['string', 'null'], maxLength: 64 }, profiles: { type: 'array', items: str(64), maxItems: 50 } };
+    const sampleData = ({ profiles, ...rest }) => ({ ...rest, ...(profiles && { profiles: JSON.stringify(profiles) }) });
+    scope.post('/attachments/link', {
+      schema: { tags, summary: 'Add a work sample without a file (a link)',
+        body: object({ title: meta.title, date: meta.date, ...link }, ['title', 'url']) },
+    }, (request, reply) => reply.code(201).send(sample(store.insert('studio_attachments',
+      { type: 'arbeitsprobe', file_id: null, ...sampleData(request.body) }))));
     scope.post('/attachments', {
       bodyLimit: LIMIT,
       schema: {
@@ -311,15 +321,15 @@ export function routes(app, ctx) {
       const guess = q.type === 'zertifikat' ? await pdf.pdfText(file).then(pdf.guessCertificate, () => ({})) : {};
       const title = q.title || guess.title || String(q.name ?? 'Anlage').replace(/\.[a-z0-9]+$/i, '');
       const f = files.put(file, { name: `${title}.pdf`, mime: 'application/pdf', kind: 'attachment' });
-      return reply.code(201).send(store.insert('studio_attachments', {
+      return reply.code(201).send(sample(store.insert('studio_attachments', {
         file_id: f.id, type: q.type, title, provider: q.provider || guess.provider || null, date: q.date || guess.date || null,
         duration: q.duration || guess.duration || null, tags: q.tags || null,
-      }));
+      })));
     });
 
-    scope.patch('/attachments/:id', { schema: { tags, body: object(meta) } }, (request) => {
+    scope.patch('/attachments/:id', { schema: { tags, body: object({ ...meta, ...link, url: { ...link.url, type: ['string', 'null'] } }) } }, (request) => {
       get('studio_attachments', request.params.id);
-      return store.update('studio_attachments', request.params.id, request.body);
+      return sample(store.update('studio_attachments', request.params.id, sampleData(request.body)));
     });
     scope.delete('/attachments/:id', { schema: { tags, summary: 'Remove from the library (folders already made keep their copy)' } }, (request, reply) => {
       get('studio_attachments', request.params.id);
@@ -332,7 +342,7 @@ export function routes(app, ctx) {
     }, async (request) => {
       const application = get('applications', request.params.id);
       const job = application.job_id ? store.get('jobs', application.job_id) : null;
-      const certs = store.list('studio_attachments', { type: 'zertifikat' });
+      const certs = store.list('studio_attachments', { type: 'zertifikat' }).filter((c) => c.file_id);
       const items = certs.map(({ title, provider, date }, i) => ({ number: i + 1, title, provider, date }));
       if (!items.length) return { ids: [] };
       const answer = await ai.complete({
