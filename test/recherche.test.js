@@ -57,7 +57,7 @@ async function world(t, options) {
 }
 
 test('a run stores sourced suggestions, skips portals and robots-disallowed pages, drops broken AI parts, keeps accepted facts', async (t) => {
-  const { call, seen, company, application } = await world(t);
+  const { call, seen, company, application, dataDir } = await world(t);
   // the profile of the user holds a name; no query or prompt may contain it
   await call('PUT', '/api/v1/stimme/profile', { name: 'Erika Mustername', usp: 'Ich räume auf.' });
   const run = await call('POST', `${API}/companies/${company.id}/run`, { application_id: application.id });
@@ -90,6 +90,10 @@ test('a run stores sourced suggestions, skips portals and robots-disallowed page
   const all = (await call('GET', `${API}/companies/${company.id}/facts`)).body;
   assert.equal(all.length, again.body.length + 1);
   assert.equal(all.filter((f) => f.status === 'accepted').length, 1);
+  // what the person took over in the AI browser is no part of a research run: it stays
+  const [portal] = addFacts(createStore(openDb(dataDir)), company.id, [{ topic: 'reviews', text: 'kununu 3,9', source_kind: 'portal', confidence: 'medium' }]);
+  await call('POST', `${API}/companies/${company.id}/run`, { application_id: application.id });
+  assert.ok((await call('GET', `${API}/companies/${company.id}/facts`)).body.some((f) => f.id === portal.id));
 
   assert.equal((await call('PUT', '/api/v1/radar/wishes', { salary_min: 4000, salary_target: 5500 })).status, 200);
   const pay = (await call('GET', `/api/v1/recherche/applications/${application.id}/salary`)).body;
@@ -143,3 +147,20 @@ test('trigger "score": a scored radar find with a known company starts a run, on
   await new Promise((r) => setTimeout(r, 500));
   assert.equal(seen.prompts.length, runs, 'a company already researched is not researched again');
 });
+
+test('entgelt: region with ae/oe/ue spellings, Frankfurt (Oder) is not Frankfurt am Main, rows without quartiles do not count', async () => {
+  const { entgelt } = await import('../server/modules/recherche/entgelt.js');
+  const asked = [];
+  const fetch = async (url) => {
+    asked.push(url);
+    const body = url.includes('/bnet/') ? (url.includes('suchwoerter') ? { _embedded: { berufSucheList: [{ id: 7 }] } } : [{ kldb2010: 'B 43114' }])
+      : [{ region: { id: Number(/r=(\d+)/.exec(url)[1]) }, entgelt: 5000, entgeltQ25: -1, entgeltQ75: 6000, besetzung: 9 },
+        { region: { id: Number(/r=(\d+)/.exec(url)[1]) }, entgelt: 4800, entgeltQ25: 4000, entgeltQ75: 5600, besetzung: 1 }];
+    return { status: 200, text: () => JSON.stringify(body) };
+  };
+  assert.equal((await entgelt(fetch, 'Systemadministrator', 'Koeln')).region, 'Köln');
+  assert.notEqual((await entgelt(fetch, 'Systemadministrator', 'Frankfurt (Oder)')).region, 'Frankfurt am Main');
+  assert.equal((await entgelt(fetch, 'Systemadministrator', 'Sachsen Anhalt')).region, 'Sachsen-Anhalt');
+  assert.deepEqual(await entgelt(fetch, 'Systemadministrator', 'Muenchen'), { median: 4800, q1: 4000, q3: 5600, region: 'München', kldb: '43114' });
+});
+

@@ -10,11 +10,14 @@ const REGIONS = [[1, 'Deutschland', ''], [11, 'Baden-Württemberg', 'baden-würt
   [10, 'Rheinland-Pfalz', 'rheinland-pfalz'], [13, 'Saarland', 'saarland'], [17, 'Sachsen', 'sachsen(?!-anhalt)'],
   [18, 'Sachsen-Anhalt', 'sachsen-anhalt'], [4, 'Schleswig-Holstein', 'schleswig'], [19, 'Thüringen', 'thüringen'],
   [22, 'Dortmund', 'dortmund'], [20, 'Dresden', 'dresden'], [21, 'Düsseldorf', 'düsseldorf'], [23, 'Essen', '(?<![a-zäöü])essen'],
-  [24, 'Frankfurt am Main', 'frankfurt'], [26, 'Hannover', 'hannover'], [27, 'Köln', 'köln'], [28, 'Leipzig', 'leipzig'],
+  [24, 'Frankfurt am Main', 'frankfurt(?!.*oder)'], [26, 'Hannover', 'hannover'], [27, 'Köln', 'köln'], [28, 'Leipzig', 'leipzig'],
   [29, 'München', 'münchen'], [25, 'Nürnberg', 'nürnberg'], [30, 'Stuttgart', 'stuttgart']];
 
 // cities first: "Köln, NRW" is Köln
-const region = (place = '') => [...REGIONS.slice(17), ...REGIONS.slice(1, 17)].find(([, , re]) => new RegExp(re, 'i').test(place)) ?? REGIONS[0];
+const region = (place = '') => {
+  const p = place.toLowerCase().replace(/ae/g, 'ä').replace(/oe/g, 'ö').replace(/ue/g, 'ü').replace(/\bcologne\b/g, 'köln').replace(/\bmunich\b/g, 'münchen').replace(/sachsen[\s-]+anhalt/g, 'sachsen-anhalt');
+  return [...REGIONS.slice(17), ...REGIONS.slice(1, 17)].find(([, , re]) => new RegExp(re, 'i').test(p)) ?? REGIONS[0];
+};
 
 async function getJson(fetch, { url, key }, path) {
   const res = await fetch(url + path, { headers: { 'x-api-key': key } /* BERUFENET answers 406 to accept: application/json */, checkUrl: (u) => { if (new URL(u).host !== HOST) throw new Error('host'); } });
@@ -34,7 +37,7 @@ export async function entgelt(fetch, title, place) {
     if (!kldb) return null;
     const [id, name] = region(place);
     // Without a performance level the atlas lists several; the best staffed row is the one for the whole occupation.
-    const rows = (await getJson(fetch, ATLAS, `/${kldb}?r=${id}&g=1&a=1&b=1`)).filter((r) => r.region?.id === id && r.entgelt > 0);
+    const rows = (await getJson(fetch, ATLAS, `/${kldb}?r=${id}&g=1&a=1&b=1`)).filter((r) => r.region?.id === id && r.entgelt > 0 && r.entgeltQ25 > 0 && r.entgeltQ75 > 0); // -1 or missing: no figure
     const row = rows.sort((a, b) => (b.besetzung ?? 0) - (a.besetzung ?? 0))[0];
     return row && { median: row.entgelt, q1: row.entgeltQ25, q3: row.entgeltQ75, region: name, kldb };
   } catch { return null; }

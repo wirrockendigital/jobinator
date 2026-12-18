@@ -136,7 +136,8 @@ export function routes(app, ctx) {
     const base = getSettings(store, modules).app_url.replace(/\/+$/, '');
     if (!base) throw httpError(409, 'app_url_missing');
     const due = Date.parse(task.due_at?.length > 10 ? task.due_at : '');
-    const expires_at = (Number.isNaN(due) ? now() + 4 * HOUR : due + 2 * HOUR);
+    const end = Number.isNaN(due) ? 0 : due + 2 * HOUR;
+    const expires_at = end > now() ? end : now() + 4 * HOUR; // no time, or made after the meeting: 4 hours from now
     const token = randomBytes(32).toString('base64url');
     db.prepare('INSERT OR REPLACE INTO gespraeche_shares VALUES (?, ?, ?)').run(task.id, sha256(token), expires_at);
     const url = `${base}${SHARE_PATH}${token}`;

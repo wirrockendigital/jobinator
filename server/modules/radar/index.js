@@ -32,6 +32,11 @@ export function migrate(db) {
 }
 
 const PROFILES = 'radar_profiles';
+// The wishes are the search profile named in setting radar.wishes_profile, else the first active one.
+export const wishesProfile = (store) => {
+  const id = store.list('settings', { key: 'radar.wishes_profile' })[0]?.value;
+  return (id && store.get(PROFILES, id)) || store.list(PROFILES, { active: true })[0] || null;
+};
 const FINDS = 'radar_finds';
 const profileLists = ['keywords', 'locations', 'contract', 'ko', 'excluded_companies'];
 const profileJson = [...profileLists, 'wishes'];
@@ -241,13 +246,8 @@ export function routes(app, { store, bus, ai, modules }) {
 
   const schema = { tags: [id] };
   const human = { config: { sessionOnly: true }, schema };
-  // The wishes are the search profile named in setting radar.wishes_profile, else the first active one.
-  const wishesProfile = () => {
-    const id = store.list('settings', { key: 'radar.wishes_profile' })[0]?.value;
-    return (id && store.get(PROFILES, id)) || store.list(PROFILES, { active: true })[0] || null;
-  };
   app.get('/profiles', { schema }, () => {
-    const wishId = wishesProfile()?.id;
+    const wishId = wishesProfile(store)?.id;
     return store.list(PROFILES).map((row) => ({ ...profileView(row), ...(row.id === wishId && { is_wishes: true }) }));
   });
   const wishFields = { salary_target: nonnegative, available_from: { type: 'string', pattern: '^$|^\\d{4}-\\d{2}-\\d{2}$' },
@@ -258,10 +258,10 @@ export function routes(app, { store, bus, ai, modules }) {
     return { id: row?.id ?? null, keywords: p.keywords, locations: p.locations, radius_km: p.radius_km ?? null, remote: p.remote ?? 'any',
       salary_min: p.salary_min ?? null, contract: p.contract, ko: p.ko, salary_target, available_from, notice_period, travel, text };
   };
-  app.get('/wishes', { schema }, () => wishView(wishesProfile()));
+  app.get('/wishes', { schema }, () => wishView(wishesProfile(store)));
   app.put('/wishes', { schema: { ...schema, body: object({ ...Object.fromEntries(['keywords', 'locations', 'radius_km', 'remote', 'salary_min', 'contract', 'ko']
     .map((k) => [k, profileFields[k]])), ...wishFields }) } }, (req) => store.tx(() => {
-    const row = wishesProfile() ?? store.insert(PROFILES, encodeProfile({ name: 'Wünsche', active: true, remote: 'any' }));
+    const row = wishesProfile(store) ?? store.insert(PROFILES, encodeProfile({ name: 'Wünsche', active: true, remote: 'any' }));
     setSetting(store, 'radar.wishes_profile', row.id);
     const { salary_target, available_from, notice_period, travel, text, ...profile } = req.body;
     const given = Object.entries({ salary_target, available_from, notice_period, travel, text }).filter(([, v]) => v !== undefined);

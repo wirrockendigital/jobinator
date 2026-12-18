@@ -10,6 +10,7 @@ import { getSettings, setSetting, httpError, today } from '../../records.js';
 import { robotsAllows } from '../../robots.js';
 import { portals } from '../scout/research.js';
 import { fenced } from '../stimme/cv.js';
+import { wishesProfile } from '../radar/index.js';
 import { entgelt } from './entgelt.js';
 import { addFacts, TOPICS, CONFIDENCE } from './facts.js';
 
@@ -23,6 +24,7 @@ export function migrate(db) {
 }
 
 const FACTS = 'recherche_facts';
+const OWN_KINDS = new Set(['web', 'search', 'ai', 'entgeltatlas']); // what a research run makes (and may replace)
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
 const PAGES = 6;
@@ -164,9 +166,9 @@ export function routes(app, ctx) {
       if (!found.length && aiError) throw aiError.statusCode ? aiError : httpError(502, 'aiBadResponse');
 
       return store.tx(() => {
-        // Older suggestions go; pay suggestions of other jobs stay.
+        // Older suggestions of this research go; pay suggestions of other jobs and what the person took over in the AI browser stay.
         for (const f of store.list(FACTS, { company_id: company.id, status: 'suggested' })) {
-          if (f.topic !== 'salary' || f.application_id === application_id) store.remove(FACTS, f.id);
+          if (OWN_KINDS.has(f.source_kind) && (f.topic !== 'salary' || f.application_id === application_id)) store.remove(FACTS, f.id);
         }
         setSetting(store, `recherche.last.${company.id}`, new Date().toISOString());
         return addFacts(store, company.id, found).map(view);
@@ -194,7 +196,7 @@ export function routes(app, ctx) {
 
   app.get('/applications/:id/salary', { schema }, (request) => {
     row('applications', request.params.id);
-    const p = store.list('radar_profiles', { id: store.list('settings', { key: 'radar.wishes_profile' })[0]?.value })[0] ?? store.list('radar_profiles', { active: true })[0];
+    const p = wishesProfile(store);
     const min = p?.salary_min ?? null, max = JSON.parse(p?.wishes ?? '{}').salary_target ?? null;
     return { facts: store.list(FACTS, { application_id: request.params.id, topic: 'salary' }).map(view), wish: min === null && max === null ? null : { min, max } };
   });
