@@ -12,5 +12,6 @@ import gespraeche from './gespraeche/index.js';
 import automation from './automation/index.js';
 import dav from './dav/index.js';
 import abgleich from './abgleich/index.js';
+import recherche from './recherche/index.js';
 
-export const views = [verwaltung, stimme, studio, postfach, radar, quellen, browser, scout, initiativ, links, gespraeche, automation, dav, abgleich].flatMap((m) => m.views.map((v) => ({ ...v, module: m.id })));
+export const views = [verwaltung, stimme, studio, postfach, radar, quellen, browser, scout, initiativ, links, gespraeche, automation, dav, abgleich, recherche].flatMap((m) => m.views.map((v) => ({ ...v, module: m.id })));

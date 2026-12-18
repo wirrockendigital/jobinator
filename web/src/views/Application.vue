@@ -11,14 +11,16 @@ import MailTab from '../modules/postfach/MailTab.vue';
 import Thread from '../modules/postfach/Thread.vue';
 import LinksTab from '../modules/links/LinksTab.vue';
 import MeetingTab from '../modules/gespraeche/MeetingTab.vue';
+import Check from '../modules/recherche/Check.vue';
 
 // Other pages link to these names: #/application/<id>/<step>
 // (the old address .../mappe shows 'unterlagen': letter, CV and folder are one step)
 const STEPS = ['stelle', 'unterlagen', 'senden', 'antwort', 'gespraech', 'ergebnis'];
 
-const props = defineProps({ arg: String, step: String, studioEnabled: Boolean, postfachEnabled: Boolean, linksEnabled: Boolean, gespraecheEnabled: Boolean });
+const props = defineProps({ arg: String, step: String, studioEnabled: Boolean, postfachEnabled: Boolean, linksEnabled: Boolean, gespraecheEnabled: Boolean, rechercheEnabled: Boolean });
 const app = ref(null);
 const contacts = ref([]);
+const company = ref(null);
 const events = ref([]);
 const tasks = ref([]);
 const studio = ref(null);
@@ -35,13 +37,15 @@ const content = useTemplateRef('content');
 let seen = {}; // the form as the server had it: what differs from it was typed and stays
 async function load() {
   const a = await api(`/applications/${props.arg}`);
-  const [people, todo, history, documents, thread] = await Promise.all([
+  const [people, todo, history, documents, thread, firm] = await Promise.all([
     api(`/contacts?company_id=${a.company_id}`),
     api(`/tasks?application_id=${a.id}`),
     api(`/events?application_id=${a.id}`),
     props.studioEnabled ? api(`/studio/applications/${a.id}`) : null,
     props.postfachEnabled ? api(`/postfach/applications/${a.id}/mails`) : [],
+    props.rechercheEnabled ? api(`/companies/${a.company_id}`) : null,
   ]);
+  company.value = firm;
   const next = {
     company: a.company_name, title: a.job_title ?? '', follow_up_at: a.follow_up_at ?? '',
     applied_at: a.applied_at ?? '', source: a.source ?? '', notes: a.notes ?? '',
@@ -278,6 +282,7 @@ async function remove() {
             </form>
           </section>
         </div>
+        <Check v-if="rechercheEnabled && company" :application="app" :company="company" />
       </div>
 
       <template v-else-if="shown === 'unterlagen'">
