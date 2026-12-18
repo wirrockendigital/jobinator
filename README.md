@@ -12,7 +12,7 @@ Status: early development.
 - **The AI has no tools.** What it produces (a draft, a score, a preparation) is a suggestion. Text from job ads, mails and web pages is passed to it as data.
 - **Credentials are encrypted.** Mail passwords, the Shlink key, webhook secrets and the CalDAV/CardDAV password are encrypted with a key file in the data folder; your login password is hashed. The TOTP secret and the LiteLLM key are protected by file permissions only, so keep the data folder private.
 - **The mailbox is the application address only.** The app is not meant to read your private inbox.
-- **Job portals are never fetched.** Portal jobs arrive through their alert mails.
+- **Job portals are read only if you switch that on, per portal** (not built yet; off by default). Until then portal jobs arrive through their alert mails.
 
 ## Screenshots
 
@@ -21,12 +21,26 @@ All data shown is fictional.
 | Today | Pipeline |
 |---|---|
 | ![Today](docs/screenshots/today.png) | ![Pipeline](docs/screenshots/pipeline.png) |
-| **Application file** | **Job radar** |
+| **Application path** | **Job radar** |
 | ![Application](docs/screenshots/application.png) | ![Radar](docs/screenshots/radar.png) |
-| **Interviews** | **Studio** |
-| ![Interviews](docs/screenshots/interviews.png) | ![Studio](docs/screenshots/studio.png) |
+| **Calendar** | **Sending with checklist** |
+| ![Calendar](docs/screenshots/interviews.png) | ![Sending](docs/screenshots/studio.png) |
 
 <img src="docs/screenshots/phone-today.png" width="260" alt="Today on a phone"> <img src="docs/demo/demo-mappe-1.png" width="260" alt="First page of an application folder">
+
+## How an application flows
+
+1. **Job**: a posting, a find on the radar or an initiative target becomes an application.
+2. **Documents**: cover letter and CV are drafted per application and checked by you.
+3. **Folder**: the application folder is frozen as a PDF once every field is filled.
+4. **Send**: you send it from the app with a click, or mark it as sent by hand.
+5. **Reply**: a reply mail is filed with its application.
+6. **Interview**: an appointment moves the application on.
+7. **Result**: offer, acceptance or rejection.
+
+The **next step** card at the top of each application says what to do now. **Today** is a worklist of what is due.
+
+The status moves forward by itself: a finished folder becomes *ready*, a sent application becomes *sent* with a follow-up in 7 days, a reply mail becomes *reply*, and an appointment becomes *interview*. Automatic receipts (out-of-office, auto-replies) do not count as a reply.
 
 ## Modules
 
@@ -107,6 +121,7 @@ All optional, set up in Settings.
 - **Web search:** your own SearXNG instance; DuckDuckGo can be switched on as a fallback.
 - **Short links:** your own Shlink.
 - **Calendar and contacts:** your own CalDAV/CardDAV server (Settings → Calendar & contacts). Jobinator writes every 5 minutes and never reads changes back. The server certificate must be valid.
+  - Synology: CalDAV address `https://<nas>:<port>/caldav/<user>/`, address book in Synology Contacts.
 - **n8n:** signed webhooks, see [docs/n8n/README.md](docs/n8n/README.md) (German).
 
 ## API and agents
