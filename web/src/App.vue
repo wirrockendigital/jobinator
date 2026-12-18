@@ -37,7 +37,6 @@ const NAV = {
   mail: ['inbox'],
   settings: ['settings'],
 };
-const STEP = { me: 1, find: 2, applications: 3 }; // the small number in the rail: the order of the work
 const PHONE = ['today', 'me', 'find', 'applications']; // bottom bar; everything else is under "more"
 
 const hash = ref(location.hash);
@@ -106,7 +105,6 @@ const capture = computed(() => {
       <a v-for="a in areas" :key="a.id" :href="`#/${a.views[0].id}`"
         :class="{ on: a.id === current.area, bottom: a.id === 'settings', wide: !PHONE.includes(a.id) }" :aria-current="a.id === current.area ? 'page' : undefined">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="ICONS[a.id]" /></svg>
-        <i v-if="STEP[a.id]" class="no" aria-hidden="true">{{ STEP[a.id] }}</i>
         <i v-if="a.id === 'mail' && mails" class="no n" :aria-label="`${mails} ${t('mailsOpen')}`">{{ mails }}</i>
         <span>{{ t(`nav_${a.id}`) }}</span>
       </a>
