@@ -27,17 +27,21 @@ const ICONS = {
   settings: 'M4 7h10M18 7h2M4 17h2M10 17h10M16 5a2 2 0 100 4 2 2 0 000-4M8 15a2 2 0 100 4 2 2 0 000-4',
   more: 'M5 12h.01M12 12h.01M19 12h.01',
   me: 'M12 4a4 4 0 100 8 4 4 0 000-8M4 21a8 8 0 0116 0',
+  profiles: 'M12 4a8 8 0 100 16 8 8 0 000-16M12 8a4 4 0 100 8 4 4 0 000-8M12 11.5a.5.5 0 100 1 .5.5 0 000-1',
+  samples: 'M3 9a2 2 0 012-2h14a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2zM8 7V5a2 2 0 012-2h4a2 2 0 012 2v2M3 13h18M10 13v2h4v-2',
 };
 // areas in their order, with the order of their pages; others follow as their module lists them
 const NAV = {
   today: ['today'],
-  me: ['me'],
   find: ['radar', 'targets'],
   applications: ['pipeline', 'table', 'reports'],
+  profiles: ['jobprofiles'],
+  samples: ['samples'],
+  me: ['me'],
   mail: ['inbox'],
   settings: ['settings'],
 };
-const PHONE = ['today', 'me', 'find', 'applications']; // bottom bar; everything else is under "more"
+const PHONE = ['today', 'applications', 'profiles', 'me']; // bottom bar; everything else is under "more"
 
 const hash = ref(location.hash);
 addEventListener('hashchange', (event) => {
