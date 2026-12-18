@@ -35,17 +35,22 @@ export function routes(app, { db, store }) {
   app.get('/today', { schema }, () => ({ date: today(), followups: followUps(today()), recent: db.prepare(history).all() }));
   app.get('/followups', { schema }, () => followUps());
 
+  const day = { type: 'string', format: 'date' };
   app.get('/calendar', {
-    schema: { ...schema, querystring: { type: 'object', properties: { month: { type: 'string', pattern: '^\\d{4}-\\d{2}$' } } } },
+    schema: { ...schema, querystring: { type: 'object', required: ['from', 'to'], properties: { from: day, to: day } } },
   }, (request) => {
-    const month = `${request.query.month ?? today().slice(0, 7)}%`;
+    const { from, to } = request.query;
     return db.prepare(`
-      SELECT 'followup' AS type, a.follow_up_at AS date, c.name AS title, a.id AS application_id
-        FROM applications a LEFT JOIN companies c ON c.id = a.company_id
-        WHERE a.deleted_at IS NULL AND a.follow_up_at LIKE ? AND a.status NOT IN (${open})
+      SELECT 'followup' AS type, a.id, a.follow_up_at AS date, NULL AS title, c.name AS company_name, j.title AS job_title,
+          a.id AS application_id, 0 AS done
+        FROM applications a LEFT JOIN companies c ON c.id = a.company_id LEFT JOIN jobs j ON j.id = a.job_id
+        WHERE a.deleted_at IS NULL AND a.follow_up_at BETWEEN ? AND ? AND a.status NOT IN (${open})
       UNION ALL
-      SELECT kind, due_at, title, application_id FROM tasks WHERE deleted_at IS NULL AND due_at LIKE ?
-      ORDER BY date`).all(month, month);
+      SELECT t.kind, t.id, t.due_at, t.title, c.name, j.title, t.application_id, COALESCE(t.done, 0)
+        FROM tasks t LEFT JOIN applications a ON a.id = t.application_id AND a.deleted_at IS NULL
+        LEFT JOIN companies c ON c.id = a.company_id LEFT JOIN jobs j ON j.id = a.job_id
+        WHERE t.deleted_at IS NULL AND substr(t.due_at, 1, 10) BETWEEN ? AND ?
+      ORDER BY date`).all(from, to, from, to);
   });
 
   // Evidence list: everything that was sent.
