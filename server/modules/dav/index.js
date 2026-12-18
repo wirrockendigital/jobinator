@@ -54,8 +54,10 @@ export function routes(app, { db, store, dataDir, modules, fetch, primary }) {
   function connection(row, kind) {
     const card = kind === 'carddav';
     const url = card ? cardUrlOf(row) : row?.url;
-    const sealed = (card && row?.card_password_sealed) || row?.password_sealed;
-    const username = (card && row?.card_username) || row?.username;
+    // the main sign-in only goes to its own server
+    const shared = !card || (!!row?.url && originOf(url) === originOf(row.url));
+    const sealed = (card && row?.card_password_sealed) || (shared ? row?.password_sealed : null);
+    const username = (card && row?.card_username) || (shared ? row?.username : null);
     if (!url || !sealed || !username) return null;
     const password = createSecrets(dataDir).open(Buffer.from(sealed, 'base64')).toString('utf8');
     return { url, fetch, origin: originOf(url), username, password };
@@ -142,13 +144,17 @@ export function routes(app, { db, store, dataDir, modules, fetch, primary }) {
     return store.tx(() => {
       const row = settings();
       const seal = (value) => createSecrets(dataDir).seal(Buffer.from(value)).toString('base64');
-      if (data.url !== undefined) data.url = address(data.url);
+      // an empty address switches the calendar off and forgets the password
+      if (data.url === '') Object.assign(data, { password_sealed: null, event_url: '', task_url: '' });
+      else if (data.url !== undefined) data.url = address(data.url);
       if (data.card_url) data.card_url = address(data.card_url);
       // a password belongs to the address it was given for: a new server without a new one drops it
       if (row?.url && data.url && originOf(data.url) !== originOf(row.url)) {
         Object.assign(data, { password_sealed: null, card_password_sealed: null, event_url: '', task_url: '', book_url: '' });
       }
-      if (row?.card_url && data.card_url !== undefined && originOf(data.card_url) !== originOf(row.card_url)) {
+      const cardBefore = cardUrlOf(row);
+      const cardAfter = cardUrlOf({ ...row, ...data });
+      if (cardBefore && originOf(cardAfter) !== originOf(cardBefore)) {
         Object.assign(data, { card_password_sealed: null, book_url: '' });
       }
       if (password) data.password_sealed = seal(password);

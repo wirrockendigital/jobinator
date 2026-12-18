@@ -147,7 +147,7 @@ const done = (x) => write(`/tasks/${x.id}`, 'PATCH', { done: true });
 function move(x, day) {
   if (!day || day === x.day) return;
   if (x.type === 'followup') return write(`/applications/${x.id}`, 'PATCH', { follow_up_at: day });
-  const due = zoned(x.date) ? new Date(`${day}T${x.time}`).toISOString() : day + x.date.slice(10);
+  const due = zoned(x.date) ? `${day}T${x.time}` : day + x.date.slice(10); // local time, as create() stores it
   return write(`/tasks/${x.id}`, 'PATCH', { due_at: due });
 }
 let dragged = null;

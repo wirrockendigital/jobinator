@@ -62,6 +62,10 @@ test('connecting finds calendars and address books; the password stays secret', 
   // a collection on another server must not get the password
   assert.equal((await dav('PUT', '/settings', { event_url: 'https://example.net/cal/' })).status, 400);
   assert.equal((await dav('PUT', '/settings', { url: 'ftp://example.org/' })).status, 400);
+  // an address book on another server never gets the NAS sign-in
+  assert.equal((await dav('PUT', '/settings', { card_url: 'https://contacts.example.net/carddav/' })).status, 200);
+  assert.equal((await dav('POST', '/connect', { kind: 'carddav' })).status, 409);
+  assert.equal((await dav('PUT', '/settings', { card_url: '' })).status, 200);
 
   const db = openDb(dataDir);
   t.after(() => db.close());
@@ -75,6 +79,9 @@ test('connecting finds calendars and address books; the password stays secret', 
   // a new server gets neither the old password nor the old choices
   const moved = (await dav('PUT', '/settings', { url: 'https://other.example.net/caldav/erika/' })).body;
   assert.deepEqual([moved.has_password, moved.event_url], [false, '']);
+  // an empty address switches it off
+  const off = (await dav('PUT', '/settings', { url: '' })).body;
+  assert.deepEqual([off.url, off.has_password], ['', false]);
 });
 
 test('only differences are written; deleted records are deleted; files say what they should', async (t) => {
