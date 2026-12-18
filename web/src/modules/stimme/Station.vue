@@ -1,6 +1,6 @@
 <script setup>
 // One station of the CV, open for editing: the fields save by themselves; the certificate has its own actions (upload, AI reading, request, "not obtainable").
-import { ref, reactive, computed, watch } from 'vue';
+import { ref, reactive, computed, watch, useId } from 'vue';
 import { api } from '../../api.js';
 import { me } from './me.js';
 import { autosave, cancel } from './autosave.js';
@@ -22,6 +22,7 @@ const reason = ref(props.station.cert_reason ?? '');
 const certFiles = computed(() => me.attachments.filter((a) => a.type === 'zeugnis'));
 const cert = computed(() => certLabel(props.station));
 const known = ref(props.station.id); // set once a new station has been saved
+const key = `st-${props.station.id ?? useId()}`; // one key for the whole life of this editor: its saves run in order, a new one never takes another's
 const startErr = computed(() => (known.value && !f.start ? t('me_err_start') : ''));
 
 // A station needs its beginning. Without it the other fields wait; they are not lost.
@@ -29,7 +30,7 @@ watch(f, () => {
   const { start, ...rest } = f;
   const body = start ? { ...rest, start } : rest;
   if (!known.value && !start) return;
-  autosave(`st-${known.value ?? 'new'}`, async () => {
+  autosave(key, async () => {
     if (known.value) return api(`/stimme/stations/${known.value}`, { method: 'PATCH', body });
     const made = await api('/stimme/stations', { method: 'POST', body });
     known.value = made.id;
@@ -49,7 +50,7 @@ async function run(name, action) {
 }
 const patch = (body) => api(`/stimme/stations/${known.value}`, { method: 'PATCH', body });
 const remove = () => confirm(`${t('delete')}: ${f.role || f.company}?`) && run('delete', async () => {
-  cancel(`st-${known.value ?? 'new'}`);
+  cancel(key);
   if (known.value) await api(`/stimme/stations/${known.value}`, { method: 'DELETE' });
   emit('gone');
 });

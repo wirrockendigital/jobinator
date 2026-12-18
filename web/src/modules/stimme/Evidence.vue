@@ -14,26 +14,33 @@ const form = reactive({ statement: '', source: '' });
 const known = ref(null); // id of the entry in the form
 const message = ref('');
 const list = computed(() => me.evidence.filter((e) => !(draft.value && e.id === known.value))); // a new proof keeps its form until closed
+// The proof the form edits now. A save keeps the target it was typed for: opening or closing another proof
+// before it runs must not send its text to that one, or create it a second time.
+let session = 0;
+let target = { id: null, key: 'ev-0' };
 
 function edit(e) {
   Object.assign(form, { statement: e?.statement ?? '', source: e?.source ?? '' });
   known.value = e?.id ?? null;
+  target = { id: known.value, key: `ev-${++session}` };
 }
 const toggle = (e) => { open.value = open.value === e.id ? null : e.id; draft.value = false; edit(open.value ? e : null); };
 const add = () => { open.value = null; draft.value = true; edit(null); };
 const close = () => { open.value = null; draft.value = false; edit(null); };
-const hide = (e) => autosave(`hide-${e.id}`, () => api(`/stimme/evidence/${e.id}`, { method: 'PATCH', body: { hidden: e.hidden ? 0 : 1 } }), { wait: 0 });
+const hide = (e) => { const to = (e.hidden = e.hidden ? 0 : 1); autosave(`hide-${e.id}`, () => api(`/stimme/evidence/${e.id}`, { method: 'PATCH', body: { hidden: to } }), { wait: 0 }); };
 
 watch(form, () => {
   const saved = me.evidence.find((e) => e.id === known.value);
   if (!form.statement.trim() || (saved && saved.statement === form.statement && (saved.source ?? '') === form.source)) return; // a proof needs its statement; nothing changed
   const body = { ...form };
-  autosave(`ev-${known.value ?? 'new'}`, async () => {
-    if (known.value) return api(`/stimme/evidence/${known.value}`, { method: 'PATCH', body });
-    known.value = (await api('/stimme/evidence', { method: 'POST', body })).id;
+  const to = target;
+  autosave(to.key, async () => {
+    if (to.id) return api(`/stimme/evidence/${to.id}`, { method: 'PATCH', body });
+    to.id = (await api('/stimme/evidence', { method: 'POST', body })).id;
+    if (target === to) known.value = to.id;
   }, { section: 'nachweise' });
 });
-const remove = (id) => confirm(`${t('delete')}?`) && (cancel(`ev-${id}`), api(`/stimme/evidence/${id}`, { method: 'DELETE' })).then(close, (e) => (message.value = e.text));
+const remove = (id) => confirm(`${t('delete')}?`) && (cancel(target.key), api(`/stimme/evidence/${id}`, { method: 'DELETE' })).then(close, (e) => (message.value = e.text));
 </script>
 
 <template>

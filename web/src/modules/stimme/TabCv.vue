@@ -27,7 +27,8 @@ const title = (s) => s.role || s.company || t(`kind_${s.kind}`);
 const sub = (s) => [s.role && s.company, s.place].filter(Boolean).join(', ');
 const hits = (s) => me.findings.filter((f) => f.station_id === s.id && f.code !== 'gap').length;
 const toggle = (s) => { me.open = me.open === s.id ? null : s.id; };
-const hide = (s) => autosave(`hide-${s.id}`, () => api(`/stimme/stations/${s.id}`, { method: 'PATCH', body: { hidden: s.hidden ? 0 : 1 } }), { wait: 0 });
+// the eye answers at once; the value is fixed on the click, so a second click before the save sends the reverse
+const hide = (s) => { const to = (s.hidden = s.hidden ? 0 : 1); autosave(`hide-${s.id}`, () => api(`/stimme/stations/${s.id}`, { method: 'PATCH', body: { hidden: to } }), { wait: 0 }); };
 watch(() => me.open, (id) => id && setTimeout(() => document.getElementById(`st-${id}`)?.scrollIntoView({ block: 'center' }), 50), { immediate: true });
 const current = computed(() => me.stations.find((s) => s.id === draft.value?.id) ?? draft.value);
 const add = () => { draft.value = { id: null, kind: 'job', start: '', end: '' }; me.open = null; };
