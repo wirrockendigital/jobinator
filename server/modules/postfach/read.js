@@ -40,13 +40,23 @@ function application(store, id) {
   return row;
 }
 
-function mailEvent(store, mail) {
+// RFC 3834 and common vendor headers, plus subjects of receipts that are no real answer
+const AUTO_SUBJECT = /eingangsbestätigung|automatische antwort|abwesenheit|out of office|auto(matic)?[- ]?reply|ihre bewerbung (ist )?(bei uns )?eingegangen/i;
+export function isAutoReply(headers, subject) {
+  const auto = headers.get('auto-submitted');
+  if (auto && String(auto).toLowerCase() !== 'no') return true;
+  if (headers.has('x-autoreply') || headers.has('x-autorespond')) return true;
+  if (/^(auto_reply|bulk|junk)$/i.test(String(headers.get('precedence') ?? '').trim())) return true;
+  return AUTO_SUBJECT.test(subject ?? '');
+}
+
+function mailEvent(store, mail, auto = false) {
   store.insert('events', {
     application_id: mail.application_id, at: new Date().toISOString(),
     type: mail.direction === 'out' ? 'mail_out' : 'mail_in', text: mail.subject,
   });
   // an answer to a sent application; only this step, so later stages are never touched
-  if (mail.direction === 'in' && store.get('applications', mail.application_id)?.status === 'sent') {
+  if (!auto && mail.direction === 'in' && store.get('applications', mail.application_id)?.status === 'sent') {
     updateRecord(store, 'applications', mail.application_id, { status: 'reply' });
   }
 }
@@ -108,7 +118,7 @@ async function saveMail(ctx, raw, { source, accountId, applicationId }) {
         subject: parsed.subject, date: parsed.date?.toISOString() ?? new Date().toISOString(),
         text: new TextDecoder().decode(bytes.subarray(0, TEXT_LIMIT), { stream: true }), file_id: file.id,
       });
-      if (mail.application_id) mailEvent(store, mail);
+      if (mail.application_id) mailEvent(store, mail, isAutoReply(parsed.headers, parsed.subject));
       return { mail, created: true };
     });
   } catch (error) {

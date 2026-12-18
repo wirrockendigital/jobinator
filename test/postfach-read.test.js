@@ -243,6 +243,17 @@ test('EML import matches automatically or records a manual assignment and preser
   assert.deepEqual(download.rawPayload, html);
 });
 
+test('an automatic receipt is assigned but does not count as an answer', async (t) => {
+  const ctx = await fixture(t);
+  const id = ctx.application(ctx.company('www.automat.example'));
+  const receipt = Buffer.from(eml('receipt', { from: 'noreply@automat.example' }).toString().replace('Subject:', 'Auto-Submitted: auto-replied\r\nSubject:'));
+  assert.equal((await ctx.importEml(receipt)).body.application_id, id);
+  const subject = Buffer.from(eml('receipt2', { from: 'jobs@automat.example' }).toString().replace('Subject: Beispiel receipt2', 'Subject: Eingangsbestätigung Ihrer Bewerbung'));
+  assert.equal((await ctx.importEml(subject)).body.application_id, id);
+  assert.equal(ctx.store.get('applications', id).status, 'sent');
+  assert.equal(ctx.store.list('events', { application_id: id, type: 'mail_in' }).length, 2);
+});
+
 test('assigning a mail by hand turns sent into reply', async (t) => {
   const ctx = await fixture(t);
   const id = ctx.application(ctx.company());
