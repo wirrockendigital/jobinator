@@ -290,14 +290,15 @@ export function routes(app, { store, bus, ai, modules }) {
   app.delete('/profiles/:id', human, (req, reply) => {
     store.tx(() => {
       if (!store.remove(PROFILES, req.params.id)) throw httpError(404, 'not found');
-      // Samples and applications live in other modules' tables: unlink them here, skip a missing table.
-      try {
+      // Samples and applications live in other tables: unlink them here, skip a missing table.
+      const each = (fn) => { try { fn(); } catch (err) { if (!/no such table/.test(err.message)) throw err; } };
+      each(() => {
         for (const a of store.list('studio_attachments')) {
           const ids = JSON.parse(a.profiles ?? '[]');
           if (ids.includes(req.params.id)) store.update('studio_attachments', a.id, { profiles: JSON.stringify(ids.filter((x) => x !== req.params.id)) });
         }
-        for (const a of store.list('applications', { job_profile_id: req.params.id })) store.update('applications', a.id, { job_profile_id: null });
-      } catch (err) { if (!/no such table/.test(err.message)) throw err; }
+      });
+      each(() => { for (const a of store.list('applications', { job_profile_id: req.params.id })) store.update('applications', a.id, { job_profile_id: null }); });
     });
     return reply.code(204).send();
   });
@@ -328,7 +329,8 @@ export function routes(app, { store, bus, ai, modules }) {
     const company = store.list('companies').find((c) => lower(c.name.trim()) === lower(row.company_name.trim()))
       ?? createRecord(store, 'companies', { name: row.company_name.trim() });
     const job = createRecord(store, 'jobs', { company_id: company.id, title: row.title, location: row.location, url: row.url, notes: row.description });
-    const application = createRecord(store, 'applications', { company_id: company.id, job_id: job.id, status: STATUSES[0], source: 'radar', job_profile_id: row.profile_id });
+    const application = createRecord(store, 'applications', { company_id: company.id, job_id: job.id, status: STATUSES[0], source: 'radar',
+      job_profile_id: row.profile_id && store.get(PROFILES, row.profile_id) ? row.profile_id : null });
     return findView(store.update(FINDS, row.id, { status: 'taken', job_id: job.id, application_id: application.id }));
   }));
 }

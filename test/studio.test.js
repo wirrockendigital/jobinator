@@ -304,3 +304,27 @@ test('link samples: no file, profiles as array, bad URL refused, folder skips th
   await call('PUT', `${base}/options`, { attachments: [made.body.id] });
   assert.equal((await call('POST', `${base}/mappe`)).status, 201);
 });
+
+test('job profile: its samples start the folder, its template is preferred, its message steers the draft', async (t) => {
+  const ai = standInAi();
+  const { call, raw, base } = await setup(t, { ai });
+  assert.equal((await call('PUT', '/api/v1/modules/radar', { enabled: true })).status, 200);
+  const other = (await call('POST', `/api/v1/studio/documents/${(await call('POST', `${base}/documents`, { doc_type: 'anschreiben' })).body.id}/template`, { name: 'Klar' })).body;
+  const made = await call('POST', '/api/v1/radar/profiles', { name: 'Servicetechnik', message: 'Ich bringe Anlagen schnell wieder zum Laufen.', template_id: other.id });
+  assert.equal(made.status, 201, JSON.stringify(made.body));
+  const profile = made.body;
+  const sample = (await raw('POST', '/api/v1/studio/attachments?type=arbeitsprobe&title=Wartungsplan', await certificatePdf(['Wartungsplan']), { 'content-type': 'application/pdf' })).json();
+  await call('PATCH', `/api/v1/studio/attachments/${sample.id}`, { profiles: [profile.id] });
+  await call('POST', '/api/v1/studio/attachments/link', { title: 'Demo', url: 'https://example.org/demo', profiles: [profile.id] });
+  const id = base.split('/').at(-1);
+  assert.deepEqual((await call('GET', base)).body.options.attachments, []);
+  await call('PATCH', `/api/v1/applications/${id}`, { job_profile_id: profile.id });
+  assert.deepEqual((await call('GET', base)).body.options.attachments, [sample.id]); // the link sample has no file
+  const fresh = (await call('POST', '/api/v1/applications', { company_id: (await call('GET', `/api/v1/applications/${id}`)).body.company_id, job_profile_id: profile.id })).body;
+  const draft = await call('POST', `/api/v1/studio/applications/${fresh.id}/draft`, {});
+  assert.equal(draft.status, 201);
+  assert.equal(draft.body.template_id, other.id); // no version yet: the profile's template wins over the default
+  assert.match(ai.requests[0].prompt, /KERNBOTSCHAFT .*Anlagen schnell wieder zum Laufen/);
+  await call('PUT', `${base}/options`, { attachments: [] });
+  assert.deepEqual((await call('GET', base)).body.options.attachments, []); // a choice once made stays
+});
