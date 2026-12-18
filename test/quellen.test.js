@@ -57,7 +57,10 @@ test('all supported career feeds use the correct endpoint and normalize fields',
     jsonld: ['https://example.org/careers', '<script type="application/ld+json">{"@type":"Organization"}</script><script type=application/ld+json>[{"@graph":[{"@type":["JobPosting"],"identifier":{"value":42},"title":"Beratung","url":"/42","description":"<p>A &amp; B</p>","jobLocation":[{"address":{"addressLocality":"Bonn"}}],"hiringOrganization":{"name":"Muster Solar GmbH"}}]}]</script>', { company_name: 'Muster Solar GmbH', description: 'A & B', url: 'https://example.org/42' }],
   };
   for (const [kind, [endpoint, body, expected]] of Object.entries(samples)) {
-    const fetch = async (url) => { assert.equal(url, endpoint); return response(body); };
+    const fetch = async (url) => {
+      if (url.endsWith('/robots.txt')) return response('', 404); // none: everything allowed
+      assert.equal(url, endpoint); return response(body);
+    };
     const url = kind === 'personio' ? 'https://muster.jobs.personio.com' : 'https://example.org/careers';
     const jobs = await siteJobs({ fetch }, { kind, token: 'muster', url });
     assert.equal(jobs.length, 1);
@@ -349,4 +352,12 @@ test('JSON-LD sources respect robots disallow before reading the page', async ()
   const ctx = { fetch: async (url) => { requested.push(url); return response('User-agent: *\nDisallow: /jobs'); } };
   await assert.rejects(siteJobs(ctx, { kind: 'jsonld', token: 'example.org', url: 'https://example.org/jobs' }), /sourceInvalidUrl/);
   assert.deepEqual(requested, ['https://example.org/robots.txt']);
+});
+
+test('robots: unreachable (5xx, network) disallows everything; missing (4xx) allows', async () => {
+  const { robotsAllows } = await import('../server/robots.js');
+  const answer = (status) => async () => response('', status);
+  assert.equal(await robotsAllows(answer(503), 'https://down.example.org/a'), false);
+  assert.equal(await robotsAllows(async () => { throw new Error('timeout'); }, 'https://gone.example.org/a'), false);
+  assert.equal(await robotsAllows(answer(404), 'https://none.example.org/a'), true);
 });

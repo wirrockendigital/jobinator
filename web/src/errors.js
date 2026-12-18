@@ -34,6 +34,7 @@ const ERRORS = {
   'an appointment needs a date': ['Ein Termin braucht ein Datum.', 'An appointment needs a date.'],
   'folder has open fields': ['In den Unterlagen sind noch Felder offen. Fülle sie, dann erstelle die Mappe neu.', 'Some fields in the documents are still open. Fill them, then build the folder again.'],
   'the appointment has no date': ['Der Termin hat noch kein Datum.', 'The appointment has no date yet.'],
+  app_url_missing: ['Trage zuerst unter „Einstellungen“ die Adresse ein, unter der du Jobinator erreichst.', 'First enter the address where you reach Jobinator under “Settings”.'],
   'already applied': ['Dafür gibt es schon eine Bewerbung.', 'There is already an application for this.'],
   'already taken': ['Das wurde schon übernommen.', 'This has already been taken.'],
 };

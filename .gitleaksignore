@@ -1,3 +1,4 @@
 # False positive: fictional setup code used only by the tests
 75936dfa833d06babdb5783fc546c0e3bdee3b3c:test/helpers.js:generic-api-key:7
 test/helpers.js:generic-api-key:7
+8d47f80af7682238cf444b18835eabd6ab18eabc:server/modules/recherche/entgelt.js:generic-api-key:5

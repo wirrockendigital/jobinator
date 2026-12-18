@@ -1,8 +1,11 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue';
 import { api, ui } from '../../api.js';
+import { openPane } from '../../pane.js';
+import CheatSheet from '../gespraeche/CheatSheet.vue';
 import { t, fmt, lang, eventText, plural, STATUS_GROUPS } from '../../i18n.js';
 
+defineProps({ gespraecheEnabled: Boolean });
 const data = ref(null);
 const error = ref('');
 onMounted(async () => {
@@ -58,7 +61,10 @@ const groups = computed(() => STATUS_GROUPS.map((g) => ({ ...g, count: g.statuse
     <div class="days">
       <div v-for="d in days" :key="d.key">
         <b>{{ d.label }}</b>
-        <a v-for="(e, n) in d.items" :key="n" :href="entryLink(e)" class="tag" :class="{ w: e.type === 'appointment' }">{{ e.date.length > 10 ? e.date.slice(11, 16) + ' ' : '' }}{{ entryText(e) }}</a>
+        <template v-for="(e, n) in d.items" :key="n">
+          <a :href="entryLink(e)" class="tag" :class="{ w: e.type === 'appointment' }">{{ e.date.length > 10 ? e.date.slice(11, 16) + ' ' : '' }}{{ entryText(e) }}</a>
+          <button v-if="e.type === 'appointment' && gespraecheEnabled" type="button" @click="openPane(CheatSheet, { title: t('cheatSheet'), taskId: e.id })">{{ t('cheatSheet') }}</button>
+        </template>
       </div>
     </div>
     <p v-if="week && !week.length" class="mut">{{ t('weekEmpty') }}</p>

@@ -42,8 +42,8 @@ async function save() {
       </fieldset>
       <fieldset class="card">
         <legend>{{ t('me_wishTerms') }}</legend>
-        <label>{{ t('me_salaryMin') }} <input v-model="draft.salary_min" type="number" min="0" /></label>
-        <label>{{ t('me_salaryTarget') }} <input v-model="draft.salary_target" type="number" min="0" /></label>
+        <label>{{ t('me_salaryMin') }} <input v-model="draft.salary_min" type="number" min="0" placeholder="60000" /></label>
+        <label>{{ t('me_salaryTarget') }} <input v-model="draft.salary_target" type="number" min="0" placeholder="60000" /></label>
         <label>{{ t('me_availableFrom') }} <input v-model="draft.available_from" type="date" /></label>
         <label>{{ t('me_notice') }} <input v-model="draft.notice_period" /></label>
         <Segmented v-model="draft.travel" :label="t('me_travel')" :options="['none', 'rare', 'often'].map((value) => ({ value, label: t(`me_travel_${value}`) }))" />

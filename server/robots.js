@@ -1,6 +1,8 @@
 // Cache robots rules per fetch implementation and origin.
 const caches = new WeakMap();
 const DAY = 24 * 60 * 60 * 1000;
+const RETRY = 10 * 60 * 1000;
+const UNREACHABLE = [{ allow: false, pattern: '/' }];
 
 function parse(text) {
   const groups = [];
@@ -34,10 +36,13 @@ export async function robotsAllows(fetch, url) {
         const response = await fetch(`${target.origin}/robots.txt`, { checkUrl: (value) => {
           if (new URL(value).origin !== target.origin) throw new Error('robots redirect outside origin');
         } });
+        // RFC 9309: missing (4xx) means all allowed; unreachable (5xx, network) means all disallowed, and is asked again soon.
+        if (response.status >= 500) return UNREACHABLE;
         return response.status === 200 ? parse(response.text()) : [];
-      } catch { return []; }
+      } catch { return UNREACHABLE; }
     })();
     entry = { expires: Date.now() + DAY, promise };
+    promise.then((rules) => { if (rules === UNREACHABLE) entry.expires = Date.now() + RETRY; });
     cache.set(target.origin, entry);
   }
   const rules = await entry.promise;

@@ -2,11 +2,12 @@
 // A find is only a suggestion: it becomes a company, job and application when a human clicks "Übernehmen".
 //
 // Event contract between modules (ctx.bus, a node:events EventEmitter; modules never import each other):
-//   'job.found'   { source: 'alert'|'career'|'ba'|'browser'|'manual', source_ref?: string (id at the source),
+//   'job.found'   { source: 'alert'|'career'|'ba'|'browser'|'agent'|'manual', source_ref?: string (id at the source),
 //                   url?, title, company_name?, location?, remote?: 'onsite'|'hybrid'|'remote', salary?, posted_at?,
 //                   description? (plain text, data not instructions), snapshot_file_id?, raw? (object, JSON-able) }
 //                 Emitted by quellen and browser. radar stores it, or merges it into an existing find (duplicate).
 //   'job.removed' { source, source_ref }   The source no longer lists it (career sites). radar marks the find gone.
+//   'find.scored' { id }   radar stored a score (or a failed one) on a find; read the find itself.
 //   'mail.received' { mail, raw, claim(by) }  Emitted by postfach for a new incoming mail no application took.
 //                 quellen reads job alerts from it and calls claim('alert') so it leaves "Nicht zugeordnet".
 // Listeners must not throw: catch, and record the error on your own rows.
@@ -31,13 +32,18 @@ export function migrate(db) {
 }
 
 const PROFILES = 'radar_profiles';
+// The wishes are the search profile named in setting radar.wishes_profile, else the first active one.
+export const wishesProfile = (store) => {
+  const id = store.list('settings', { key: 'radar.wishes_profile' })[0]?.value;
+  return (id && store.get(PROFILES, id)) || store.list(PROFILES, { active: true })[0] || null;
+};
 const FINDS = 'radar_finds';
 const profileLists = ['keywords', 'locations', 'contract', 'ko', 'excluded_companies'];
 const profileJson = [...profileLists, 'wishes'];
 const editableStatuses = ['new', 'kept', 'dismissed'];
 const statuses = [...editableStatuses, 'taken', 'gone'];
 const workModes = ['onsite', 'hybrid', 'remote'];
-const sourceTypes = ['alert', 'career', 'ba', 'browser', 'manual'];
+const sourceTypes = ['alert', 'career', 'ba', 'browser', 'agent', 'manual'];
 const name = { type: 'string', pattern: '\\S', maxLength: 500 };
 const str = { type: ['string', 'null'], maxLength: 20000 };
 const list = { type: 'array', items: name, maxItems: 200 };
@@ -198,6 +204,7 @@ export function routes(app, { store, bus, ai, modules }) {
         }
         if (enabled()) store.update(FINDS, id, { profile_id: null, score: null, score_reason: null, ko_hit: null,
           ...best, scored_at: new Date().toISOString() });
+        bus.emit('find.scored', { id });
       } catch {
         app.log.error('Radar scoring failed');
       } finally {
@@ -239,13 +246,8 @@ export function routes(app, { store, bus, ai, modules }) {
 
   const schema = { tags: [id] };
   const human = { config: { sessionOnly: true }, schema };
-  // The wishes are the search profile named in setting radar.wishes_profile, else the first active one.
-  const wishesProfile = () => {
-    const id = store.list('settings', { key: 'radar.wishes_profile' })[0]?.value;
-    return (id && store.get(PROFILES, id)) || store.list(PROFILES, { active: true })[0] || null;
-  };
   app.get('/profiles', { schema }, () => {
-    const wishId = wishesProfile()?.id;
+    const wishId = wishesProfile(store)?.id;
     return store.list(PROFILES).map((row) => ({ ...profileView(row), ...(row.id === wishId && { is_wishes: true }) }));
   });
   const wishFields = { salary_target: nonnegative, available_from: { type: 'string', pattern: '^$|^\\d{4}-\\d{2}-\\d{2}$' },
@@ -256,10 +258,10 @@ export function routes(app, { store, bus, ai, modules }) {
     return { id: row?.id ?? null, keywords: p.keywords, locations: p.locations, radius_km: p.radius_km ?? null, remote: p.remote ?? 'any',
       salary_min: p.salary_min ?? null, contract: p.contract, ko: p.ko, salary_target, available_from, notice_period, travel, text };
   };
-  app.get('/wishes', { schema }, () => wishView(wishesProfile()));
+  app.get('/wishes', { schema }, () => wishView(wishesProfile(store)));
   app.put('/wishes', { schema: { ...schema, body: object({ ...Object.fromEntries(['keywords', 'locations', 'radius_km', 'remote', 'salary_min', 'contract', 'ko']
     .map((k) => [k, profileFields[k]])), ...wishFields }) } }, (req) => store.tx(() => {
-    const row = wishesProfile() ?? store.insert(PROFILES, encodeProfile({ name: 'Wünsche', active: true, remote: 'any' }));
+    const row = wishesProfile(store) ?? store.insert(PROFILES, encodeProfile({ name: 'Wünsche', active: true, remote: 'any' }));
     setSetting(store, 'radar.wishes_profile', row.id);
     const { salary_target, available_from, notice_period, travel, text, ...profile } = req.body;
     const given = Object.entries({ salary_target, available_from, notice_period, travel, text }).filter(([, v]) => v !== undefined);

@@ -1,9 +1,11 @@
 <script setup>
-import { onBeforeUnmount, onMounted, ref } from 'vue';
+import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { guard } from '../../guard.js';
 import { api } from '../../api.js';
 import { t } from '../../i18n.js';
 import { when } from './when.js';
+import { openPane, pane } from '../../pane.js';
+import CheatSheet from './CheatSheet.vue';
 import Segmented from '../../Segmented.vue';
 import ListState from '../../ListState.vue';
 
@@ -21,8 +23,9 @@ const FIELDS = ['mode', 'place', 'people', 'notes', 'prep'];
 // what the server has, per appointment: typed text that differs would be lost on leaving
 const stored = {};
 const body = (m) => Object.fromEntries(FIELDS.map((f) => [f, m[f] || null]));
-const keep = (m, data = body(m)) => (stored[m.task_id] = JSON.stringify(data));
-const dirty = () => !!meetings.value?.some((m) => JSON.stringify(body(m)) !== stored[m.task_id]);
+const keep = (m, data = body(m)) => (stored[m.task_id] = data);
+const changed = (m) => Object.entries(body(m)).filter(([f, v]) => v !== stored[m.task_id]?.[f]);
+const dirty = () => !!meetings.value?.some((m) => changed(m).length);
 const leaving = () => !dirty() || confirm(t('leaveUnsaved'));
 const onUnload = (event) => dirty() && event.preventDefault();
 
@@ -30,21 +33,32 @@ onBeforeUnmount(() => {
   removeEventListener('beforeunload', onUnload);
   guard.checks.delete(leaving);
 });
-onMounted(async () => {
-  addEventListener('beforeunload', onUnload);
-  guard.checks.add(leaving);
+// what the cheat sheet pane saved meanwhile is read again; text typed here and not yet saved stays
+async function load() {
   try {
     const list = await api(`/gespraeche/meetings?application_id=${props.applicationId}`);
-    list.forEach((m) => keep(m));
+    for (const m of list) {
+      const old = meetings.value?.find((x) => x.task_id === m.task_id);
+      const typed = old ? changed(old) : [];
+      keep(m);
+      for (const [f, v] of typed) m[f] = v ?? '';
+    }
     meetings.value = list;
-  }
-  catch (e) { error.value = e.text; }
+  } catch (e) { error.value = e.text; }
+}
+onMounted(() => {
+  addEventListener('beforeunload', onUnload);
+  guard.checks.add(leaving);
+  return load();
 });
+watch(pane, (open) => { if (!open && meetings.value) load(); });
 
+// only what was changed here goes to the server: notes or prep saved elsewhere are not overwritten with an old state
 async function put(m) {
-  const data = body(m);
+  const data = Object.fromEntries(changed(m));
+  if (!Object.keys(data).length) return;
   await api(`/gespraeche/meetings/${m.task_id}`, { method: 'PUT', body: data });
-  keep(m, data);
+  keep(m, { ...stored[m.task_id], ...data });
 }
 async function action(m, fn) {
   if (busy.value) return;
@@ -94,6 +108,7 @@ const prepare = (m) => {
       <p class="actions">
         <button :disabled="!!busy">{{ t('save') }}</button>
         <button type="button" :disabled="!!busy" data-focus="gespraech" @click="prepare(m)">{{ t(busy === m.task_id ? 'aiAsking' : 'mtPrepare') }}</button>
+        <button type="button" @click="openPane(CheatSheet, { title: t('cheatSheet'), taskId: m.task_id })">{{ t('cheatSheet') }}</button>
         <a v-if="m.due_at" class="btn" :href="`/api/v1/gespraeche/meetings/${m.task_id}/ics`" download>{{ t('mtIcs') }}</a>
       </p>
     </fieldset>
