@@ -50,8 +50,13 @@ function addLink() {
   return run(async () => {
     await api('/radar/finds', { method: 'POST', body: { url, title: title || new URL(url).hostname, ...(company_name && { company_name }) } });
     link.value = { url: '', title: '', company_name: '' };
-    adding.value = false;
+    close();
   }, 'new');
+}
+
+function close() { // #/radar/add opened it: leave that address too, so the capture button opens it again
+  adding.value = false;
+  if (props.arg === 'add') location.hash = '#/radar';
 }
 
 function saveCompany(find) {
@@ -73,7 +78,7 @@ function safeLink(value) {
       <label>{{ t('radarLinkUrl') }} <input v-model.trim="link.url" type="url" required placeholder="https://example.org/jobs/1" /></label>
       <label>{{ t('radarLinkTitle') }} <input v-model.trim="link.title" maxlength="500" /></label>
       <label>{{ t('radarCompany') }} <input v-model.trim="link.company_name" maxlength="500" /></label>
-      <button class="p" :disabled="busy">{{ t('radarLinkAdd') }}</button>
+      <p><button class="p" :disabled="busy">{{ t('radarLinkAdd') }}</button> <button type="button" @click="close">{{ t('cancel') }}</button></p>
     </form>
     <nav class="tabs" :aria-label="t('radarTitle')">
       <button v-for="tab in tabs" :key="tab" :class="{ on: status === tab }" :aria-pressed="status === tab"

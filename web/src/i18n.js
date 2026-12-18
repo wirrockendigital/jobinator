@@ -1,7 +1,8 @@
-import { ref } from 'vue';
+import { ref, watchEffect } from 'vue';
 import { errorText, fileSize } from './errors.js';
 
 export const lang = ref(navigator.language.startsWith('de') ? 'de' : 'en');
+watchEffect(() => { document.documentElement.lang = lang.value; }); // date fields and screen readers follow the app language where the browser allows it
 export const STATUSES = ['new', 'interesting', 'in_progress', 'ready', 'sent', 'reply', 'interview', 'offer', 'accepted', 'rejected', 'discarded'];
 
 // The status groups: list filter chips and label colours (.g-<id> in style.css).

@@ -169,5 +169,5 @@ dialog.import{width:min(640px,calc(100vw - 28px));max-height:90vh;overflow-y:aut
 #switcher input{width:100%;margin-bottom:6px}#switcher b{display:block;margin:6px 8px 2px;font-size:.8rem;color:var(--mut)}
 #switcher a{display:flex;justify-content:space-between;gap:12px;padding:6px 8px;border-radius:6px;align-items:center}#switcher a:hover,#switcher a:focus-visible{background:var(--soft)}#switcher a b{display:inline;margin:0;font-size:inherit;color:inherit}
 #switcher a>.mut{flex:none;font-size:.85rem}
-@media(max-width:700px){.top>.ctx{order:5;flex:0 0 100%;justify-content:flex-start}.top>.ctx{flex-wrap:nowrap;max-height:none}.ctx .chip:nth-child(n+2){display:none}.ctx .name{flex:1 1 auto}
+@media(max-width:700px){.top>.ctx{order:5;flex:0 0 100%;justify-content:flex-start}.top>.ctx{max-height:none;gap:4px 8px}.ctx .chips{display:flex;flex-wrap:wrap;gap:4px;flex:0 0 100%}.ctx .name{flex:1 1 0}
 #switcher{inset:auto 0 0 0;top:auto;left:0;width:100%;max-width:none;max-height:75vh;border-radius:14px 14px 0 0;padding-bottom:calc(8px + env(safe-area-inset-bottom))}.top>.pin{order:5;flex:0 0 100%}}

@@ -45,13 +45,18 @@ const PHONE = /(?<![\w@.])(?:\+|0)\d(?:[ ./()–-]{0,4}\d){7,15}(?!\d)/g;
 const DATEISH = /(?:^|\D)(?:0?[1-9]|1[0-2])[./](?:19|20)\d\d|\d{1,2}\.\d{1,2}\.\d{2,4}/; // 03/2019 – 12/2022 and 01.03.2019 are dates, not phone numbers
 const MONTHS = 'Januar|Februar|März|April|Mai|Juni|Juli|August|September|Oktober|November|Dezember|January|February|March|May|June|July|October|December';
 const DATE = String.raw`(?:\d{1,2}\.\s?\d{1,2}\.\s?\d{2,4}|\d{4}-\d{2}-\d{2}|\d{1,2}\.?\s?(?:${MONTHS})\s\d{4}|(?:${MONTHS})\s\d{1,2},?\s\d{4})`;
+const MONTH_NO = { jan: 1, feb: 2, mär: 3, mar: 3, apr: 4, mai: 5, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, okt: 10, oct: 10, nov: 11, dez: 12, dec: 12 };
 const BORN = String.raw`(?:geb(?:oren)?\.?(?:\s+am)?|born(?:\s+on)?|Geburtsdatum|date of birth)`;
-const BIRTH = new RegExp(String.raw`\b${BORN}\s*:?\s*${DATE}(?:\s+(?:in|at)\s+[^\n,;.]+)?|\b(?:geb\.|geboren|born)\s+(?:in|at)\s+[^\n,;.]+|\bGeburtsort\s*:?\s*[^\n,;]+`, 'gi');
+const BORN_AT = String.raw`(?:\b${BORN}|(?<![^\s(])\*)`; // "* 03.04.1990" is the German short form
+const BIRTH = new RegExp(String.raw`${BORN_AT}\s*:?\s*${DATE}(?:\s+(?:in|at)\s+[^\n,;.]+)?|\b(?:geb\.|geboren|born)\s+(?:in|at)\s+[^\n,;.]+|\bGeburtsort\s*:?\s*[^\n,;]+`, 'gi');
 const STREET = /\b[\wäöüÄÖÜß.-]*(?:[Ss]tra(?:ß|ss)e|[Ss]tr\.|[Ww]eg|[Aa]llee|[Pp]latz|[Gg]asse|[Dd]amm|[Uu]fer|[Cc]haussee)\s+\d+\s?[a-z]?\b/g;
-const ZIP_CITY = /\b\d{5}\s+[A-ZÄÖÜ][\wäöüß.-]+/g;
+const CITY = String.raw`[A-ZÄÖÜ][\wäöüß.-]+`;
+// Street of any name + number right before a ZIP (4 or 5 digits: DE, AT, CH): "Am Hang 3, 1010 Wien".
+const ADDRESS = new RegExp(String.raw`[A-ZÄÖÜ][\wäöüß.-]*(?:[ \t]+[\wäöüÄÖÜß.-]+){0,3}[ \t]+\d{1,4}[ \t]?[a-z]?[ \t]*[,\n][ \t]*(?:(?:D|A|CH)-[ \t]?)?\d{4,5}[ \t]+${CITY}`, 'g');
+const ZIP_CITY = new RegExp(String.raw`(?:\b(?:D-\s?)?\d{5}|\b(?:A|CH)-\s?\d{4})\s+${CITY}`, 'g'); // a bare 4-digit number before a word is often a year
 const phonesIn = (text) => [...text.matchAll(PHONE)].map((m) => m[0].trim()).filter((p) => !DATEISH.test(p));
 /** The text without e-mail addresses, phone numbers, birth details, street + number and ZIP + city. The name stays. */
-export const redact = (text) => String(text).replace(EMAIL, GONE).replace(BIRTH, GONE).replace(STREET, GONE).replace(ZIP_CITY, GONE)
+export const redact = (text) => String(text).replace(EMAIL, GONE).replace(BIRTH, GONE).replace(ADDRESS, GONE).replace(STREET, GONE).replace(ZIP_CITY, GONE)
   .replace(PHONE, (m) => (DATEISH.test(m) ? m : GONE));
 
 /** Contact data read from the original text, locally: first e-mail, phone numbers (mobile = 015x/016x/017x) and the birth date after "geb."/"geboren am" (numeric dates only). */
@@ -59,8 +64,11 @@ export function localFacts(text) {
   const phones = phonesIn(text.replace(EMAIL, ' '));
   const national = (p) => p.replace(/\(0\)/, '').replace(/[^\d+]/g, '').replace(/^(?:\+|00)49/, '0');
   const mobile = phones.find((p) => /^01[5-7]/.test(national(p))) ?? '';
-  const born = text.match(new RegExp(String.raw`\b${BORN}\s*:?\s*(${DATE})`, 'i'))?.[1] ?? '';
-  const d = born.match(/^(\d{4})-(\d{2})-(\d{2})$/)?.slice(1) ?? born.match(/^(\d{1,2})\.\s?(\d{1,2})\.\s?(\d{2,4})$/)?.slice(1).reverse();
+  const born = text.match(new RegExp(String.raw`${BORN_AT}\s*:?\s*(${DATE})`, 'i'))?.[1] ?? '';
+  const named = born.match(/^(\d{1,2})\.?\s?(\p{L}+)\s(\d{4})$/u)?.slice(1) // [day, month name, year]
+    ?? ((m) => m && [m[2], m[1], m[3]])(born.match(/^(\p{L}+)\s(\d{1,2}),?\s(\d{4})$/u));
+  const d = born.match(/^(\d{4})-(\d{2})-(\d{2})$/)?.slice(1) ?? born.match(/^(\d{1,2})\.\s?(\d{1,2})\.\s?(\d{2,4})$/)?.slice(1).reverse()
+    ?? (named && [named[2], String(MONTH_NO[named[1].toLowerCase().slice(0, 3)] ?? ''), named[0]]);
   const iso = d ? [d[0].length === 2 ? (Number(d[0]) > 30 ? '19' : '20') + d[0] : d[0], d[1].padStart(2, '0'), d[2].padStart(2, '0')].join('-') : '';
   return { email: text.match(EMAIL)?.[0] ?? '', phone: phones.find((p) => p !== mobile) ?? '', mobile, birth_date: realDate(iso) ? iso : '' };
 }

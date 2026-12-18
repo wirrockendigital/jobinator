@@ -138,6 +138,12 @@ test('redact: contact and birth data go, names and periods stay', () => {
   assert.match(out, /03\/2019 – 12\/2022 Planerin bei Muster Solar \(01\.03\.2019 bis 31\.12\.2022\)/, 'station dates stay');
   assert.deepEqual(localFacts(cv), { email: 'erika@example.org', phone: '089 / 123 456 78', mobile: '+49 (0) 170 1234567', birth_date: '1990-04-03' });
   assert.equal(localFacts('geb. 30.02.1990').birth_date, '', 'no real day');
+  assert.equal(localFacts('Geboren am 3. April 1990').birth_date, '1990-04-03', 'month in words');
+  assert.equal(localFacts('born on April 3, 1990').birth_date, '1990-04-03');
+  assert.equal(localFacts('Erika Beispiel\n* 03.04.1990').birth_date, '1990-04-03', 'German star');
+  const abroad = redact('Am Hang 3, 1010 Wien\nUnter den Linden 12\n10117 Beispielstadt\nCH-8001 Zürich\n* 03.04.1990\n2019 Wechsel zu Demo Klima KG, 2020 Leitung');
+  assert.doesNotMatch(abroad, /Hang|1010|Wien|Linden|10117|8001|Zürich|1990/);
+  assert.match(abroad, /2019 Wechsel zu Demo Klima KG, 2020 Leitung/, 'years stay');
 });
 
 test('docx text helper reads paragraphs and entities', () => {
