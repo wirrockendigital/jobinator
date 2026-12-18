@@ -1,54 +1,30 @@
 <script setup>
-import { ref, reactive } from 'vue';
-import { me, saveProfile } from './me.js';
+// Section "Schreibstimme": how the AI writes for you. Saves by itself like the rest.
+import { computed } from 'vue';
+import { edit, saveProfileSoon } from './me.js';
 import { t } from '../../i18n.js';
-import StaleHint from './StaleHint.vue';
+import Field from './Field.vue';
 
-const draft = reactive(JSON.parse(JSON.stringify(me.profile)));
-const message = ref('');
-const saved = ref(false);
 const FIELDS = [['usp', 'area'], ['cv_facts', 'area'], ['style', 'area'], ['taboo', 'area'], ['salutation'], ['signoff']];
-
-async function save() {
-  message.value = '';
-  saved.value = false;
-  try {
-    me.profile = draft;
-    await saveProfile();
-    message.value = t('saved');
-    saved.value = true;
-  } catch (e) {
-    message.value = e.text;
-  }
-}
+const p = computed(() => edit.profile);
+const change = () => saveProfileSoon('stimme');
+const drop = (i) => { edit.profile.roles.splice(i, 1); change(); };
+const add = () => { edit.profile.roles.push({ name: '', focus: '' }); change(); };
 </script>
 
 <template>
-  <form @submit.prevent="save">
-    <div class="row grid">
-      <fieldset class="card">
-        <legend>{{ t('card_voice') }}</legend>
-        <template v-for="[f, type] in FIELDS" :key="f">
-          <label>{{ t(`p_${f}`) }}
-            <textarea v-if="type === 'area'" v-model="draft[f]" rows="3" />
-            <input v-else v-model="draft[f]" />
-          </label>
-          <small v-if="f === 'usp'" class="mut">{{ t('uspHint') }}</small>
-        </template>
-      </fieldset>
-      <fieldset class="card">
-        <legend>{{ t('roles') }}</legend>
-        <div v-for="(r, i) in draft.roles" :key="i" class="li">
-          <span class="stack">
-            <input v-model="r.name" required :aria-label="t('roleName')" :placeholder="t('roleName')" />
-            <textarea v-model="r.focus" rows="2" :aria-label="t('roleFocus')" :placeholder="t('roleFocus')" />
-          </span>
-          <button type="button" :aria-label="`${t('delete')}: ${r.name}`" @click="draft.roles.splice(i, 1)">×</button>
-        </div>
-        <button type="button" @click="draft.roles.push({ name: '', focus: '' })">{{ t('add') }}</button>
-      </fieldset>
+  <Field v-for="[f, type] in FIELDS" v-slot="x" :key="f" :label="t(`p_${f}`)" :hint="f === 'usp' ? t('uspHint') : ''">
+    <textarea v-if="type === 'area'" :id="x.id" v-model="p[f]" rows="3" :aria-describedby="x.described" @input="change" />
+    <input v-else :id="x.id" v-model="p[f]" @input="change" />
+  </Field>
+  <Field group :label="t('roles')">
+    <div v-for="(r, i) in p.roles" :key="i" class="row2 linkrow">
+      <span class="stack">
+        <input v-model="r.name" :aria-label="t('roleName')" :placeholder="t('roleName')" @input="change" />
+        <textarea v-model="r.focus" rows="2" :aria-label="t('roleFocus')" :placeholder="t('roleFocus')" @input="change" />
+      </span>
+      <button type="button" :aria-label="`${t('delete')}: ${r.name}`" @click="drop(i)">×</button>
     </div>
-    <p class="inline"><button class="p">{{ t('saveProfile') }}</button> <span role="status">{{ message }}</span></p>
-    <StaleHint :show="saved" />
-  </form>
+    <button type="button" @click="add">{{ t('add') }}</button>
+  </Field>
 </template>

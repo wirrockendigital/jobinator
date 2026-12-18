@@ -6,6 +6,8 @@ import { pdfText } from '../studio/pdf.js';
 import { docxText } from '../studio/docx.js';
 import { checkCv } from './check.js';
 
+/** 1 = "not in documents": the entry stays, but AI and templates never get it. */
+export const HIDDEN = { type: 'integer', enum: [0, 1] };
 const KINDS = ['job', 'apprenticeship', 'study', 'training', 'self_employed', 'volunteer', 'break', 'other'];
 const CERT = ['present', 'requested', 'missing', 'unobtainable', 'not_needed'];
 const SHORT = ['company', 'role', 'place', 'skills'];
@@ -107,7 +109,7 @@ export function cvRoutes(app, { store, db, files, ai }, { getProfile, tags, obje
     ...Object.fromEntries(SHORT.map((f) => [f, str(2000)])), ...Object.fromEntries(LONG.map((f) => [f, str()])),
     cert_status: { type: ['string', 'null'], enum: [null, ...CERT] },
     cert_requested_at: { type: ['string', 'null'], pattern: OPT_DATE.source },
-    cert_reason: str(2000), cert_attachment_id: { type: ['string', 'null'], maxLength: 64 },
+    cert_reason: str(2000), cert_attachment_id: { type: ['string', 'null'], maxLength: 64 }, hidden: HIDDEN,
   };
   const station = (id) => {
     const found = stations(store).find((s) => s.id === id);
@@ -143,7 +145,7 @@ export function cvRoutes(app, { store, db, files, ai }, { getProfile, tags, obje
   const projectFields = {
     station_id: { type: ['string', 'null'], maxLength: 64 }, title: { type: 'string', minLength: 1, maxLength: 500 },
     start: month, end: month, role: str(2000), team_size: { type: ['integer', 'null'], minimum: 0 },
-    tech: str(2000), result: str(), description: str(),
+    tech: str(2000), result: str(), description: str(), hidden: HIDDEN,
   };
   const checkStation = ({ station_id }) => {
     if (station_id && !store.get('stimme_stations', station_id)) throw httpError(400, 'unknown station_id');

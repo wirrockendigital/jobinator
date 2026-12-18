@@ -1,17 +1,6 @@
 <script setup>
-import Profile from './Profile.vue';
-import Evidence from './Evidence.vue';
-import Photos from './Photos.vue';
-import Signature from './Signature.vue';
-import { t } from '../../i18n.js';
+// The old page "Stimme & Profil" is part of "Ich" now; old links land on its section.
+location.replace('#/me/stimme');
 </script>
 
-<template>
-  <h1>{{ t('stimme') }}</h1>
-  <Profile />
-  <div class="row grid">
-    <Evidence />
-    <Photos />
-    <Signature />
-  </div>
-</template>
+<template><p /></template>

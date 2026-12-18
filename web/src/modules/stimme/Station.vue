@@ -1,24 +1,41 @@
 <script setup>
-// One station of the CV, open for editing: the fields and the certificate (upload, AI reading, request, "not obtainable").
-import { ref, reactive, computed } from 'vue';
+// One station of the CV, open for editing: the fields save by themselves; the certificate has its own actions (upload, AI reading, request, "not obtainable").
+import { ref, reactive, computed, watch } from 'vue';
 import { api } from '../../api.js';
 import { me } from './me.js';
+import { autosave, cancel } from './autosave.js';
 import { t } from '../../i18n.js';
 import { certLabel } from './certLabel.js';
+import Field from './Field.vue';
 
 const props = defineProps({ station: { type: Object, required: true } }); // id: null = a new one, not saved yet
-const emit = defineEmits(['saved', 'close']);
+const emit = defineEmits(['created', 'gone']);
 const KINDS = ['job', 'apprenticeship', 'study', 'training', 'self_employed', 'volunteer', 'break', 'other'];
 const CERT = ['', 'present', 'requested', 'missing', 'unobtainable', 'not_needed'];
 const TEXTS = ['description', 'tasks', 'achievements', 'skills'];
 const FIELDS = ['kind', 'start', 'end', 'company', 'role', 'place', ...TEXTS];
-const f = reactive(Object.fromEntries(FIELDS.map((k) => [k, props.station[k] ?? ''])));
+const f = reactive(Object.fromEntries(FIELDS.map((k) => [k, props.station[k] ?? (k === 'kind' ? 'job' : '')])));
 const message = ref('');
 const busy = ref('');
 const letter = ref(null); // { subject, body } drafted by the AI
 const reason = ref(props.station.cert_reason ?? '');
 const certFiles = computed(() => me.attachments.filter((a) => a.type === 'zeugnis'));
 const cert = computed(() => certLabel(props.station));
+const known = ref(props.station.id); // set once a new station has been saved
+const startErr = computed(() => (known.value && !f.start ? t('me_err_start') : ''));
+
+// A station needs its beginning. Without it the other fields wait; they are not lost.
+watch(f, () => {
+  const { start, ...rest } = f;
+  const body = start ? { ...rest, start } : rest;
+  if (!known.value && !start) return;
+  autosave(`st-${known.value ?? 'new'}`, async () => {
+    if (known.value) return api(`/stimme/stations/${known.value}`, { method: 'PATCH', body });
+    const made = await api('/stimme/stations', { method: 'POST', body });
+    known.value = made.id;
+    emit('created', made.id);
+  }, { section: 'lebenslauf' });
+}, { deep: true });
 
 async function run(name, action) {
   busy.value = name;
@@ -30,16 +47,11 @@ async function run(name, action) {
   }
   busy.value = '';
 }
-const patch = (body) => api(`/stimme/stations/${props.station.id}`, { method: 'PATCH', body });
-const save = () => run('save', async () => {
-  const body = { ...f };
-  if (props.station.id) await patch(body);
-  else await api('/stimme/stations', { method: 'POST', body: { ...body, ...(props.station.cert_status && { cert_status: props.station.cert_status, cert_attachment_id: props.station.cert_attachment_id }) } });
-  emit('saved');
-});
+const patch = (body) => api(`/stimme/stations/${known.value}`, { method: 'PATCH', body });
 const remove = () => confirm(`${t('delete')}: ${f.role || f.company}?`) && run('delete', async () => {
-  await api(`/stimme/stations/${props.station.id}`, { method: 'DELETE' });
-  emit('saved');
+  cancel(`st-${known.value ?? 'new'}`);
+  if (known.value) await api(`/stimme/stations/${known.value}`, { method: 'DELETE' });
+  emit('gone');
 });
 const setStatus = (status) => run('status', () => patch({ cert_status: status || null }));
 const attach = (id) => run('attach', () => patch({ cert_status: 'present', cert_attachment_id: id }));
@@ -50,8 +62,8 @@ const upload = (event) => run('upload', async () => {
   const att = await api(`/studio/attachments?type=zeugnis&name=${encodeURIComponent(file.name)}`, { method: 'POST', body: file, type: file.type || 'application/pdf' });
   await attach(att.id);
 });
-const check = () => run('check', () => api(`/stimme/stations/${props.station.id}/certificate/check`, { method: 'POST' }));
-const request = () => run('request', async () => (letter.value = await api(`/stimme/stations/${props.station.id}/certificate/request`, { method: 'POST' })));
+const check = () => run('check', () => api(`/stimme/stations/${known.value}/certificate/check`, { method: 'POST' }));
+const request = () => run('request', async () => (letter.value = await api(`/stimme/stations/${known.value}/certificate/request`, { method: 'POST' })));
 const copy = () => navigator.clipboard?.writeText(`${letter.value.subject}\n\n${letter.value.body}`);
 const mailto = computed(() => `mailto:?subject=${encodeURIComponent(letter.value.subject)}&body=${encodeURIComponent(letter.value.body)}`);
 const requested = () => run('status', async () => {
@@ -62,26 +74,18 @@ const unobtainable = () => run('status', () => patch({ cert_status: 'unobtainabl
 </script>
 
 <template>
-  <form class="stform" @submit.prevent="save">
-    <div class="inline">
-      <label>{{ t('kind') }} <select v-model="f.kind"><option v-for="k in KINDS" :key="k" :value="k">{{ t(`kind_${k}`) }}</option></select></label>
-      <label>{{ t('me_from') }} <input v-model="f.start" type="month" required /></label>
-      <label>{{ t('me_to') }} <input v-model="f.end" type="month" :disabled="f.end === ''" /></label>
-      <label class="check"><input type="checkbox" :checked="f.end === ''" @change="f.end = $event.target.checked ? '' : f.start" /> {{ t('me_untilToday') }}</label>
-    </div>
-    <div class="inline">
-      <label>{{ t('me_company') }} <input v-model="f.company" /></label>
-      <label>{{ t('me_role') }} <input v-model="f.role" /></label>
-      <label>{{ t('me_place') }} <input v-model="f.place" /></label>
-    </div>
-    <label v-for="k in TEXTS" :key="k">{{ t(`me_pf_${k}`) }} <textarea v-model="f[k]" :rows="k === 'skills' ? 2 : 3" /></label>
-    <p class="inline">
-      <button class="p" :disabled="!!busy">{{ t('save') }}</button>
-      <button type="button" @click="emit('close')">{{ t('cancel') }}</button>
-      <button v-if="station.id" type="button" :disabled="!!busy" @click="remove">{{ t('delete') }}</button>
-    </p>
-  </form>
-  <section v-if="station.id" class="cert">
+  <Field v-slot="x" :label="t('kind')"><select :id="x.id" v-model="f.kind"><option v-for="k in KINDS" :key="k" :value="k">{{ t(`kind_${k}`) }}</option></select></Field>
+  <div class="row2 wrap">
+    <Field v-slot="x" :label="t('me_from')" :error="startErr" :hint="known ? '' : t('me_startNeeded')" narrow><input :id="x.id" v-model="f.start" type="month" :aria-invalid="!!startErr" :aria-describedby="x.described" /></Field>
+    <Field v-slot="x" :label="t('me_to')" narrow><input :id="x.id" v-model="f.end" type="month" :disabled="f.end === ''" /></Field>
+    <label class="check"><input type="checkbox" :checked="f.end === ''" @change="f.end = $event.target.checked ? '' : f.start" /> {{ t('me_untilToday') }}</label>
+  </div>
+  <Field v-slot="x" :label="t('me_company')"><input :id="x.id" v-model="f.company" /></Field>
+  <Field v-slot="x" :label="t('me_role')"><input :id="x.id" v-model="f.role" /></Field>
+  <Field v-slot="x" :label="t('me_place')" narrow><input :id="x.id" v-model="f.place" /></Field>
+  <Field v-for="k in TEXTS" v-slot="x" :key="k" :label="t(`me_pf_${k}`)"><textarea :id="x.id" v-model="f[k]" :rows="k === 'skills' ? 2 : 3" /></Field>
+  <p><button v-if="known" type="button" :disabled="!!busy" @click="remove">{{ t('me_deleteStation') }}</button></p>
+  <section v-if="known" class="cert">
     <h4>{{ t('me_cert') }} <span class="tag" :class="`g-${cert.group}`">{{ cert.text }}</span></h4>
     <div class="inline">
       <label>{{ t('me_certStatus') }} <select :value="station.cert_status ?? ''" @change="setStatus($event.target.value)"><option v-for="c in CERT" :key="c" :value="c">{{ t(`me_cert_${c || 'unknown'}`) }}</option></select></label>

@@ -1,13 +1,19 @@
-// State of "Ich", shared by the overview and the profile view, and the five steps derived from it.
+// State of "Ich": what the server has (`me`), the profile the person is typing (`edit`), and the summaries of the sections.
 import { reactive } from 'vue';
 import { api } from '../../api.js';
-import { STATUS_GROUPS } from '../../i18n.js';
+import { t, STATUS_GROUPS } from '../../i18n.js';
+import { autosave, pending } from './autosave.js';
 
-export const href = (tab) => `#/me/${tab}`;
-export const TABS = ['person', 'lebenslauf', 'projekte', 'nachweise', 'wuensche', 'stil', 'stimme'];
-export const me = reactive({ loaded: false, profile: null, stations: [], projects: [], findings: [], wishes: null, templates: [], attachments: [], evidence: [], applications: [], open: null, error: '' });
+export const SECTIONS = ['person', 'lebenslauf', 'projekte', 'nachweise', 'wuensche', 'stil', 'stimme'];
+// fields that share the visibility of their section; the voluntary ones have a section of their own
+export const PERSON = ['name', 'headline', 'address', 'city', 'phone', 'mobile', 'email', 'links'];
+export const VOLUNTARY = ['birth_date', 'birth_place', 'marital_status', 'married_since', 'children'];
+export const me = reactive({ loaded: false, profile: null, stations: [], projects: [], findings: [], wishes: null, templates: [], attachments: [], evidence: [], applications: [], open: null, section: null, error: '' });
+export const edit = reactive({ profile: null, errors: {} }); // errors: field → text, those fields are not saved
 
-export async function loadMe() {
+const clone = (x) => JSON.parse(JSON.stringify(x));
+
+export async function loadMe({ fresh = false } = {}) {
   const get = (path, key, empty) => api(path).then((v) => (me[key] = v), (e) => ((me.error = e.text), (me[key] = empty)));
   await Promise.all([
     get('/stimme/profile', 'profile', null), get('/stimme/stations', 'stations', []), get('/stimme/projects', 'projects', []),
@@ -15,28 +21,83 @@ export async function loadMe() {
     get('/radar/wishes', 'wishes', null), get('/studio/templates', 'templates', []), get('/studio/attachments', 'attachments', []),
     get('/stimme/evidence', 'evidence', []), get('/applications', 'applications', []),
   ]);
+  // the typed copy is only replaced when nothing of it waits to be saved (and never by a reload that a save caused)
+  if (me.profile && (!edit.profile || (fresh && !pending('profile')))) resetEdit();
   me.loaded = true;
 }
 
-export async function saveProfile() {
-  me.profile = await api('/stimme/profile', { method: 'PUT', body: me.profile });
+export function resetEdit() {
+  edit.profile = clone(me.profile);
+  edit.errors = {};
 }
 
-/** The steps in order: done?, where the tile or the progress column sends you. `person` etc. are also tab names. */
-export function steps() {
+const MAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const URL_OK = /^https?:\/\/\S+$/;
+
+/** What may be saved: every field that is valid. A wrong field keeps its saved value; the rest goes. */
+export function profileBody(draft, saved) {
+  const errors = {};
+  const body = clone(draft);
+  if (body.email && !MAIL.test(body.email)) (errors.email = t('me_err_email')), (body.email = saved.email);
+  body.links = draft.links.filter((l, i) => !l.url || URL_OK.test(l.url) || ((errors[`link${i}`] = t('me_err_url')), false)).filter((l) => l.url); // an empty row is not an error, it is just not saved yet
+  body.children = body.children.filter((c) => c.name.trim());
+  body.roles = body.roles.filter((r) => r.name.trim());
+  return { body, errors };
+}
+
+/** Save the typed profile 800 ms after the last edit. `section` is where an unsaved change is reported. */
+export function saveProfileSoon(section = 'person') {
+  const { errors } = profileBody(edit.profile, me.profile);
+  edit.errors = errors;
+  autosave('profile', async () => {
+    const { body, errors: now } = profileBody(edit.profile, me.profile);
+    edit.errors = now;
+    me.profile = await api('/stimme/profile', { method: 'PUT', body });
+  }, { section });
+}
+
+// --- visibility: one choice per section, a different one per field
+export const visOf = (fields) => { const all = new Set(fields.map((f) => edit.profile.visibility[f])); return all.size === 1 ? [...all][0] : 'mixed'; };
+export function setVis(fields, value, section) {
+  for (const f of fields) edit.profile.visibility[f] = value;
+  saveProfileSoon(section);
+}
+
+// --- summaries of the section headers: [text, warn?]
+const lack = (pairs) => pairs.filter(([, v]) => !v).map(([k]) => t(k));
+export function summary(id) {
   const p = me.profile ?? {};
   const w = me.wishes ?? {};
-  const style = ['anschreiben', 'lebenslauf'].every((type) => me.templates.some((x) => x.doc_type === type && x.is_default));
-  const all = [
-    { id: 'person', done: Boolean(p.name && p.email && p.city), tab: 'person' },
-    { id: 'cv', done: me.stations.length > 0 && !me.findings.some((f) => f.level === 'must'), tab: 'lebenslauf' },
-    { id: 'wishes', done: !me.wishes || Boolean(w.keywords?.length && w.locations?.length), tab: 'wuensche' }, // no Radar: nothing to do here
-    { id: 'style', done: style, tab: 'stil' },
-    { id: 'first', done: me.applications.length > 0, tab: null },
-  ];
-  return all.map((x) => ({ ...x, link: x.tab ? href(x.tab) : '#/radar' }));
+  const empty = t('me_sum_empty');
+  const done = [t('me_sum_done')];
+  if (['wuensche', 'stil'].includes(id) && !p.name && !me.stations.length) return [empty]; // a fresh start has nothing to be "missing" yet
+  switch (id) {
+    case 'person': {
+      if (!p.name && !p.email && !p.city) return [empty];
+      const miss = lack([['me_f_name', p.name], ['me_f_email', p.email], ['me_city', p.city]]);
+      return miss.length ? [`⚠ ${t('me_sum_missing')}: ${miss.join(', ')}`, true] : done;
+    }
+    case 'lebenslauf': {
+      if (!me.stations.length) return [empty];
+      const n = me.stations.length;
+      const hits = me.findings.length;
+      const text = `${n} ${t(n === 1 ? 'me_sum_station' : 'me_sum_stations')}`;
+      return hits ? [`${text} · ⚠ ${hits} ${t(hits === 1 ? 'me_sum_hint' : 'me_sum_hints')}`, true] : [text];
+    }
+    case 'projekte': return me.projects.length ? [`${me.projects.length} ${t(me.projects.length === 1 ? 'me_sum_project' : 'me_sum_projects')}`] : [empty];
+    case 'nachweise': return me.attachments.length + me.evidence.length ? [`${me.attachments.length} ${t('me_attachmentsN')}, ${me.evidence.length} ${t('me_proofsN')}`] : [empty];
+    case 'wuensche': {
+      if (!me.wishes) return [t('me_wishesNeedRadarShort')];
+      return w.keywords?.length && w.locations?.length ? done : [`⚠ ${t('me_sum_missing')}`, true];
+    }
+    case 'stil': {
+      if (!me.templates.length) return [empty];
+      const set = ['anschreiben', 'lebenslauf'].every((type) => me.templates.some((x) => x.doc_type === type && x.is_default));
+      return set ? [t('me_styleSet')] : [`⚠ ${t('me_sum_missing')}`, true];
+    }
+    default: return p.usp || p.style || p.cv_facts ? done : [empty];
+  }
 }
-
 
 /** How many open applications (before "sent") already have documents that were filled with the old data. */
 export async function staleDrafts() {

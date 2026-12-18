@@ -52,7 +52,7 @@ test('profile: new fields, visibility defaults, AI text and placeholders', async
   const { call, dataDir } = await signedIn(t);
   const empty = (await call('GET', `${API}/profile`)).body;
   assert.deepEqual([empty.children, empty.links, empty.mobile], [[], [], '']);
-  assert.deepEqual([empty.visibility.marital_status, empty.visibility.children, empty.visibility.birth_place, empty.visibility.name], ['private', 'private', 'private', 'cv']);
+  assert.deepEqual([empty.visibility.marital_status, empty.visibility.children, empty.visibility.birth_place, empty.visibility.birth_date, empty.visibility.name], ['private', 'private', 'private', 'private', 'cv']);
   const put = await call('PUT', `${API}/profile`, { name: 'Erika Beispiel', mobile: '0170 000', marital_status: 'married', married_since: '2015-06-01',
     children: [{ name: 'Anna', birth_date: '2018-03-02' }], links: [{ label: 'Web', url: 'https://example.org/erika' }], birth_place: 'Beispielstadt', cv_facts: 'Führerschein B' });
   assert.equal(put.status, 200);
@@ -291,4 +291,30 @@ test('project description: profile style in the prompt, private data not, nothin
   assert.equal((await call('POST', `${API}/projects/nope/describe`)).status, 404);
   ai.complete = async () => '   ';
   assert.equal((await call('POST', `${API}/projects/${project.id}/describe`)).status, 502);
+});
+
+test('hidden entries: kept for the person, never given to the AI or the documents', async (t) => {
+  const { call, dataDir } = await signedIn(t);
+  const station = (await call('POST', `${API}/stations`, { kind: 'job', start: '2019-03', company: 'Muster Solar GmbH', role: 'Planerin' })).body;
+  const secret = (await call('POST', `${API}/stations`, { kind: 'job', start: '2015-01', end: '2016-01', company: 'Geheim AG', role: 'Aushilfe' })).body;
+  const project = (await call('POST', `${API}/projects`, { station_id: secret.id, title: 'Geheimprojekt' })).body;
+  const proof = (await call('POST', `${API}/evidence`, { statement: 'Geheimer Beleg' })).body;
+  const db = openDb(dataDir);
+  t.after(() => db.close());
+  const store = createStore(db);
+  assert.match(profileForAi(store), /Geheim AG[\s\S]*Geheimprojekt[\s\S]*Geheimer Beleg/);
+
+  for (const [path, id] of [['stations', secret.id], ['projects', project.id], ['evidence', proof.id]]) {
+    assert.equal((await call('PATCH', `${API}/${path}/${id}`, { hidden: 1 })).body.hidden, 1);
+  }
+  assert.equal((await call('PATCH', `${API}/stations/${secret.id}`, { hidden: 2 })).status, 400);
+  const text = profileForAi(store);
+  assert.match(text, /Muster Solar GmbH/);
+  assert.doesNotMatch(text, /Geheim/, 'hidden station, its project and the proof stay out');
+  assert.equal((await call('GET', `${API}/stations`)).body.length, 2, 'the person still sees them');
+  assert.equal((await call('GET', `${API}/evidence`)).body[0].hidden, 1);
+
+  await call('PATCH', `${API}/stations/${secret.id}`, { hidden: 0 });
+  assert.match(profileForAi(store), /Geheim AG/);
+  assert.ok(station.id);
 });

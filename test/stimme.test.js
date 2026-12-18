@@ -18,7 +18,7 @@ const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3
 
 test('profile and evidence round trip, logged; helpers for studio', async (t) => {
   const { call, dataDir } = await signedIn(t);
-  const profile = { name: 'Erika Musterfrau', city: 'Musterstadt', address: 'Musterweg 1', phone: '0000 123', birth_date: '1990-04-03', usp: 'Ich räume Abläufe auf.', signoff: 'Freundliche Grüße', roles: [{ name: 'Prozesse', focus: 'Automatisierung' }] };
+  const profile = { name: 'Erika Musterfrau', city: 'Musterstadt', address: 'Musterweg 1', phone: '0000 123', birth_date: '1990-04-03', usp: 'Ich räume Abläufe auf.', signoff: 'Freundliche Grüße', roles: [{ name: 'Prozesse', focus: 'Automatisierung' }], visibility: { birth_date: 'cv' } };
   assert.equal((await call('PUT', '/api/v1/stimme/profile', profile)).status, 200);
   assert.deepEqual((await call('GET', '/api/v1/stimme/profile')).body.roles, profile.roles);
   assert.equal((await call('PUT', '/api/v1/stimme/profile', { unknown: 'x' })).status, 400);

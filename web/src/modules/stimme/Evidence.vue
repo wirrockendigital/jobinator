@@ -1,70 +1,58 @@
 <script setup>
-import { ref, reactive, onMounted } from 'vue';
+// The proofs ("Belege"): statements the AI may rely on. Files belong under "Anlagen" below: one way to upload.
+import { ref, reactive, computed, watch } from 'vue';
 import { api } from '../../api.js';
+import { me } from './me.js';
+import { autosave, cancel } from './autosave.js';
 import { t } from '../../i18n.js';
-import ListState from '../../ListState.vue';
+import Entry from './Entry.vue';
+import Field from './Field.vue';
 
-const list = ref(null);
+const open = ref(null);
+const draft = ref(false);
 const form = reactive({ statement: '', source: '' });
-const file = ref(null);
-const editing = ref(null); // id of the entry in the form
+const known = ref(null); // id of the entry in the form
 const message = ref('');
+const list = computed(() => me.evidence.filter((e) => !(draft.value && e.id === known.value))); // a new proof keeps its form until closed
 
-async function run(action) {
-  message.value = '';
-  try {
-    await action?.();
-    list.value = await api('/stimme/evidence');
-  } catch (e) {
-    message.value = e.text;
-  }
+function edit(e) {
+  Object.assign(form, { statement: e?.statement ?? '', source: e?.source ?? '' });
+  known.value = e?.id ?? null;
 }
-onMounted(() => run());
+const toggle = (e) => { open.value = open.value === e.id ? null : e.id; draft.value = false; edit(open.value ? e : null); };
+const add = () => { open.value = null; draft.value = true; edit(null); };
+const close = () => { open.value = null; draft.value = false; edit(null); };
+const hide = (e) => autosave(`hide-${e.id}`, () => api(`/stimme/evidence/${e.id}`, { method: 'PATCH', body: { hidden: e.hidden ? 0 : 1 } }), { wait: 0 });
 
-function reset() {
-  Object.assign(form, { statement: '', source: '' });
-  editing.value = null;
-  if (file.value) file.value.value = '';
-}
-const edit = (e) => {
-  Object.assign(form, { statement: e.statement, source: e.source ?? '' });
-  editing.value = e.id;
-};
-const save = () => run(async () => {
+watch(form, () => {
+  const saved = me.evidence.find((e) => e.id === known.value);
+  if (!form.statement.trim() || (saved && saved.statement === form.statement && (saved.source ?? '') === form.source)) return; // a proof needs its statement; nothing changed
   const body = { ...form };
-  const picked = file.value.files[0];
-  if (picked) {
-    body.file_id = (await api(`/files?kind=evidence&name=${encodeURIComponent(picked.name)}`, { method: 'POST', body: picked, type: picked.type || 'application/octet-stream' })).id;
-  }
-  await api(editing.value ? `/stimme/evidence/${editing.value}` : '/stimme/evidence', { method: editing.value ? 'PATCH' : 'POST', body });
-  reset();
+  autosave(`ev-${known.value ?? 'new'}`, async () => {
+    if (known.value) return api(`/stimme/evidence/${known.value}`, { method: 'PATCH', body });
+    known.value = (await api('/stimme/evidence', { method: 'POST', body })).id;
+  }, { section: 'nachweise' });
 });
-const remove = (e) => run(async () => {
-  await api(`/stimme/evidence/${e.id}`, { method: 'DELETE' });
-  reset();
-});
+const remove = (id) => confirm(`${t('delete')}?`) && (cancel(`ev-${id}`), api(`/stimme/evidence/${id}`, { method: 'DELETE' })).then(close, (e) => (message.value = e.text));
 </script>
 
 <template>
-  <section class="card">
-    <h3>{{ t('proofs') }}</h3>
-    <p class="mut">{{ t('proofsHint') }}</p>
-    <ListState :list="list" :text="t('noProofs')" :failed="!!message" />
-    <div v-for="e in list" :key="e.id" class="li">
-      <span><b>{{ e.statement }}</b><br /><span class="mut">{{ e.source }}</span>
-        <a v-if="e.file_id" class="btn" :href="`/api/v1/files/${e.file_id}`" target="_blank">{{ t('file') }}</a></span>
-      <span>
-        <button :aria-label="`${t('edit')}: ${e.statement}`" @click="edit(e)">{{ t('edit') }}</button>
-        <button :aria-label="`${t('delete')}: ${e.statement}`" @click="remove(e)">×</button>
-      </span>
-    </div>
-    <form @submit.prevent="save">
-      <label>{{ t('statement') }} <textarea v-model="form.statement" required rows="2" /></label>
-      <label>{{ t('source') }} <input v-model="form.source" /></label>
-      <label>{{ t('file') }} <input ref="file" type="file" /></label>
-      <button class="p">{{ t(editing ? 'save' : 'add') }}</button>
-      <button v-if="editing" type="button" @click="reset">{{ t('cancel') }}</button>
-      <p role="status">{{ message }}</p>
-    </form>
-  </section>
+  <p class="mut">{{ t('proofsHint') }}</p>
+  <p v-if="!list.length && !draft" class="mut">{{ t('noProofs') }}</p>
+  <Entry v-for="e in list" :key="e.id" :hidden="!!e.hidden" :open="open === e.id" :title="e.statement" :sub="e.source" @hide="hide(e)" @toggle="toggle(e)">
+    <template #tags><a v-if="e.file_id" class="tag" :href="`/api/v1/files/${e.file_id}`" target="_blank" @click.stop>{{ t('file') }}</a></template>
+    <template v-if="open === e.id">
+      <Field v-slot="x" :label="t('statement')"><textarea :id="x.id" v-model="form.statement" rows="2" /></Field>
+      <Field v-slot="x" :label="t('source')"><input :id="x.id" v-model="form.source" /></Field>
+      <p><button type="button" @click="remove(e.id)">{{ t('me_deleteProof') }}</button></p>
+    </template>
+  </Entry>
+  <article v-if="draft" class="st-new">
+    <h3>{{ t('me_newProof') }}</h3>
+    <Field v-slot="x" :label="t('statement')"><textarea :id="x.id" v-model="form.statement" rows="2" /></Field>
+    <Field v-slot="x" :label="t('source')"><input :id="x.id" v-model="form.source" /></Field>
+    <p><button type="button" @click="close">{{ t('me_done') }}</button></p>
+  </article>
+  <p v-else><button type="button" @click="add">{{ t('me_addProof') }}</button></p>
+  <p role="status">{{ message }}</p>
 </template>

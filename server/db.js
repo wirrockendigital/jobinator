@@ -10,7 +10,7 @@ export const defaultDataDir = () =>
   (process.platform === 'darwin' ? path.join(homedir(), 'Library/Application Support/Jobinator') : path.resolve('data'));
 
 /** Bumped with every change of the synced tables: instances only sync with the same version. */
-export const SCHEMA_VERSION = 4;
+export const SCHEMA_VERSION = 5;
 
 // Never copied into the change log.
 const SECRET = new Set(['password_hash', 'totp_secret', 'totp_pending', 'key_hash', 'token_hash', 'password_sealed', 'card_password_sealed', 'secret_sealed']);

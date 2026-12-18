@@ -3,7 +3,7 @@
 import { ref, reactive, useTemplateRef } from 'vue';
 import { api } from '../../api.js';
 import { t, period } from '../../i18n.js';
-import { me, loadMe } from './me.js';
+import { me, loadMe, resetEdit } from './me.js';
 
 const dialog = useTemplateRef('dialog');
 const file = useTemplateRef('file');
@@ -69,6 +69,7 @@ async function take() {
       x.done = true;
     }
     await loadMe();
+    resetEdit(); // the typed profile follows what was taken over
     dialog.value.close();
   } catch (e) {
     message.value = e.text; // what is already saved stays saved and is skipped on the next try

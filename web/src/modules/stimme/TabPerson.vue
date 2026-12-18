@@ -1,76 +1,100 @@
 <script setup>
-import { ref, reactive } from 'vue';
-import { me, saveProfile } from './me.js';
+// Section "Person": contact data, links, signature; the voluntary details (birth, family, photo) are folded away.
+import { computed } from 'vue';
+import { edit, saveProfileSoon, visOf, setVis, PERSON, VOLUNTARY } from './me.js';
 import { t } from '../../i18n.js';
+import Field from './Field.vue';
 import Photos from './Photos.vue';
 import Signature from './Signature.vue';
-import StaleHint from './StaleHint.vue';
 
-const draft = reactive(JSON.parse(JSON.stringify(me.profile)));
-const message = ref('');
-const saved = ref(false);
-const seen = ref(Boolean(localStorage.getItem('me.visSeen')));
-const FIELDS = [['name'], ['headline'], ['address', 'area'], ['city'], ['phone'], ['mobile'], ['email', 'email'], ['birth_date', 'date'], ['birth_place']];
 const MARITAL = ['', 'single', 'married', 'partnership', 'divorced', 'widowed'];
 const VIS = ['cv', 'ai', 'private'];
-const understood = () => { localStorage.setItem('me.visSeen', '1'); seen.value = true; };
-
-async function save() {
-  message.value = '';
-  saved.value = false;
-  try {
-    me.profile = draft;
-    await saveProfile();
-    message.value = t('saved');
-    saved.value = true;
-  } catch (e) {
-    message.value = e.text;
-  }
-}
+const p = computed(() => edit.profile); // replaced after an import
+const change = () => saveProfileSoon('person');
+const own = (field, value) => { edit.profile.visibility[field] = value; change(); };
+const addLink = () => { edit.profile.links.push({ label: '', url: '' }); change(); };
+const addChild = () => { edit.profile.children.push({ name: '', birth_date: '' }); change(); };
+const drop = (list, i) => { list.splice(i, 1); change(); };
 </script>
 
 <template>
-  <form @submit.prevent="save">
-    <p v-if="!seen" class="note">{{ t('me_visHint') }} <button type="button" @click="understood">{{ t('me_understood') }}</button></p>
-    <div class="row grid">
-      <fieldset class="card">
-        <legend>{{ t('card_person') }}</legend>
-        <div v-for="[f, type] in FIELDS" :key="f" class="vis">
-          <label>{{ t(`p_${f}`) }}
-            <textarea v-if="type === 'area'" v-model="draft[f]" rows="2" />
-            <input v-else v-model="draft[f]" :type="type ?? 'text'" :required="f === 'name'" />
-          </label>
-          <select v-model="draft.visibility[f]" :aria-label="`${t('me_visibility')}: ${t(`p_${f}`)}`"><option v-for="v in VIS" :key="v" :value="v">{{ t(`me_vis_${v}`) }}</option></select>
-        </div>
-      </fieldset>
-      <fieldset class="card">
-        <legend>{{ t('me_family') }}</legend>
-        <div class="vis">
-          <label>{{ t('me_marital') }} <select v-model="draft.marital_status"><option v-for="m in MARITAL" :key="m" :value="m">{{ m ? t(`me_m_${m}`) : '–' }}</option></select></label>
-          <select v-model="draft.visibility.marital_status" :aria-label="`${t('me_visibility')}: ${t('me_marital')}`"><option v-for="v in VIS" :key="v" :value="v">{{ t(`me_vis_${v}`) }}</option></select>
-        </div>
-        <label>{{ t('me_since') }} <input v-model="draft.married_since" type="date" /></label>
-        <div class="vis"><b>{{ t('me_children') }}</b>
-          <select v-model="draft.visibility.children" :aria-label="`${t('me_visibility')}: ${t('me_children')}`"><option v-for="v in VIS" :key="v" :value="v">{{ t(`me_vis_${v}`) }}</option></select></div>
-        <div v-for="(c, i) in draft.children" :key="i" class="li">
-          <span class="inline"><input v-model="c.name" required :aria-label="t('name')" :placeholder="t('name')" /><input v-model="c.birth_date" type="date" :aria-label="t('p_birth_date')" /></span>
-          <button type="button" :aria-label="`${t('delete')}: ${c.name}`" @click="draft.children.splice(i, 1)">×</button>
-        </div>
-        <button type="button" @click="draft.children.push({ name: '', birth_date: '' })">{{ t('me_addChild') }}</button>
-      </fieldset>
-      <fieldset class="card">
-        <legend>{{ t('me_links') }}</legend>
-        <div class="vis"><span class="mut">{{ t('me_linksHint') }}</span>
-          <select v-model="draft.visibility.links" :aria-label="`${t('me_visibility')}: ${t('me_links')}`"><option v-for="v in VIS" :key="v" :value="v">{{ t(`me_vis_${v}`) }}</option></select></div>
-        <div v-for="(l, i) in draft.links" :key="i" class="li">
-          <span class="inline"><input v-model="l.label" :aria-label="t('me_linkLabel')" :placeholder="t('me_linkLabel')" /><input v-model="l.url" type="url" required pattern="https?://\S+" :aria-label="t('me_linkUrl')" placeholder="https://example.org" /></span>
-          <button type="button" :aria-label="`${t('delete')}: ${l.label || l.url}`" @click="draft.links.splice(i, 1)">×</button>
-        </div>
-        <button type="button" @click="draft.links.push({ label: '', url: '' })">{{ t('add') }}</button>
-      </fieldset>
+  <div class="svis">
+    <label>{{ t('me_whoGets') }}
+      <select :value="visOf(PERSON)" @change="setVis(PERSON, $event.target.value, 'person')">
+        <option v-if="visOf(PERSON) === 'mixed'" value="mixed" disabled>{{ t('me_vis_mixed') }}</option>
+        <option v-for="v in VIS" :key="v" :value="v">{{ t(`me_vis_${v}`) }}</option>
+      </select>
+    </label>
+    <p class="hint">{{ t('me_whoGetsHint') }}</p>
+  </div>
+
+  <Field v-slot="f" :label="t('me_f_name')" :vis="p.visibility.name" :section-vis="visOf(PERSON)" @vis="own('name', $event)">
+    <input :id="f.id" v-model="p.name" autocomplete="name" @input="change" />
+  </Field>
+  <Field v-slot="f" :label="t('me_f_headline')" :vis="p.visibility.headline" :section-vis="visOf(PERSON)" @vis="own('headline', $event)">
+    <input :id="f.id" v-model="p.headline" @input="change" />
+  </Field>
+  <Field v-slot="f" :label="t('me_f_email')" :error="edit.errors.email" :vis="p.visibility.email" :section-vis="visOf(PERSON)" @vis="own('email', $event)">
+    <input :id="f.id" v-model="p.email" type="text" inputmode="email" autocomplete="email" :aria-invalid="!!edit.errors.email" :aria-describedby="f.described" @input="change" />
+  </Field>
+  <Field v-slot="f" :label="t('me_f_mobile')" :hint="t('me_f_mobileHint')" :vis="p.visibility.mobile" :section-vis="visOf(PERSON)" narrow @vis="own('mobile', $event)">
+    <input :id="f.id" v-model="p.mobile" type="tel" autocomplete="tel" :aria-describedby="f.described" @input="change" />
+  </Field>
+  <Field v-slot="f" :label="t('me_f_phone')" :vis="p.visibility.phone" :section-vis="visOf(PERSON)" narrow @vis="own('phone', $event)">
+    <input :id="f.id" v-model="p.phone" type="tel" @input="change" />
+  </Field>
+  <Field v-slot="f" :label="t('me_f_address')" :vis="p.visibility.address" :section-vis="visOf(PERSON)" @vis="own('address', $event)">
+    <textarea :id="f.id" v-model="p.address" rows="2" autocomplete="street-address" @input="change" />
+  </Field>
+  <Field v-slot="f" :label="t('me_city')" :hint="t('me_f_cityHint')" :vis="p.visibility.city" :section-vis="visOf(PERSON)" narrow @vis="own('city', $event)">
+    <input :id="f.id" v-model="p.city" autocomplete="address-level2" :aria-describedby="f.described" @input="change" />
+  </Field>
+
+  <Field group :label="t('me_links')" :hint="t('me_linksHint')" :vis="p.visibility.links" :section-vis="visOf(PERSON)" @vis="own('links', $event)">
+    <div v-for="(l, i) in p.links" :key="i" class="row2 linkrow">
+      <div class="grow">
+        <p v-if="edit.errors[`link${i}`]" class="errm"><span aria-hidden="true">⚠</span> {{ edit.errors[`link${i}`] }}</p>
+        <span class="inline">
+          <input v-model="l.label" :aria-label="t('me_linkLabel')" :placeholder="t('me_linkLabel')" @input="change" />
+          <input v-model="l.url" type="text" inputmode="url" :aria-label="t('me_linkUrl')" placeholder="https://example.org" :aria-invalid="!!edit.errors[`link${i}`]" @input="change" />
+        </span>
+      </div>
+      <button type="button" :aria-label="`${t('delete')}: ${l.label || l.url}`" @click="drop(p.links, i)">×</button>
     </div>
-    <p class="inline"><button class="p">{{ t('saveProfile') }}</button> <span role="status">{{ message }}</span></p>
-    <StaleHint :show="saved" />
-  </form>
-  <div class="row grid"><Photos /><Signature /></div>
+    <button type="button" @click="addLink">{{ t('me_addLink') }}</button>
+  </Field>
+
+  <Signature />
+
+  <details class="adv vol">
+    <summary>{{ t('me_voluntary') }}</summary>
+    <div class="svis">
+      <label>{{ t('me_whoGets') }}
+        <select :value="visOf(VOLUNTARY)" @change="setVis(VOLUNTARY, $event.target.value, 'person')">
+          <option v-if="visOf(VOLUNTARY) === 'mixed'" value="mixed" disabled>{{ t('me_vis_mixed') }}</option>
+          <option v-for="v in VIS" :key="v" :value="v">{{ t(`me_vis_${v}`) }}</option>
+        </select>
+      </label>
+    </div>
+    <Field v-slot="f" :label="t('p_birth_date')" :vis="p.visibility.birth_date" :section-vis="visOf(VOLUNTARY)" narrow @vis="own('birth_date', $event)">
+      <input :id="f.id" v-model="p.birth_date" type="date" @input="change" />
+    </Field>
+    <Field v-slot="f" :label="t('p_birth_place')" :vis="p.visibility.birth_place" :section-vis="visOf(VOLUNTARY)" narrow @vis="own('birth_place', $event)">
+      <input :id="f.id" v-model="p.birth_place" @input="change" />
+    </Field>
+    <Field v-slot="f" :label="t('me_marital')" :vis="p.visibility.marital_status" :section-vis="visOf(VOLUNTARY)" narrow @vis="own('marital_status', $event)">
+      <select :id="f.id" v-model="p.marital_status" @change="change"><option v-for="m in MARITAL" :key="m" :value="m">{{ m ? t(`me_m_${m}`) : '–' }}</option></select>
+    </Field>
+    <Field v-slot="f" :label="t('p_married_since')" :vis="p.visibility.married_since" :section-vis="visOf(VOLUNTARY)" narrow @vis="own('married_since', $event)">
+      <input :id="f.id" v-model="p.married_since" type="date" @input="change" />
+    </Field>
+    <Field group :label="t('me_children')" :vis="p.visibility.children" :section-vis="visOf(VOLUNTARY)" @vis="own('children', $event)">
+      <div v-for="(c, i) in p.children" :key="i" class="row2 linkrow">
+        <span class="inline grow"><input v-model="c.name" :aria-label="t('name')" :placeholder="t('name')" @input="change" /><input v-model="c.birth_date" type="date" :aria-label="t('p_birth_date')" @input="change" /></span>
+        <button type="button" :aria-label="`${t('delete')}: ${c.name}`" @click="drop(p.children, i)">×</button>
+      </div>
+      <button type="button" @click="addChild">{{ t('me_addChild') }}</button>
+    </Field>
+    <Photos />
+  </details>
 </template>

@@ -1,35 +1,29 @@
 <script setup>
-import { ref, reactive } from 'vue';
+import { reactive, watch } from 'vue';
 import { api } from '../../api.js';
 import { me } from './me.js';
+import { autosave } from './autosave.js';
 import { t } from '../../i18n.js';
 import Segmented from '../../Segmented.vue';
 
 const lines = (list) => (list ?? []).join('\n');
 const w = me.wishes ?? {}; // null: the Radar module is off
 const draft = reactive({ ...JSON.parse(JSON.stringify(w)), keywords: lines(w.keywords), locations: lines(w.locations), contract: lines(w.contract), ko: lines(w.ko) });
-const message = ref('');
 const list = (text) => text.split(/[\n,]/).map((x) => x.trim()).filter(Boolean);
 const num = (v) => (v === '' || v == null ? null : Number(v));
 
-async function save() {
-  message.value = '';
-  try {
-    const { id, ...rest } = draft;
-    await api('/radar/wishes', { method: 'PUT', body: { ...rest, keywords: list(draft.keywords), locations: list(draft.locations), contract: list(draft.contract), ko: list(draft.ko),
-      radius_km: num(draft.radius_km), salary_min: num(draft.salary_min), salary_target: num(draft.salary_target) } });
-    message.value = t('saved');
-  } catch (e) {
-    message.value = e.text;
-  }
-}
+watch(draft, () => autosave('wishes', async () => {
+  const { id, ...rest } = draft;
+  await api('/radar/wishes', { method: 'PUT', body: { ...rest, keywords: list(draft.keywords), locations: list(draft.locations), contract: list(draft.contract), ko: list(draft.ko),
+    radius_km: num(draft.radius_km), salary_min: num(draft.salary_min), salary_target: num(draft.salary_target) } });
+}, { section: 'wuensche', docs: false }), { deep: true });
 </script>
 
 <template>
   <p v-if="!me.wishes" class="mut">{{ t('me_wishesNeedRadar') }}</p>
-  <form v-else @submit.prevent="save">
+  <div v-else>
     <p class="mut">{{ t('me_wishesHint') }}</p>
-    <div class="row grid">
+    <div class="stack">
       <fieldset class="card">
         <legend>{{ t('me_wishSearch') }}</legend>
         <label>{{ t('me_keywords') }} <textarea v-model="draft.keywords" rows="3" /></label>
@@ -50,6 +44,5 @@ async function save() {
         <label>{{ t('me_wishText') }} <textarea v-model="draft.text" rows="4" /></label>
       </fieldset>
     </div>
-    <p class="inline"><button class="p">{{ t('save') }}</button> <span role="status">{{ message }}</span></p>
-  </form>
+  </div>
 </template>
