@@ -226,3 +226,5 @@ input[type=checkbox]:not([role=switch]){accent-color:var(--fg)}
 .tt b{hyphens:none;overflow-wrap:normal}
 @media(max-width:700px){.tile{grid-template-columns:24px minmax(0,1fr) 10px;grid-template-areas:'i t c' 'i s c';row-gap:0}.tile svg{grid-area:i;align-self:center}.tile .tt{grid-area:t}.tile .st{grid-area:s;text-align:left;max-width:none;hyphens:none}.tile .st:empty{display:none}.tile .ch{grid-area:c}.tile .st .x{display:none}}
 .st{hyphens:none}
+fieldset.field{border:0;padding:0;margin:0 0 16px;min-width:0}fieldset.field legend{font-weight:600;margin-bottom:4px;padding:0}
+@media(min-width:701px){.pane.sheet{position:fixed;top:0;right:0;z-index:30;box-shadow:0 0 0 100vmax #0005}}

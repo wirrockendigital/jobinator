@@ -228,7 +228,13 @@ test('applying via a portal marks it sent, writes a history note and shows in th
 test('iCloud presets use the known servers and standard TLS ports', async (t) => {
   const { call } = await setup(t);
   const response = await call('GET', `${ACCOUNTS}/preset?address=fixture-no-send@icloud.com`);
-  assert.deepEqual(response, { status: 200, body: { imap_host: 'imap.mail.me.com', imap_port: 993, smtp_host: 'smtp.mail.me.com', smtp_port: 587 } });
+  assert.deepEqual(response, { status: 200, body: { imap_host: 'imap.mail.me.com', imap_port: 993, smtp_host: 'smtp.mail.me.com', smtp_port: 587, found: true } });
+});
+
+test('an unknown mail domain gets guessed servers marked as not found', async (t) => {
+  const { call } = await setup(t);
+  const response = await call('GET', `${ACCOUNTS}/preset?address=fixture@unknown.invalid`);
+  assert.deepEqual(response, { status: 200, body: { imap_host: 'mail.unknown.invalid', imap_port: 993, smtp_host: 'mail.unknown.invalid', smtp_port: 587, found: false } });
 });
 
 test('IMAP errors stay out of responses and history while SMTP success is recorded', async (t) => {

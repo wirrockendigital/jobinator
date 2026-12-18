@@ -1,7 +1,7 @@
 <script setup>
 // The start page of the settings: groups with one row each (icon, title, one sentence, status), and at most one banner.
 import { computed, onMounted, ref } from 'vue';
-import { api } from '../api.js';
+import { api, session } from '../api.js';
 import { t, lang } from '../i18n.js';
 import { groups } from '../settings.js';
 import { closePane } from '../pane.js';
@@ -43,12 +43,13 @@ function status(id) {
     case 'scoutProfiles': return x.scout?.length ? { text: n(x.scout, 'set_ruleOne', 'set_ruleMany') } : none;
     case 'accounts': return !x.accounts?.length ? none : mailBroken.value ? { warn: true, text: t('set_disconnected') } : { ok: true, text: t('set_connected'), extra: ` · ${x.accounts[0].address}${x.accounts.length > 1 ? ` +${x.accounts.length - 1}` : ''}` };
     case 'davSettings': return x.dav?.last_error ? { warn: true, text: t('set_error') } : x.dav?.has_password && (x.dav.event_url || x.dav.task_url || x.dav.book_url) ? { ok: true, text: t('set_connected') } : none;
-    case 'linksSettings': return x.links?.last_error ? { warn: true, text: t('set_error') } : x.links?.has_key ? { ok: true, text: t('set_connected') } : none;
+    case 'linksSettings': return x.links?.last_error ? { warn: true, text: t('set_error') } : x.links?.has_key ? { ok: true, text: t('set_setUp') } : none;
     case 'automation': { const a = x.hooks?.filter((h) => h.active) ?? []; return a.length ? { text: `${a.length} ${t('set_active')}` } : none; }
     case 'general': return { text: lang.value === 'de' ? 'Deutsch' : 'English' };
     case 'features': return features.value.length ? { text: `${features.value.filter((m) => m.enabled).length} ${t('set_of')} ${features.value.length} ${t('set_on')}` } : {};
+    case 'security': return { text: t(session.status?.desktop ? 'set_secNoLogin' : 'set_sec2fa') };
     case 'keys': return { text: x.keys?.length ? n(x.keys, 'set_keyOne', 'set_keyMany') : t('set_noKeys') };
-    case 'abgleich': return x.sync?.last_error ? { warn: true, text: t('set_error') } : x.sync?.role === 'client' ? { ok: true, text: t('set_connected') } : x.sync?.role === 'hub' ? { text: n({ length: x.sync.devices }, 'set_deviceOne', 'set_deviceMany') } : {};
+    case 'abgleich': return x.sync?.last_error ? { warn: true, text: t('set_error') } : x.sync?.role === 'client' ? { ok: true, text: t('set_connected') } : x.sync?.role === 'hub' ? { text: n({ length: x.sync.devices }, 'set_deviceOne', 'set_deviceMany') } : x.sync ? { text: t('set_syncAlone') } : {};
     default: return {};
   }
 }

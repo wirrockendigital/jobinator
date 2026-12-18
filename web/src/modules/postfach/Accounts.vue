@@ -19,6 +19,7 @@ const dialog = ref(false), editing = ref(null), form = ref(empty());
 const open = ref(false), help = ref(false); // server details; "what is an app password?"
 const busy = ref(false), error = ref(''), message = ref('');
 const errors = ref([]); // [{ text, field }]: on top of the dialog and at the field
+let preset = null; // the servers looked up for the address, with found: false when only guessed
 const fieldError = (field) => errors.value.find((e) => e.field === field)?.text;
 const time = (iso) => new Date(iso).toLocaleTimeString(lang.value === 'de' ? 'de-DE' : 'en-GB', { hour: '2-digit', minute: '2-digit' });
 
@@ -30,6 +31,7 @@ function edit(account) {
   form.value = empty();
   if (account) for (const key of Object.keys(form.value)) form.value[key] = account[key] ?? form.value[key];
   errors.value = [];
+  preset = null;
   open.value = help.value = false;
   dialog.value = true;
 }
@@ -47,7 +49,8 @@ async function save() {
   try {
     // the servers are looked up unless the person typed them
     if (!f.imap_host || !f.smtp_host) {
-      const { imap_host, imap_port, smtp_host, smtp_port } = await api(`${path}/preset?address=${encodeURIComponent(f.address)}`);
+      preset = await api(`${path}/preset?address=${encodeURIComponent(f.address)}`);
+      const { imap_host, imap_port, smtp_host, smtp_port } = preset;
       Object.assign(f, { imap_host: f.imap_host || imap_host, imap_port: f.imap_host ? f.imap_port : imap_port, smtp_host: f.smtp_host || smtp_host, smtp_port: f.smtp_host ? f.smtp_port : smtp_port });
     }
     const id = editing.value?.id;
@@ -56,8 +59,10 @@ async function save() {
     await api('/postfach/fetch', { method: 'POST' }); // the first fetch shows whether the account works
     await load();
     if (accounts.value.find((a) => a.id === account.id)?.last_error) {
-      errors.value = [{ text: t('set_errServer'), field: 'mail-imap' }];
-      open.value = true;
+      // a known provider that does not let us in: the password; a guessed server: not found; a typed one: check it
+      const looked = preset?.imap_host === f.imap_host;
+      errors.value = [looked && preset.found ? { text: t('set_errLogin'), field: 'mail-password' } : { text: t(looked ? 'set_errNotFound' : 'set_errServer'), field: 'mail-imap' }];
+      open.value ||= errors.value[0].field === 'mail-imap';
       if (created) { await api(`${path}/${created.id}`, { method: 'DELETE' }).catch(() => {}); await load(); }
       return;
     }
@@ -98,7 +103,7 @@ const remove = (account) => confirm(t('mailRemoveConfirm')) && run(async () => {
           <p v-if="a.last_error" class="errm">{{ t(a.last_error) }}</p>
         </div>
         <div class="ctl">
-          <button v-if="broken(a)" class="p" @click="edit(a)">{{ t('set_reconnect') }}</button>
+          <button v-if="broken(a)" @click="edit(a)">{{ t('set_reconnect') }}</button>
           <button v-else :disabled="!a.has_password" @click="testMail(a)">{{ t('mailTest') }}</button>
           <RowMenu><button @click="edit(a)">{{ t('edit') }}</button><button v-if="broken(a)" :disabled="!a.has_password" @click="testMail(a)">{{ t('mailTest') }}</button><button @click="remove(a)">{{ t('remove') }}</button></RowMenu>
         </div>
@@ -112,7 +117,7 @@ const remove = (account) => confirm(t('mailRemoveConfirm')) && run(async () => {
       </div>
       <div class="field">
         <label for="mail-password">{{ t('set_appPassword') }}</label>
-        <small class="mut"><a href="#" @click.prevent="help = !help">{{ t('set_appPwWhat') }}</a><template v-if="editing"> · {{ t('mailKeepPassword') }}</template></small>
+        <small class="mut"><a href="#" class="link" @click.prevent="help = !help">{{ t('set_appPwWhat') }}</a><template v-if="editing"> · {{ t('mailKeepPassword') }}</template></small>
         <p v-if="help" class="note">{{ t('set_appPwHelp') }}</p>
         <p v-if="fieldError('mail-password')" class="errm">⚠ {{ fieldError('mail-password') }}</p>
         <input id="mail-password" v-model="form.password" type="password" class="w-mid" autocomplete="new-password" maxlength="4096" :class="{ err: fieldError('mail-password') }" />

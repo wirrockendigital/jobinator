@@ -28,7 +28,7 @@ async function revoke(k) {
   <SettingsPage :title="t('set_keys')" :lead="t('apiKeysHint')">
     <template v-if="keys?.length" #action><button class="btn p" @click="open">{{ t('set_keyNew') }}</button></template>
     <p v-if="error" role="alert" class="errm">{{ error }}</p>
-    <ListState :list="keys" :text="t('set_keysEmpty')" :failed="!!error"><button class="p" @click="open">{{ t('set_keyNew') }}</button></ListState>
+    <ListState :list="keys" :title="t('set_keysEmptyTitle')" :text="t('set_keysEmpty')" :failed="!!error"><button class="p" @click="open">{{ t('set_keyNew') }}</button></ListState>
     <div v-if="keys?.length" class="card rows">
       <div v-for="k in keys" :key="k.id" class="prow">
         <div class="pmain"><b>{{ k.name }}</b><div class="mut">{{ k.prefix }}… · {{ k.last_used_at ? `${t('lastUsed')} ${fmt(k.last_used_at)}` : t('set_neverUsed') }}</div></div>

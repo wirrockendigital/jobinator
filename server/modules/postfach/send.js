@@ -44,7 +44,8 @@ async function preset(address) {
       if (provider) break;
     }
   }
-  return { imap_host: provider?.[2] ?? `mail.${domain}`, imap_port: 993, smtp_host: provider?.[3] ?? `mail.${domain}`, smtp_port: 587 };
+  // found: false means the hosts are only a guess, so a failed connection most likely means "server not found"
+  return { imap_host: provider?.[2] ?? `mail.${domain}`, imap_port: 993, smtp_host: provider?.[3] ?? `mail.${domain}`, smtp_port: 587, found: Boolean(provider) };
 }
 
 function accountView({ password_sealed, ...account }) {

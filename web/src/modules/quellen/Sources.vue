@@ -31,7 +31,7 @@ const run = (type, item) => action(async () => {
 const toggle = (type, item) => action(async () => { await api(path(type, item.id), { method: 'PATCH', body: { active: !item.active } }); await load(); });
 const remove = (type, item) => confirm(t('sourceRemoveConfirm')) && action(async () => { await api(path(type, item.id), { method: 'DELETE' }); await load(); });
 const title = (type, item) => (type === 'sites' ? item.name || item.url : [item.was, item.wo].filter(Boolean).join(' · ') || t('sourceAllJobs'));
-const facts = (type, item) => (type === 'sites' ? `${kinds[item.kind] ?? ''} · ${t('set_srcEveryN').replace('{n}', item.interval_days)}` : `${item.umkreis} km`);
+const facts = (type, item) => (type === 'sites' ? [kinds[item.kind], t('set_srcEveryN').replace('{n}', item.interval_days)].filter(Boolean).join(' · ') : `${item.umkreis} km`);
 </script>
 
 <template>
