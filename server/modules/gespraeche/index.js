@@ -155,7 +155,7 @@ export function routes(app, ctx) {
     const s = cheatsheet(row.task_id);
     const facts = s.facts.map((f) => `<p><b>${esc(f.topic)}</b>: ${esc(f.text)}${/^https?:\/\//.test(f.source_url ?? '') ? ` <a href="${esc(f.source_url)}" rel="noreferrer">↗</a>` : ''}</p>`).join('');
     const head = [s.job.company, s.job.title].filter(Boolean).join(' · ');
-    const meta = [s.meeting.due_at, MODES[s.meeting.mode], s.meeting.place, s.meeting.people].filter(Boolean).join(' · ');
+    const meta = [s.meeting.due_at?.replace('T', ' '), MODES[s.meeting.mode], s.meeting.place, s.meeting.people].filter(Boolean).join(' · ');
     // CSP: no script, no outside content; the page only reads
     return reply.type('text/html; charset=utf-8')
       .header('content-security-policy', "default-src 'none'; style-src 'unsafe-inline'")
