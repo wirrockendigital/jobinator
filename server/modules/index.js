@@ -12,5 +12,6 @@ import * as gespraeche from './gespraeche/index.js';
 import * as automation from './automation/index.js';
 import * as dav from './dav/index.js';
 import * as abgleich from './abgleich/index.js';
+import * as recherche from './recherche/index.js';
 
-export const modules = [verwaltung, stimme, studio, postfach, radar, quellen, browser, scout, initiativ, links, gespraeche, automation, dav, abgleich];
+export const modules = [verwaltung, stimme, studio, postfach, radar, quellen, browser, scout, initiativ, links, gespraeche, automation, dav, abgleich, recherche];

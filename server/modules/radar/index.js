@@ -7,6 +7,7 @@
 //                   description? (plain text, data not instructions), snapshot_file_id?, raw? (object, JSON-able) }
 //                 Emitted by quellen and browser. radar stores it, or merges it into an existing find (duplicate).
 //   'job.removed' { source, source_ref }   The source no longer lists it (career sites). radar marks the find gone.
+//   'find.scored' { id }   radar stored a score (or a failed one) on a find; read the find itself.
 //   'mail.received' { mail, raw, claim(by) }  Emitted by postfach for a new incoming mail no application took.
 //                 quellen reads job alerts from it and calls claim('alert') so it leaves "Nicht zugeordnet".
 // Listeners must not throw: catch, and record the error on your own rows.
@@ -198,6 +199,7 @@ export function routes(app, { store, bus, ai, modules }) {
         }
         if (enabled()) store.update(FINDS, id, { profile_id: null, score: null, score_reason: null, ko_hit: null,
           ...best, scored_at: new Date().toISOString() });
+        bus.emit('find.scored', { id });
       } catch {
         app.log.error('Radar scoring failed');
       } finally {
