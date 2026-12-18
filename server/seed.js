@@ -194,6 +194,14 @@ function fillModules(store, files, dataDir, { solar, logistik, testwerk, meeting
   // dav: an address without a password, so nothing is sent
   store.insert('dav_settings', { url: 'https://nas.example.org:5001/caldav/erika/' });
 
+  // recherche: two sourced suggestions for the company of the first application
+  for (const [topic, text, data] of [['benefits', 'Jobrad und 30 Urlaubstage (laut Karriereseite).', null],
+    ['salary', 'Median 4.800 € brutto pro Monat (Vollzeit), Beispielwert.', json({ median: 4800, q1: 4100, q3: 5600, unit: 'month', region: 'Deutschland', kldb: '43414' })]]) {
+    store.insert('recherche_facts', { company_id: solar.company.id, topic, text, data, source_url: 'https://example.com/karriere', source_name: 'Muster Solar Karriere',
+      source_kind: topic === 'salary' ? 'entgeltatlas' : 'web', fetched_at: new Date().toISOString(), confidence: 'medium', status: 'suggested',
+      application_id: topic === 'salary' ? solar.id : null });
+  }
+
   // automation: an inactive webhook; its secret is stored sealed, like the module does
   store.insert('automation_hooks', { name: 'n8n Beispiel', url: 'https://n8n.example.org/webhook/jobinator',
     events: json(['application.status', 'link.clicked']), active: false, last_seq: 0,

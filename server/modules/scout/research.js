@@ -2,7 +2,7 @@ import { DomUtils, parseDocument } from 'htmlparser2';
 import { setTimeout as delay } from 'node:timers/promises';
 import { robotsAllows } from '../../robots.js';
 
-const portals = /(^|\.)(lnkd\.in|youtu\.be|(?:linkedin|indeed|stepstone|xing|kununu|northdata|wikipedia|gelbeseiten|dasoertliche|facebook|instagram|youtube|meinestadt|stellenanzeigen|jobware|monster|glassdoor|join|kimeta|jobvector|hokify|arbeitsagentur)\.(?:[a-z]{2,}|(?:co|com)\.[a-z]{2}))$/i;
+export const portals = /(^|\.)(lnkd\.in|youtu\.be|(?:linkedin|indeed|stepstone|xing|kununu|northdata|wikipedia|gelbeseiten|dasoertliche|facebook|instagram|youtube|meinestadt|stellenanzeigen|jobware|monster|glassdoor|join|kimeta|jobvector|hokify|arbeitsagentur)\.(?:[a-z]{2,}|(?:co|com)\.[a-z]{2}))$/i;
 const relevantPage = /karriere|jobs|career|stellen|über|ueber|about|team|impressum|kontakt/i;
 const hidden = new Set(['script', 'style', 'template', 'noscript']);
 
