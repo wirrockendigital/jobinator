@@ -1,6 +1,6 @@
 <script setup>
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, useTemplateRef, watch } from 'vue';
-import { api } from '../api.js';
+import { api, ui } from '../api.js';
 import { t, fmt, errText, eventText, STATUSES } from '../i18n.js';
 import { guard } from '../guard.js';
 import { vReveal } from '../reveal.js';
@@ -13,7 +13,8 @@ import LinksTab from '../modules/links/LinksTab.vue';
 import MeetingTab from '../modules/gespraeche/MeetingTab.vue';
 
 // Other pages link to these names: #/application/<id>/<step>
-const STEPS = ['stelle', 'unterlagen', 'mappe', 'senden', 'antwort', 'gespraech', 'ergebnis'];
+// (the old address .../mappe shows 'unterlagen': letter, CV and folder are one step)
+const STEPS = ['stelle', 'unterlagen', 'senden', 'antwort', 'gespraech', 'ergebnis'];
 
 const props = defineProps({ arg: String, step: String, studioEnabled: Boolean, postfachEnabled: Boolean, linksEnabled: Boolean, gespraecheEnabled: Boolean });
 const app = ref(null);
@@ -76,7 +77,8 @@ const documents = computed(() => ['anschreiben', 'lebenslauf'].every((type) => {
   const doc = studio.value?.documents.find((d) => d.doc_type === type)?.current;
   return doc && !doc.missing.length;
 }));
-const mappe = computed(() => !!studio.value?.mappen.length);
+// the step is done when the newest folder is final and has no open fields
+const mappe = computed(() => { const m = studio.value?.mappen[0]; return Boolean(m?.final && !m.missing.length); }); // the newest folder counts, as on the Studio page
 const appointments = computed(() => tasks.value.filter((x) => x.kind === 'appointment'));
 const today = new Date().toLocaleDateString('sv');
 const upcoming = computed(() => appointments.value.some((x) => !x.done && x.due_at?.slice(0, 10) >= today));
@@ -99,7 +101,7 @@ const next = computed(() => {
   }
   if (a.status === 'ready') return to('n_send', 'senden');
   if (props.studioEnabled && !documents.value) return to('n_draft', 'unterlagen');
-  if (props.studioEnabled && !mappe.value) return to('n_mappe', 'mappe');
+  if (props.studioEnabled && !mappe.value) return to(studio.value?.mappen.length ? 'n_final' : 'n_mappe', 'unterlagen', { focus: studio.value?.mappen.length ? 'final' : 'mappe' });
   return props.studioEnabled || props.postfachEnabled ? to('n_send', 'senden') : to('n_job', 'stelle');
 });
 const current = computed(() => {
@@ -108,17 +110,16 @@ const current = computed(() => {
   if (status === 'interview' || upcoming.value) return 'gespraech';
   if (status === 'reply' || status === 'sent') return 'antwort';
   if (status === 'ready') return 'senden';
-  if (props.studioEnabled) return !documents.value ? 'unterlagen' : !mappe.value ? 'mappe' : 'senden';
+  if (props.studioEnabled) return mappe.value ? 'senden' : 'unterlagen';
   return status === 'new' ? 'stelle' : 'senden';
 });
-const shown = computed(() => (STEPS.includes(props.step) ? props.step : app.value && current.value));
+const shown = computed(() => (props.step === 'mappe' ? 'unterlagen' : STEPS.includes(props.step) ? props.step : app.value && current.value));
 const state = computed(() => {
   const status = app.value.status;
   const sent = sentOrLater.value || !!app.value.applied_at;
   const done = {
     stelle: true,
-    unterlagen: documents.value || sent,
-    mappe: mappe.value || sent,
+    unterlagen: mappe.value || sent,
     senden: sent,
     antwort: ['reply', 'interview', 'offer', 'accepted'].includes(status) || mails.value.some((m) => m.direction === 'in'),
     gespraech: ['offer', 'accepted'].includes(status) || appointments.value.some((x) => x.done || x.due_at?.slice(0, 10) < today),
@@ -127,6 +128,10 @@ const state = computed(() => {
   return Object.fromEntries(STEPS.map((s) => [s, s === current.value && !closed.value ? 'now' : done[s] ? 'done' : 'open']));
 });
 const STATE_WORD = { done: 'done', now: 'now', open: 'todoStep' };
+
+// the header's context bar shows where this application stands
+watch(() => app.value && current.value, (step) => { if (step) ui.context = { id: app.value.id, step }; });
+onUnmounted(() => { ui.context = null; });
 
 // on a phone the timeline scrolls sideways: keep the shown step in view
 watch([shown, app], async () => {
@@ -275,8 +280,8 @@ async function remove() {
         </div>
       </div>
 
-      <template v-else-if="shown === 'unterlagen' || shown === 'mappe'">
-        <Studio v-if="studioEnabled" :key="shown" :arg="app.id" embedded :step="shown" />
+      <template v-else-if="shown === 'unterlagen'">
+        <Studio v-if="studioEnabled" :arg="app.id" embedded />
         <p v-else class="card">{{ errText('module_disabled') }}</p>
       </template>
       <template v-else-if="shown === 'senden'">

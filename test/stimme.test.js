@@ -43,9 +43,14 @@ test('profile and evidence round trip, logged; helpers for studio', async (t) =>
   assert.equal(values.Grussformel, 'Freundliche Grüße');
   assert.match(values.Datum, /^\d\d\.\d\d\.\d{4}$/);
 
+  await call('PUT', '/api/v1/stimme/profile', { visibility: { phone: 'private', city: 'private', birth_date: 'private' } });
+  const hidden = placeholders(store);
+  assert.deepEqual([hidden.Telefon, hidden.Ort, hidden.Geburtsdatum], ['', '', ''], 'private details never fill a template');
+  assert.equal(hidden.Adresse, 'Musterweg 1');
+
   assert.equal((await call('DELETE', `/api/v1/stimme/evidence/${made.body.id}`)).status, 204);
   const log = db.prepare("SELECT entity, op FROM changes WHERE entity LIKE 'stimme%' ORDER BY seq").all().map((c) => `${c.entity} ${c.op}`);
-  assert.deepEqual(log, ['stimme_profile insert', 'stimme_evidence insert', 'stimme_evidence update', 'stimme_evidence delete']);
+  assert.deepEqual(log, ['stimme_profile insert', 'stimme_evidence insert', 'stimme_evidence update', 'stimme_profile update', 'stimme_evidence delete']);
 });
 
 test('photos: metadata removed, default switches; signature set, replaced, removed', async (t) => {

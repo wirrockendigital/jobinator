@@ -3,6 +3,7 @@ import { computed, onMounted, ref, useTemplateRef } from 'vue';
 import { api } from '../../api.js';
 import { t, size, fmt, openFields } from '../../i18n.js';
 import { vReveal } from '../../reveal.js';
+import Segmented from '../../Segmented.vue';
 
 const props = defineProps({ applicationId: { type: String, required: true } });
 const emit = defineEmits(['sent']);
@@ -16,6 +17,9 @@ const notice = ref('');
 const followUp = ref('');
 const again = ref(false); // the sent view gives way to the form
 const form = useTemplateRef('form');
+const mode = ref('mail'); // 'mail' | 'portal': how the application goes out
+const portal = ref({ url: '', me: {} }); // the job's address and the person's profile for the copy lines
+const copied = ref('');
 const canSend = computed(() => draft.value?.account?.has_password);
 const attached = computed(() => studio.value?.mappen.find((m) => m.id === draft.value.mappe?.id));
 const letter = computed(() => studio.value?.documents.find((d) => d.doc_type === 'anschreiben')?.current);
@@ -28,7 +32,7 @@ const checks = computed(() => {
     { ok: /^[^\s@]+@[^\s@]+$/.test(d.to), label: 'checkTo', field: 'to' },
     { ok: !!d.subject, label: 'mailSubject', field: 'subject' },
     { ok: !!d.text.trim(), label: 'mailText', field: 'text' },
-    { ok: d.mappe?.final && !d.mappe.missing.length, label: 'checkMappe', href: step(d.mappe?.missing.length ? 'unterlagen' : 'mappe'), why: mappeWhy(d.mappe) },
+    { ok: d.mappe?.final && !d.mappe.missing.length, label: 'checkMappe', href: step('unterlagen'), why: mappeWhy(d.mappe) },
     { ok: letter.value && !letter.value.missing.length, label: 'checkLetter', href: step('unterlagen') },
   ];
 });
@@ -36,35 +40,38 @@ const checks = computed(() => {
 async function load() {
   try {
     let application;
-    [draft.value, studio.value, application] = await Promise.all([
+    [draft.value, studio.value, application, portal.value.me] = await Promise.all([
       api(`${path}/draft`), api(`/studio/applications/${props.applicationId}`).catch(() => null), api(`/applications/${props.applicationId}`),
+      api('/stimme/profile').catch(() => ({})), // module off: no copy lines
     ]);
     followUp.value = application.follow_up_at ?? '';
+    portal.value.url = application.job_id ? (await api(`/jobs/${application.job_id}`).catch(() => null))?.url ?? '' : '';
   } catch {
     error.value = 'mailDraftFailed';
   }
 }
 onMounted(load);
 
-async function submit(manual = false) {
+async function submit(manual = false, viaPortal = false) {
   if (busy.value || !draft.value?.mappe) return;
   const { account, mappe, to, subject, text, already_sent } = draft.value;
-  const prompt = manual ? t('mailConfirmSelf') : t(already_sent ? 'mailConfirmAgain' : 'mailConfirmSend').replace('{address}', () => to);
+  const prompt = viaPortal ? t('portalConfirm') : manual ? t('mailConfirmSelf') : t(already_sent ? 'mailConfirmAgain' : 'mailConfirmSend').replace('{address}', () => to);
   if (!confirm(prompt)) return;
 
   busy.value = true;
   error.value = '';
   notice.value = '';
   try {
-    const body = manual ? { mappe_id: mappe.id, subject: subject || undefined, to: /^[^\s@]+@[^\s@]+$/.test(to) ? to : undefined }
+    const body = viaPortal ? { mappe_id: mappe.id, portal: true }
+      : manual ? { mappe_id: mappe.id, subject: subject || undefined, to: /^[^\s@]+@[^\s@]+$/.test(to) ? to : undefined }
       : { mappe_id: mappe.id, account_id: account.id, to, subject, text, again: already_sent };
-    const post = (payload) => api(`${path}/${manual ? 'sent-manually' : 'send'}`, { method: 'POST', body: payload });
+    const post = (payload) => api(`${path}/${manual || viaPortal ? 'sent-manually' : 'send'}`, { method: 'POST', body: payload });
     let result;
     try {
       result = await post(body);
     } catch (e) {
       // the hub cannot be asked whether another device already sent it: the person decides
-      if (manual || e.message !== 'sync failed') throw e;
+      if (manual || viaPortal || e.message !== 'sync failed') throw e;
       if (!confirm(t('mailConfirmOffline'))) {
         notice.value = 'mailNotSent';
         return;
@@ -83,6 +90,21 @@ async function submit(manual = false) {
   }
 }
 
+const me = (key) => portal.value.me[key] ?? '';
+const lines = computed(() => {
+  const [vor, ...nach] = me('name').trim().split(/\s+/);
+  return [['firstName', vor], ['lastName', nach.join(' ')], ['email', me('email')], ['phone', me('phone')], ['p_mobile', me('mobile')], ['address', me('address')], ['portalCity', me('city')]]
+    .filter(([, value]) => value);
+});
+async function copy(key, value) {
+  try {
+    if (key === 'letter') value = (await api(`/studio/documents/${letter.value.id}/text`)).text;
+    await navigator.clipboard.writeText(value);
+    copied.value = key;
+    setTimeout(() => { copied.value = ''; }, 1500);
+  } catch { error.value = 'copyFailed'; }
+}
+
 async function setFollowUp() {
   try {
     await api(`/applications/${props.applicationId}`, { method: 'PATCH', body: { follow_up_at: followUp.value || null } });
@@ -95,13 +117,13 @@ async function setFollowUp() {
 
 <template>
   <section class="card compose">
-    <h3>{{ t('mailCompose') }}</h3>
+    <h3>{{ t(mode === 'portal' && !draft?.sent ? 'portalTitle' : 'mailCompose') }}</h3>
     <p v-if="error" v-reveal role="alert">{{ t(error) }}</p>
     <p v-if="notice" role="status">{{ t(notice) }}</p>
     <template v-if="draft">
       <!-- once sent: what happened, not the form again -->
       <div v-if="draft.sent && !again" class="done" role="status">
-        <b>✓ {{ [t('sentOn'), fmt(draft.sent.date), draft.sent.to_addr && `${t('sentTo')} ${draft.sent.to_addr}`].filter(Boolean).join(' ') }}</b>
+        <b>✓ {{ [t('sentOn'), fmt(draft.sent.date), draft.sent.source === 'portal' ? t('viaPortal') : draft.sent.to_addr && `${t('sentTo')} ${draft.sent.to_addr}`].filter(Boolean).join(' ') }}</b>
         <span v-if="draft.sent.subject" class="mut">{{ draft.sent.subject }}</span>
         <label class="inline">{{ t('followUpOn') }} <input v-model="followUp" type="date" @change="setFollowUp" /></label>
         <details class="adv">
@@ -111,6 +133,25 @@ async function setFollowUp() {
       </div>
       <template v-else>
         <p v-if="draft.already_sent" role="status">{{ t('already_sent') }}</p>
+        <Segmented v-model="mode" bare :label="t('sendWay')" :options="[{ value: 'mail', label: t('wayMail') }, { value: 'portal', label: t('wayPortal') }]" />
+        <template v-if="mode === 'portal'">
+          <p class="mut">{{ t('portalHint') }}</p>
+          <p v-if="portal.url"><a class="btn" :href="portal.url" target="_blank" rel="noopener noreferrer">{{ t('portalOpen') }} ↗</a></p>
+          <div v-for="[key, value] in lines" :key="key" class="li">
+            <span><span class="mut">{{ t(key) }}</span> {{ value }}</span>
+            <button type="button" @click="copy(key, value)">{{ copied === key ? `✓ ${t('copied')}` : t('copy') }}</button>
+          </div>
+          <p v-if="!lines.length" class="mut">{{ t('portalNoProfile') }} <a href="#/me/person">{{ t('fieldsFill') }}</a></p>
+          <p class="inline">
+            <button v-if="letter" type="button" @click="copy('letter')">{{ copied === 'letter' ? `✓ ${t('copied')}` : t('portalLetterCopy') }}</button>
+            <a v-if="letter" class="btn" :href="`/api/v1/files/${letter.file_id}`" download>{{ t('portalLetter') }}</a>
+            <a v-if="draft.mappe" class="btn" :href="`/api/v1/studio/mappen/${draft.mappe.id}/pdf`" :download="draft.mappe.name">{{ t('mailDownloadMappe') }}</a>
+          </p>
+          <p v-if="!draft.mappe" class="mut">{{ t('mailNoMappe') }} <a :href="step('unterlagen')">{{ t('s_unterlagen') }}</a></p>
+          <p v-if="draft.mappe?.missing.length" role="alert">{{ openFields(draft.mappe.missing).length }} {{ t('missingFields') }} <a :href="step('unterlagen')">{{ t('checkFix') }}</a></p>
+          <button type="button" :disabled="busy || !draft.mappe || !!draft.mappe.missing.length" @click="submit(false, true)">{{ t('portalMark') }}</button>
+        </template>
+        <template v-else>
         <ul class="checks" :aria-label="t('checklist')">
           <li v-for="c in checks" :key="c.label" :class="{ bad: !c.ok }">
             <span aria-hidden="true">{{ c.ok ? '✓' : '⚠' }}</span>
@@ -129,7 +170,7 @@ async function setFollowUp() {
           <label>{{ t('mailText') }} <textarea v-model="draft.text" name="text" rows="8" maxlength="20000"></textarea></label>
           <p v-if="draft.mappe">📎 <a class="btn" :href="`/api/v1/studio/mappen/${draft.mappe.id}/pdf`" target="_blank">{{ draft.mappe.name }}</a>
             <span v-if="attached" class="mut"> {{ size(attached.size) }}</span></p>
-          <p v-else class="mut">{{ t('mailNoMappe') }} <a :href="step('mappe')">{{ t('s_mappe') }}</a></p>
+          <p v-else class="mut">{{ t('mailNoMappe') }} <a :href="step('unterlagen')">{{ t('s_unterlagen') }}</a></p>
           <p v-if="draft.mappe?.missing.length" role="alert">{{ openFields(draft.mappe.missing).length }} {{ t('missingFields') }} <a :href="step('unterlagen')">{{ t('checkFix') }}</a></p>
           <button :disabled="busy || !canSend || !draft.mappe || !!draft.mappe.missing.length">
             {{ t(draft.already_sent ? 'mailSendAgain' : 'mailSendNow') }}
@@ -144,6 +185,7 @@ async function setFollowUp() {
             <button v-if="!draft.already_sent" type="button" :disabled="busy" @click="submit(true)">{{ t('mailMarkSelf') }}</button>
           </p>
         </details>
+        </template>
       </template>
     </template>
   </section>

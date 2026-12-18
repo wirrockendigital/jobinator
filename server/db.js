@@ -10,15 +10,17 @@ export const defaultDataDir = () =>
   (process.platform === 'darwin' ? path.join(homedir(), 'Library/Application Support/Jobinator') : path.resolve('data'));
 
 /** Bumped with every change of the synced tables: instances only sync with the same version. */
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 
 // Never copied into the change log.
 const SECRET = new Set(['password_hash', 'totp_secret', 'totp_pending', 'key_hash', 'token_hash', 'password_sealed', 'card_password_sealed', 'secret_sealed']);
 
-/** Creates a synced table (id, timestamps, soft delete) if missing. */
-// shortcut: no schema migrations yet, add PRAGMA user_version steps with the first column change.
+/** Creates a synced table (id, timestamps, soft delete) if missing, and adds columns it lacks. */
+// shortcut: columns are only ever added; renames or removals need real migration steps.
 export function createTable(db, table, columns) {
   db.exec(`CREATE TABLE IF NOT EXISTS ${table} (id TEXT PRIMARY KEY, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT, ${columns.join(', ')})`);
+  const have = new Set(db.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name));
+  for (const column of columns) if (!have.has(column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column}`);
 }
 
 export function openDb(dataDir) {

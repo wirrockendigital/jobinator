@@ -4,6 +4,11 @@ import { api } from '../../api.js';
 import { t } from '../../i18n.js';
 import Picker from '../../Picker.vue';
 import ListState from '../../ListState.vue';
+import Segmented from '../../Segmented.vue';
+import Suggestions from '../scout/Suggestions.vue';
+
+const props = defineProps({ scoutEnabled: Boolean });
+const mode = ref('targets'); // or the scout's suggestions
 
 const status = ref('new');
 const targets = ref(null);
@@ -36,6 +41,9 @@ function safeLink(value) {
 <template>
   <div>
     <h1>{{ t('targets') }}</h1>
+    <Segmented v-if="props.scoutEnabled" v-model="mode" :label="t('targets')" bare :options="[{ value: 'targets', label: t('targets') }, { value: 'scout', label: t('scoutSuggestions') }]" />
+    <Suggestions v-if="mode === 'scout'" />
+    <template v-else>
     <form class="card" @submit.prevent="create">
       <h3>{{ t('initiativManual') }}</h3>
       <label>{{ t('initiativCompany') }} <input v-model.trim="form.name" required maxlength="500" /></label>
@@ -70,6 +78,7 @@ function safeLink(value) {
         </template>
       </div>
     </article>
+    </template>
   </div>
 </template>
 <style scoped>

@@ -47,6 +47,12 @@ export function check(bytes, template = false) {
   }
   if (template && zip['word/media/jobinator-unterschrift.png']) throw httpError(409, 'signed documents cannot become templates');
 }
+/** Plain text of a .docx, one line per paragraph (for reading a CV or certificate, never for editing). */
+export function docxText(bytes) {
+  const xml = read(open(bytes), 'word/document.xml') ?? '';
+  return xml.split('</w:p>').map((p) => [...p.matchAll(/<w:t(?:\s[^>]*)?>([^<]*)<\/w:t>|<w:br\b[^>]*>/g)].map((m) => m[1] ?? '\n').join('')
+    .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&')).filter(Boolean).join('\n');
+}
 const write = (zip, name, xml) => { zip[name] = strToU8(xml); };
 const textParts = (zip) => Object.keys(zip).filter((n) => TEXT_PARTS.test(n));
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');

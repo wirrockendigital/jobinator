@@ -9,6 +9,7 @@ import { accountPassword, mailOf } from './connect.js';
 
 const ACCOUNTS = 'postfach_accounts';
 const MAILS = 'postfach_mails';
+const SENT = new Set(['send', 'self', 'portal']); // outgoing rows that count as "applied"
 const PRE_SEND = new Set(['new', 'interesting', 'in_progress', 'ready']);
 const human = { config: { sessionOnly: true } };
 const str = (maxLength, minLength = 0) => ({ type: 'string', maxLength, minLength });
@@ -20,7 +21,7 @@ const accountFields = {
   smtp_host: str(253, 1), smtp_port: port, imap_host: str(253, 1), imap_port: port,
   read_folder: str(500, 1), sent_folder: { ...str(500), type: ['string', 'null'] },
 };
-const manualFields = { mappe_id: str(64, 1), to: email, subject: str(998) };
+const manualFields = { mappe_id: str(64, 1), to: email, subject: str(998), portal: { type: 'boolean' } };
 
 const providers = [
   [['icloud.com', 'me.com', 'mac.com'], ['icloud.com'], 'imap.mail.me.com', 'smtp.mail.me.com'],
@@ -62,7 +63,7 @@ export function sendRoutes(app, ctx) {
   }
 
   const alreadySent = (id) => store.list(MAILS, { application_id: id, direction: 'out' })
-    .some(({ source }) => source === 'send' || source === 'self');
+    .some(({ source }) => SENT.has(source));
   const inStudio = () => getSettings(store, modules).modules.studio;
   function applicationMappe(id, applicationId) {
     if (!inStudio()) throw httpError(404, 'module_disabled');
@@ -96,7 +97,8 @@ export function sendRoutes(app, ctx) {
       if (application) {
         if (PRE_SEND.has(application.status)) updateRecord(store, 'applications', id, { status: 'sent' });
         createRecord(store, 'events', {
-          application_id: id, type: fields.source === 'self' ? 'mail_self' : 'mail_out', text: fields.subject ?? null,
+          application_id: id, ...(fields.source === 'portal' ? { type: 'mail_portal', text: fields.subject ?? null }
+            : { type: fields.source === 'self' ? 'mail_self' : 'mail_out', text: fields.subject ?? null }),
         });
       }
       return mail;
@@ -155,7 +157,7 @@ export function sendRoutes(app, ctx) {
       account: account ? accountView(account) : null,
       mappe: file ? { id: mappe.id, file_id: file.id, name: file.name, final: Boolean(mappe.final), missing: JSON.parse(mappe.missing ?? '[]') } : null,
       already_sent: alreadySent(application.id),
-      sent: store.list(MAILS, { application_id: application.id, direction: 'out' }).filter((m) => m.source === 'send' || m.source === 'self').at(-1) ?? null,
+      sent: store.list(MAILS, { application_id: application.id, direction: 'out' }).filter((m) => SENT.has(m.source)).at(-1) ?? null,
     };
   });
 
@@ -231,14 +233,14 @@ export function sendRoutes(app, ctx) {
     ...human, schema: { body: object(manualFields, ['mappe_id']) },
   }, (request, reply) => {
     const { id } = request.params;
-    const { mappe_id, to, subject } = request.body;
+    const { mappe_id, to, subject, portal } = request.body;
     get('applications', id);
     if (sending.has(id)) return reply.code(409).send({ error: 'mail_sending' });
     if (alreadySent(id)) return reply.code(409).send({ error: 'already_sent' });
     const mappe = applicationMappe(mappe_id, id);
     const mail = store.tx(() => {
       finalizeMappe(store, mappe.id, id);
-      return recordSent(id, { source: 'self', to_addr: to, subject, date: new Date().toISOString(), mappe_id });
+      return recordSent(id, { source: portal ? 'portal' : 'self', to_addr: to, subject, date: new Date().toISOString(), mappe_id });
     });
     return reply.code(201).send({ id: mail.id });
   });

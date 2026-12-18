@@ -11,7 +11,7 @@ export function migrate(db) {
   // password_sealed: secrets.seal() as base64, never in a response or the change log (db.js SECRET)
   createTable(db, 'postfach_accounts', ['address', 'display_name', 'username', 'password_sealed', 'smtp_host', 'smtp_port',
     'imap_host', 'imap_port', 'read_folder', 'sent_folder', 'uid_validity', 'last_uid', 'last_check_at', 'last_error']);
-  // direction: in | out. source: imap | eml | send | self (way C: sent by the user outside the app).
+  // direction: in | out. source: imap | eml | send | self (way C: sent by the user outside the app) | portal (applied in a job portal).
   // Another folder starts from the beginning, also when the change arrives by sync (module abgleich).
   db.exec(`CREATE TRIGGER IF NOT EXISTS postfach_folder AFTER UPDATE OF read_folder ON postfach_accounts
     WHEN old.read_folder IS NOT new.read_folder

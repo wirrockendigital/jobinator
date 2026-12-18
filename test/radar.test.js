@@ -52,7 +52,7 @@ test('profile JSON, validation, OpenAPI and human-only deletion', async (t) => {
   assert.equal(patch.status, 200);
   assert.equal(patch.body.active, true);
   assert.deepEqual(patch.body.locations, ['Bonn']);
-  assert.deepEqual((await call('GET', API + '/profiles')).body, [patch.body]);
+  assert.deepEqual((await call('GET', API + '/profiles')).body, [{ ...patch.body, is_wishes: true }]);
   assert.equal((await call('POST', API + '/profiles', { name: ' ' })).status, 400);
   assert.equal((await call('PATCH', url, { keywords: { term: 'Vue' } })).status, 400);
   assert.equal((await call('PATCH', url, { wishes: ['Mentoring'] })).status, 400);
@@ -188,7 +188,8 @@ test('scoring starts after saving, chooses the best active profile and feeds the
   assert.deepEqual((await inject('GET', '/finds')).json().map((r) => r.score), [97, 97, 30]);
   assert.ok(!calls.some(({ keywords }) => keywords.includes('Python')));
   assert.equal((await inject('PATCH', '/finds/' + high.id, { status: 'kept' })).json().status, 'kept');
-  assert.equal((await inject('PATCH', '/finds/' + high.id, { status: 'dismissed' })).json().status, 'dismissed');
+  const gone = (await inject('PATCH', '/finds/' + high.id, { status: 'dismissed', dismiss_reason: 'Gehalt' })).json();
+  assert.deepEqual([gone.status, gone.dismiss_reason], ['dismissed', 'Gehalt']);
   assert.equal((await inject('PATCH', '/finds/' + high.id, { status: 'new' })).json().status, 'new');
 });
 
@@ -284,4 +285,34 @@ test('source removals, router hashes, same-source fingerprints and editable comp
   const last = finds().at(-1);
   assert.equal((await inject('PATCH', '/finds/' + last.id, { company_name: 'Muster Solar', title: 'Andere Rolle', location: 'Bonn' })).statusCode, 200);
   assert.equal(finds().at(-1).company_name, 'Muster Solar');
+});
+
+test('wishes are the default search profile: setting, first active fallback, empty answer, create on first save', async (t) => {
+  const { inject, profile, store } = await setup(t);
+  const get = async () => (await inject('GET', '/wishes')).json();
+  const empty = await get();
+  assert.deepEqual([empty.id, empty.keywords, empty.remote, empty.salary_target, empty.travel, empty.text], [null, [], 'any', null, 'none', '']);
+  assert.equal((await inject('PUT', '/wishes', { travel: 'sometimes' })).statusCode, 400);
+  assert.equal((await inject('PUT', '/wishes', { available_from: 'bald' })).statusCode, 400);
+
+  const created = (await inject('PUT', '/wishes', { keywords: ['Vue'], salary_min: 45000, salary_target: 55000, available_from: '2027-03-01',
+    notice_period: '3 Monate', travel: 'rare', text: 'Mentoring' })).json();
+  assert.equal(created.travel, 'rare');
+  const profiles = (await inject('GET', '/profiles')).json();
+  assert.deepEqual(profiles.map((p) => [p.name, p.is_wishes, p.wishes.notice_period]), [['Wünsche', true, '3 Monate']]);
+  assert.equal(store.list('settings', { key: 'radar.wishes_profile' })[0].value, created.id);
+
+  // a partial save keeps the rest, also unknown keys in the profile's JSON
+  await inject('PATCH', `/profiles/${created.id}`, { wishes: { ...profiles[0].wishes, weights: { Lernen: 2 } } });
+  const again = (await inject('PUT', '/wishes', { locations: ['Bonn'], travel: 'often' })).json();
+  assert.deepEqual([again.id, again.keywords, again.locations, again.salary_target, again.travel, again.text], [created.id, ['Vue'], ['Bonn'], 55000, 'often', 'Mentoring']);
+  assert.deepEqual((await inject('GET', '/profiles')).json()[0].wishes.weights, { Lernen: 2 });
+
+  // the setting wins over "first active"; a deleted one falls back
+  const other = await profile({ name: 'Zweites' });
+  store.update('settings', store.list('settings', { key: 'radar.wishes_profile' })[0].id, { value: other.id });
+  assert.equal((await get()).id, other.id);
+  assert.deepEqual((await inject('GET', '/profiles')).json().map((p) => p.is_wishes ?? false), [false, true]);
+  await inject('DELETE', `/profiles/${other.id}`);
+  assert.equal((await get()).id, created.id);
 });
