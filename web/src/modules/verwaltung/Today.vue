@@ -20,12 +20,12 @@ const toApplication = (step) => (i) => (i.id ? `#/application/${i.id}${step}` : 
 const ROWS = {
   finds: ['M12 12l6-6M12 3a9 9 0 109 9M12 7a5 5 0 105 5', 'review', () => '#/radar'],
   suggestions: ['M4 21V5l8-2v18M12 9h8v12M7 9h2M7 13h2M3 21h18', 'review', () => '#/scout'],
-  ready: ['M3 11l18-8-8 18-2-8z', 'mailSend', toApplication('/senden')],
+  ready: ['M3 11l18-8-8 18-2-8z', 'mailSend', toApplication('/unterlagen')],
   drafts: ['M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6', 'open', toApplication('/unterlagen')],
   due: ['M12 3a9 9 0 100 18 9 9 0 000-18M12 7v5l3 2', 'open', toApplication('/stelle')],
   followup: ['M4 12a8 8 0 0114-5l2 2M20 4v5h-5M20 12a8 8 0 01-14 5l-2-2M4 20v-5h5', 'open', toApplication('')],
   mail: ['M3 6h18v12H3zM3 7l9 7 9-7', 'mailAssign', () => '#/inbox'],
-  meetings: ['M4 5h16v11H9l-5 4zM8 9h8M8 12h5', 'open', toApplication('/gespraech')],
+  meetings: ['M4 5h16v11H9l-5 4zM8 9h8M8 12h5', 'open', toApplication('/termine')],
 };
 // the next 7 days: appointments, tasks, follow-ups (the calendar's own route)
 const week = ref(null);
@@ -42,7 +42,7 @@ const days = computed(() => Array.from({ length: 7 }, (_, n) => {
   return { key, label: d.toLocaleDateString(lang.value === 'de' ? 'de-DE' : 'en-GB', { weekday: 'short', day: 'numeric' }),
     items: (week.value ?? []).filter((e) => e.date?.slice(0, 10) === key && !e.done) };
 }));
-const entryLink = (e) => (e.application_id ? `#/application/${e.application_id}${e.type === 'appointment' ? '/gespraech' : ''}` : '#/calendar');
+const entryLink = (e) => (e.application_id ? `#/application/${e.application_id}${e.type === 'appointment' ? '/termine' : ''}` : '#/calendar');
 const entryText = (e) => e.title || [e.company_name, t(e.type === 'followup' ? 'followUp' : e.type)].filter(Boolean).join(' · ');
 const SETUP = { profile: '#/me', mail: '#/accounts' };
 
