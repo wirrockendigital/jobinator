@@ -1,5 +1,5 @@
 // Rules for core records, shared by the API, the import and the seed.
-import { ENTITIES, REFS } from './entities.js';
+import { ENTITIES, REFS, STATUSES } from './entities.js';
 
 export const today = () => new Date().toLocaleDateString('sv'); // local YYYY-MM-DD
 export const httpError = (statusCode, message) => Object.assign(new Error(message), { statusCode });
@@ -30,6 +30,11 @@ export function createRecord(store, table, data) {
     checkRefs(store, table, row);
     const created = store.insert(table, row);
     if (table === 'applications') statusEvent(store, created.id, null, created.status);
+    // an appointment means the application reached the interview; only forward, never past offer or a closed one
+    if (table === 'tasks' && row.kind === 'appointment' && row.application_id
+      && STATUSES.indexOf(store.get('applications', row.application_id).status) < STATUSES.indexOf('interview')) {
+      updateRecord(store, 'applications', row.application_id, { status: 'interview' });
+    }
     return created;
   });
 }

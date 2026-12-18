@@ -7,7 +7,8 @@ import ListState from '../../ListState.vue';
 
 const COLUMNS = [['company_name', 'company'], ['job_title', 'job'], ['status', 'status'], ['follow_up_at', 'followUp'], ['applied_at', 'appliedAt'], ['source', 'source']];
 const apps = ref(null);
-const filter = ref(''); // id of a status group, '' = all
+const props = defineProps({ arg: String }); // #/table/<group>
+const filter = ref(STATUS_GROUPS.some((g) => g.id === props.arg) ? props.arg : ''); // id of a status group, '' = all
 const sort = reactive({ key: 'company_name', dir: 1 });
 const error = ref('');
 const load = async () => {
