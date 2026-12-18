@@ -36,7 +36,7 @@ async function upload() {
         <div class="pmain"><b>{{ t('set_importApps') }}</b><p class="mut">{{ t('importHint') }}</p></div>
         <div class="ctl">
           <input ref="file" type="file" accept=".xlsx" hidden @change="upload" />
-          <button :disabled="busy" @click="file.click()">{{ busy ? t('set_importing') : t('set_importChoose') }}</button>
+          <button class="p" :disabled="busy" @click="file.click()">{{ busy ? t('set_importing') : t('set_importChoose') }}</button>
         </div>
       </div>
       <div v-if="modulesOn?.includes('stimme')" class="prow">
