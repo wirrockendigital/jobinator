@@ -59,7 +59,7 @@ const by = (kind) => salary.value.facts.filter((f) => f.source_kind === kind && 
 const atlas = computed(() => by('entgeltatlas')[0]);
 const hits = computed(() => by('search'));
 const guess = computed(() => by('ai')[0]);
-// shortcut: wishes carry no unit; a figure above 20000 is read as a yearly one, below as monthly
+// shortcut: the wish field asks for € gross per year; a figure above 20000 is read as yearly, below as monthly (old entries)
 const monthly = (n) => (n > 20000 ? n / 12 : n);
 const wish = computed(() => { const w = salary.value.wish; const v = w && (w.max ?? w.min); return v == null ? null : monthly(v); });
 const scale = computed(() => {
