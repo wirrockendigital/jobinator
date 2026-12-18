@@ -594,6 +594,11 @@ const WORDS = {
   me_noPreview: ['Keine Vorschau möglich (PDF-Wandler fehlt).', 'No preview possible (PDF converter missing).'],
   me_stale: ['Offene Entwürfe nutzen noch die alten Angaben – in der Bewerbung „Aus Vorlage neu füllen“.', 'Open drafts still use the old details – use “Fill from template again” in the application.'],
   me_staleLink: ['Zu den Bewerbungen', 'To the applications'],
+  // 10c
+  cheatSheet: ['Spickzettel', 'Cheat sheet'], csPip: ['Bild im Bild', 'Picture in picture'], csWindow: ['Eigenes Fenster', 'Own window'], csPhone: ['Aufs Handy', 'To phone'],
+  csExpires: ['Der Link gilt bis', 'The link works until'], csRevoke: ['Link widerrufen', 'Revoke link'], csCompany: ['Firma', 'Company'], csPrep: ['Vorbereitung', 'Preparation'],
+  csNoPrep: ['Noch keine Vorbereitung.', 'No preparation yet.'], csMakePrep: ['Vorbereitung erstellen (KI)', 'Create preparation (AI)'],
+  csTopic_profile: ['Profil', 'Profile'], csTopic_culture: ['Kultur', 'Culture'], csTopic_benefits: ['Benefits', 'Benefits'], csTopic_contacts: ['Kontakte', 'Contacts'], csTopic_press: ['Presse', 'Press'], csTopic_salary: ['Gehalt', 'Salary'],
   // 11d
   of: ['von', 'of'], fit: ['Passt', 'Fit'], switchApplication: ['Bewerbung wechseln', 'Switch application'], backTo: ['zurück zu', 'back to'], closeIt: ['Schließen', 'Close'],
   needsYou: ['Braucht dich', 'Needs you'], recentApps: ['Zuletzt', 'Recent'], allActive: ['Alle aktiven', 'All active'],

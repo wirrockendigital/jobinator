@@ -25,7 +25,7 @@ const CODE_MS = 10 * 60 * 1000;
 const PREFIX = '/api/v1/abgleich';
 
 // Tables that stay on their instance; every other table with an updated_at column is synced.
-const OWN_TABLES = new Set(['account', 'api_keys', DEVICES]);
+const OWN_TABLES = new Set(['account', 'api_keys', 'gespraeche_shares', DEVICES]);
 // Poll state of background services, written past the change log (db.prepare UPDATE in the module): stays local.
 const LOCAL_COLUMNS = {
   automation_hooks: ['last_seq', 'last_status', 'last_sent_at', 'last_error', 'failures', 'failed_at'],

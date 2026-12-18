@@ -17,8 +17,8 @@ test('demo seed: fills every module table once, the app serves it, a second run 
   const db = openDb(dataDir);
   const store = createStore(db);
   const tables = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all().map((row) => row.name)
-    // abgleich stays empty (a demo instance is paired with nothing), dav_items too (nothing was sent)
-    .filter((name) => name !== 'dav_items' && modules.some((m) => m.id !== 'abgleich' && name.startsWith(`${m.id}_`)));
+    // abgleich stays empty (a demo instance is paired with nothing), dav_items too (nothing was sent), and the phone links of the cheat sheet
+    .filter((name) => !['dav_items', 'gespraeche_shares'].includes(name) && modules.some((m) => m.id !== 'abgleich' && name.startsWith(`${m.id}_`)));
   assert.ok(tables.length >= 25, tables.join());
   for (const table of tables) assert.ok(store.list(table).length, `${table} is empty`);
   assert.equal(store.list('applications').length, 11);

@@ -42,6 +42,8 @@ function open(origin, token) {
   const webPreferences = { plugins: true };
   app.on('web-contents-created', (_, contents) => {
     contents.setWindowOpenHandler(({ url }) => {
+      // the conversation cheat sheet: a small window that stays on top
+      if (inside(url) && url.includes('#/cheatsheet/')) return { action: 'allow', overrideBrowserWindowOptions: { webPreferences, alwaysOnTop: true, width: 440, height: 760 } };
       if (inside(url)) return { action: 'allow', overrideBrowserWindowOptions: { webPreferences } };
       outside(url);
       return { action: 'deny' };

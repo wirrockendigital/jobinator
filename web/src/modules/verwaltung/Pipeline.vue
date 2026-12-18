@@ -2,6 +2,8 @@
 import { ref, onMounted, onUnmounted } from 'vue';
 import { api, ui } from '../../api.js';
 import { t, fmt } from '../../i18n.js';
+import { openPane } from '../../pane.js';
+import CheatSheet from '../gespraeche/CheatSheet.vue';
 import StatusPill from '../../StatusPill.vue';
 import ListState from '../../ListState.vue';
 
@@ -13,7 +15,9 @@ const columns = [
   { key: 'closing', statuses: ['accepted', 'rejected', 'discarded'] },
 ];
 const apps = ref(null);
-const dates = ref({}); // application id -> its next appointment, from one calendar query
+defineProps({ gespraecheEnabled: Boolean });
+const dates = ref({});
+const tasks = {}; // application id -> task id of that appointment // application id -> its next appointment, from one calendar query
 const error = ref('');
 const load = async () => {
   try {
@@ -21,7 +25,7 @@ const load = async () => {
     apps.value = await api('/applications');
     const next = {};
     for (const e of await api(`/verwaltung/calendar?from=${day(0)}&to=${day(60)}`).catch(() => [])) { // sorted by date
-      if (e.type === 'appointment' && !e.done && e.application_id && !next[e.application_id]) next[e.application_id] = e.date;
+      if (e.type === 'appointment' && !e.done && e.application_id && !next[e.application_id]) { next[e.application_id] = e.date; tasks[e.application_id] = e.id; }
     }
     dates.value = next;
   } catch (e) {
@@ -66,6 +70,7 @@ const drop = (event, column) => {
       <article v-for="a in inColumn(column)" :key="a.id" class="card" draggable="true" @dragstart="drag($event, a)">
         <a :href="`#/application/${a.id}`" draggable="false"><b>{{ a.company_name }}</b><br /><span class="mut">{{ a.job_title }}</span></a>
         <p v-if="dates[a.id]" class="tag w">{{ t('appointment') }} {{ fmt(dates[a.id]) }}</p>
+        <button v-if="dates[a.id] && gespraecheEnabled" type="button" @click="openPane(CheatSheet, { title: t('cheatSheet'), taskId: tasks[a.id] })">{{ t('cheatSheet') }}</button>
         <p v-else-if="a.follow_up_at" class="tag w">{{ t('followUp') }} {{ fmt(a.follow_up_at) }}</p>
         <!-- the menu is the way without dragging: touch screens and keyboard -->
         <div><StatusPill :status="a.status" :name="a.company_name" :next="false" @change="move(a.id, $event)" /></div>

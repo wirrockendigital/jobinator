@@ -4,6 +4,8 @@ import { guard } from '../../guard.js';
 import { api } from '../../api.js';
 import { t } from '../../i18n.js';
 import { when } from './when.js';
+import { openPane } from '../../pane.js';
+import CheatSheet from './CheatSheet.vue';
 import Segmented from '../../Segmented.vue';
 import ListState from '../../ListState.vue';
 
@@ -94,6 +96,7 @@ const prepare = (m) => {
       <p class="actions">
         <button :disabled="!!busy">{{ t('save') }}</button>
         <button type="button" :disabled="!!busy" data-focus="gespraech" @click="prepare(m)">{{ t(busy === m.task_id ? 'aiAsking' : 'mtPrepare') }}</button>
+        <button type="button" @click="openPane(CheatSheet, { title: t('cheatSheet'), taskId: m.task_id })">{{ t('cheatSheet') }}</button>
         <a v-if="m.due_at" class="btn" :href="`/api/v1/gespraeche/meetings/${m.task_id}/ics`" download>{{ t('mtIcs') }}</a>
       </p>
     </fieldset>

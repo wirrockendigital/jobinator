@@ -28,7 +28,7 @@ export async function buildApp({ dataDir = defaultDataDir(), setupCode = process
   const store = createStore(db);
   const auth = createAuth({ db, store, now, desktopToken });
   const files = createFiles(db, store, dataDir);
-  const ctx = { db, store, modules, files, dataDir, ai: ai ?? createAi({ store, dataDir }), mail, browser,
+  const ctx = { db, store, modules, files, dataDir, now, ai: ai ?? createAi({ store, dataDir }), mail, browser,
     fetch: fetch ?? safeFetch,
     // Modules never call each other; they announce events here (see the contract in modules/radar/index.js).
     bus: new EventEmitter(),
@@ -77,8 +77,9 @@ export async function buildApp({ dataDir = defaultDataDir(), setupCode = process
     }
   });
   app.addHook('onSend', async (request, reply) => {
-    reply.header('x-content-type-options', 'nosniff').header('x-frame-options', 'DENY').header('referrer-policy', 'no-referrer')
-      .header('content-security-policy', "default-src 'self'; img-src 'self' data:; frame-ancestors 'none'");
+    reply.header('x-content-type-options', 'nosniff').header('x-frame-options', 'DENY').header('referrer-policy', 'no-referrer');
+    // a route may set a stricter policy of its own (the shared cheat sheet page)
+    if (!reply.hasHeader('content-security-policy')) reply.header('content-security-policy', "default-src 'self'; img-src 'self' data:; frame-ancestors 'none'");
     // The editor alone runs WebAssembly and is framed, by this app only.
     if (request.routeOptions.url?.startsWith('/wordcraft/')) reply.header('x-frame-options', 'SAMEORIGIN').header('content-security-policy', wordcraftPolicy);
     if (request.routeOptions.url?.startsWith('/api/')) reply.header('cache-control', 'no-store');
