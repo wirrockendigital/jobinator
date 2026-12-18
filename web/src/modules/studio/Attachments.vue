@@ -5,6 +5,7 @@ import { t } from '../../i18n.js';
 import Segmented from '../../Segmented.vue';
 import ListState from '../../ListState.vue';
 
+defineProps({ embedded: Boolean, attached: { type: Object, default: () => ({}) } }); // attached: attachment id → text (the station it belongs to)
 const KINDS = ['zeugnis', 'zertifikat', 'referenz', 'arbeitsprobe'];
 const kinds = () => KINDS.map((value) => ({ value, label: t(value) }));
 const items = ref(null);
@@ -59,7 +60,7 @@ async function remove(x) {
 </script>
 
 <template>
-  <h1>{{ t('attachments') }}</h1>
+  <h1 v-if="!embedded">{{ t('attachments') }}</h1>
   <form class="card new" @submit.prevent="upload">
     <p class="mut">{{ t('attachmentHint') }}</p>
     <Segmented v-model="form.type" :label="t('kind')" :options="kinds()" />
@@ -77,6 +78,7 @@ async function remove(x) {
       <a class="btn" :href="`/api/v1/files/${x.file_id}`" target="_blank">PDF</a>
       <button :aria-label="`${t('delete')}: ${x.title}`" @click="remove(x)">×</button>
     </div>
+    <p v-if="attached[x.id]" class="mut">{{ attached[x.id] }}</p>
     <Segmented v-model="x.type" bare :label="`${t('kind')}: ${x.title}`" :options="kinds()" @change="save(x)" />
     <div class="fields">
       <label>{{ t('provider') }} <input v-model="x.provider" @change="save(x)" /></label>

@@ -23,7 +23,7 @@ const ICONS = {
 // areas in their order, with the order of their pages; others follow as their module lists them
 const NAV = {
   today: ['today'],
-  me: ['stimme', 'templates', 'attachments'],
+  me: ['me'],
   find: ['radar', 'targets'],
   applications: ['pipeline', 'table', 'reports'],
   mail: ['inbox'],
