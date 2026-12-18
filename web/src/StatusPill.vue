@@ -29,9 +29,16 @@ function key(event) {
   event.preventDefault();
   items.at(to % items.length).focus();
 }
+let lastAt = 0;
+// a double click must not send the same change twice
+function change(status) {
+  if (Date.now() - lastAt < 800) return;
+  lastAt = Date.now();
+  emit('change', status);
+}
 function choose(status) {
   menu.value.hidePopover();
-  emit('change', status);
+  change(status);
 }
 </script>
 
@@ -39,7 +46,7 @@ function choose(status) {
   <span class="status">
     <button ref="button" type="button" class="pill" :class="`g-${groupOf(status)}`" :popovertarget="id" aria-haspopup="menu" :aria-expanded="open"
       :aria-label="`${t('status')}${name ? ` ${name}` : ''}: ${t(status)}`">{{ t(status) }} ▾</button>
-    <button v-if="next && nextStatus(status)" type="button" class="step" :aria-label="`${name} → ${t(nextStatus(status))}`" @click="emit('change', nextStatus(status))">→ {{ t(nextStatus(status)) }}</button>
+    <button v-if="next && nextStatus(status)" type="button" class="step" :aria-label="`${name} → ${t(nextStatus(status))}`" @click="change(nextStatus(status))">→ {{ t(nextStatus(status)) }}</button>
     <div :id="id" ref="menu" popover class="menu" role="menu" @toggle="toggled" @keydown="key">
       <button v-for="s in STATUSES" :key="s" type="button" role="menuitemradio" :aria-checked="s === status" @click="choose(s)"><i class="dot" :class="`g-${groupOf(s)}`"></i>{{ t(s) }}</button>
     </div>

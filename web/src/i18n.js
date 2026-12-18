@@ -142,7 +142,7 @@ const WORDS = {
   mailConfirmSelf: ['Hast du die Bewerbung selbst versendet?', 'Have you sent this application yourself?'],
   mailMarkSelf: ['Als selbst gesendet markieren', 'Mark as sent manually'], mailDownloadMappe: ['Mappe herunterladen', 'Download application PDF'],
   mailNoAccount: ['Kein Mailkonto eingerichtet. Du kannst die Bewerbung selbst verschicken.', 'No mail account is configured. You can send the application yourself.'],
-  mailNoMappe: ['Erstelle zuerst eine Mappe im Reiter „Dokumente“.', 'Build an application PDF in the Documents tab first.'],
+  mailNoMappe: ['Erstelle zuerst die Mappe im Schritt', 'Build the folder first in the step'],
   mailMappeUnfinal: ['Die Mappe ist noch nicht final. Beim Senden oder Markieren wird sie festgeschrieben.', 'The PDF is not final yet. Sending or marking it as sent finalizes it.'],
   mailDraftFailed: ['Die Mailvorschau konnte nicht geladen werden.', 'Could not load the email preview.'],
   mailSendFailed: ['Der Versand konnte nicht gespeichert werden. Lade den Mail-Reiter neu und prüfe den Status.', 'Could not save the send result. Reload the Mail tab and check the status.'],
@@ -273,7 +273,7 @@ const WORDS = {
   mailImapLogoutFailed: ['Abmelden vom Postfach fehlgeschlagen.', 'Could not log out of the mailbox.'],
   mailImportFailed: ['.eml konnte nicht importiert werden.', 'Could not import .eml.'],
   mailAssignFailed: ['Mail konnte nicht zugeordnet werden.', 'Could not assign mail.'],
-  mtNone: ['Noch kein Termin. Lege ihn in der Übersicht unter „Aufgaben & Termine“ an.', 'No appointment yet. Add it in the overview under “Tasks & appointments”.'],
+  mtNone: ['Noch kein Termin.', 'No appointment yet.'],
   mtNoUpcoming: ['Keine kommenden Termine.', 'No upcoming appointments.'], mtMode: ['Art', 'Mode'], mt_onsite: ['Vor Ort', 'On site'], mt_video: ['Video', 'Video'], mt_phone: ['Telefon', 'Phone'],
   mtPlace: ['Ort oder Video-Link', 'Place or video link'], mtPeople: ['Personen', 'People'], mtPrep: ['Vorbereitung', 'Preparation'], mtPrepare: ['Vorbereitung erstellen', 'Create preparation'],
   mtCheck: ['Vorschlag der KI – bitte prüfen', 'AI suggestion – please check'], mtOverwrite: ['Die vorhandene Vorbereitung wird ersetzt. Weiter?', 'The existing preparation will be replaced. Continue?'],
@@ -391,14 +391,24 @@ const WORDS = {
   davForeign: ['Der Server verweist auf eine andere Adresse. Trage diese direkt ein.', 'The server points to another address. Enter that one directly.'],
   davInvalidUrl: ['Die Adresse ist ungültig. Sie beginnt mit https:// und enthält keinen Benutzer.', 'The address is not valid. It starts with https:// and contains no user.'],
   davNotConfigured: ['Bitte zuerst Adresse, Benutzer und Passwort speichern.', 'Save address, user and password first.'], davFailed: ['Die Übertragung ist fehlgeschlagen.', 'Sending failed.'],
+  appointmentNeedsDate: ['Ein Termin braucht ein Datum.', 'An appointment needs a date.'],
+  checkMappeOpen: ['Mappe final, aber {n} Felder offen', 'Folder final, but {n} fields open'], checkMappeNotFinal: ['noch nicht final', 'not final yet'],
+  sentOn: ['Gesendet am', 'Sent on'], sentTo: ['an', 'to'], followUpOn: ['Wiedervorlage am', 'Follow-up on'], missingFields: ['Felder offen.', 'fields open.'],
+  fieldsOpen: ['Felder offen', 'fields open'], fieldsFill: ['im Profil ergänzen', 'fill in the profile'], fieldsList: ['Welche?', 'Which ones?'],
+  placeholderHint: ['Platzhalter sind Stellen in der Vorlage, die aus deinem Profil gefüllt werden.', 'Placeholders are spots in the template that get filled from your profile.'],
+  drafting: ['Entwurf wird erstellt …', 'Writing the draft …'], finalBlocked: ['Erst die offenen Felder füllen, dann die Mappe neu erstellen.', 'Fill the open fields first, then build the folder again.'],
+  download: ['Herunterladen (.docx)', 'Download (.docx)'], mtNoneLink: ['Zur Stelle', 'Go to the job'], mtDate: ['Datum und Uhrzeit', 'Date and time'],
+  mailAlreadySaved: ['Diese Mail ist schon gespeichert.', 'This mail is already saved.'],
 };
 
 export const t = (key) => WORDS[key]?.[lang.value === 'de' ? 0 : 1] ?? key;
-export const fmt = (iso) => (iso ? new Date(iso.length === 10 ? `${iso}T00:00` : iso).toLocaleDateString(lang.value === 'de' ? 'de-DE' : 'en-GB') : '');
+export const fmt = (iso) => (iso ? new Date(iso.length === 10 ? `${iso}T00:00` : iso).toLocaleDateString(lang.value === 'de' ? 'de-DE' : 'en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '');
 const locale = () => (lang.value === 'de' ? 'de-DE' : 'en-GB');
 export const errText = (code) => errorText(code, lang.value, WORDS);
 export const size = (bytes) => fileSize(bytes, locale()); // "12 KB", "1,4 MB"
 // plural(1, 'Seite', 'Seiten') → "1 Seite"
+// placeholder names for people: one spelling, no braces, each once
+export const openFields = (names) => [...new Set(names.map((n) => n.slice(0, 1).toUpperCase() + n.slice(1).toLowerCase()))];
 export const plural = (n, one, many) => `${n.toLocaleString(locale())} ${n === 1 ? one : many}`;
 export const eventText = (e) => {
   if (e.type === 'status') return e.from_status ? `${t(e.from_status)} → ${t(e.to_status)}` : `${t('createdAs')} ${t(e.to_status)}`;

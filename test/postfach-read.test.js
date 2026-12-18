@@ -226,7 +226,7 @@ test('EML import matches automatically or records a manual assignment and preser
   assert.equal(outgoing.body.application_id, id);
   assert.equal((await ctx.thread(id)).body.length, 2);
 
-  assert.deepEqual(await ctx.importEml(html, other), { status: 200, body: incoming.body });
+  assert.deepEqual(await ctx.importEml(html, other), { status: 200, body: { ...incoming.body, duplicate: true } });
   assert.equal((await ctx.thread(other)).body.length, 0);
   assert.equal(ctx.store.list('events', { application_id: id, type: 'mail_in' }).length, 1);
   const [outEvent] = ctx.store.list('events', { application_id: id, type: 'mail_out' });

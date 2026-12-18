@@ -1,7 +1,7 @@
 // Rules for core records, shared by the API, the import and the seed.
 import { ENTITIES, REFS, STATUSES } from './entities.js';
 
-export const today = () => new Date().toLocaleDateString('sv'); // local YYYY-MM-DD
+export const today = (plus = 0) => { const d = new Date(); d.setDate(d.getDate() + plus); return d.toLocaleDateString('sv'); }; // local YYYY-MM-DD
 export const httpError = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 
 const RESTRICT = { companies: [['contacts', 'company_id'], ['jobs', 'company_id'], ['applications', 'company_id']], jobs: [['applications', 'job_id']] };
@@ -18,6 +18,11 @@ function checkRefs(store, table, row) {
   }
 }
 
+// an appointment needs a date; old dateless ones stay editable as long as kind and date are left alone
+function checkAppointment(row, patch) {
+  if (row.kind === 'appointment' && !row.due_at && (!patch || 'kind' in patch || 'due_at' in patch)) throw httpError(400, 'an appointment needs a date');
+}
+
 const statusEvent = (store, id, from, to) =>
   store.insert('events', { application_id: id, at: new Date().toISOString(), type: 'status', from_status: from, to_status: to });
 
@@ -28,6 +33,7 @@ export function createRecord(store, table, data) {
     if (table === 'events') { row.at ??= new Date().toISOString(); row.type ??= 'note'; }
     if (table === 'tasks') { row.kind ??= 'task'; row.done ??= false; }
     checkRefs(store, table, row);
+    if (table === 'tasks') checkAppointment(row);
     const created = store.insert(table, row);
     if (table === 'applications') statusEvent(store, created.id, null, created.status);
     // an appointment means the application reached the interview; only forward, never past offer or a closed one
@@ -45,8 +51,11 @@ export function updateRecord(store, table, id, patch) {
     if (!old) throw httpError(404, 'not found');
     const next = { ...patch };
     checkRefs(store, table, { ...old, ...next });
+    if (table === 'tasks') checkAppointment({ ...old, ...next }, next);
     const statusChanged = table === 'applications' && next.status && next.status !== old.status;
     if (statusChanged && next.status === 'sent' && !old.applied_at && !('applied_at' in next)) next.applied_at = today();
+    // a follow-up date is always there once sent: a week from now unless one was set
+    if (statusChanged && next.status === 'sent' && !old.follow_up_at && !('follow_up_at' in next)) next.follow_up_at = today(7);
     const updated = store.update(table, id, next);
     if (statusChanged) statusEvent(store, id, old.status, next.status);
     return updated;

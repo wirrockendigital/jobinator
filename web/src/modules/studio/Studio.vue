@@ -1,7 +1,8 @@
 <script setup>
 import { ref, reactive, computed, onMounted } from 'vue';
 import { api } from '../../api.js';
-import { t, fmt, size, plural } from '../../i18n.js';
+import { t, fmt, size, plural, openFields } from '../../i18n.js';
+import { vReveal } from '../../reveal.js';
 import Segmented from '../../Segmented.vue';
 import Picker from '../../Picker.vue';
 
@@ -15,6 +16,7 @@ const library = ref([]);
 const chosen = reactive({}); // doc_type -> template id
 const message = ref('');
 const busy = ref('');
+const editor = ref(false); // the editor is built into this server
 const sign = reactive({ page: 1, corner: 'br', x: 0.6, y: 0.82, width: 0.25 });
 const CORNERS = { tl: [0.1, 0.08], tr: [0.6, 0.08], bl: [0.1, 0.82], br: [0.6, 0.82] };
 const CORNER_NAMES = { tl: 'topLeft', tr: 'topRight', bl: 'bottomLeft', br: 'bottomRight' };
@@ -26,7 +28,10 @@ async function load() {
   ]);
   for (const d of state.value.documents) chosen[d.doc_type] ??= d.current?.template_id ?? templates.value.find((x) => x.doc_type === d.doc_type)?.id;
 }
-onMounted(() => load().catch((e) => (message.value = e.text)));
+onMounted(() => {
+  load().catch((e) => (message.value = e.text));
+  api('/wordcraft/status').then((x) => (editor.value = x.installed), () => {});
+});
 
 async function run(label, action) {
   message.value = '';
@@ -88,12 +93,11 @@ const finalize = (m) => confirm(t('finalConfirm')) && run('final', async () => {
   emit('changed');
 });
 const removeMappe = (m) => run('delete', () => api(`/studio/mappen/${m.id}`, { method: 'DELETE' }));
-const shown = (names) => names.map((n) => `{{${n}}}`).join(' ');
 const stamp = (m) => `${fmt(m.created_at)} ${m.created_at.slice(11, 16)} · ${plural(m.pages, t('page'), t('pages'))} · ${size(m.size)}`;
 </script>
 
 <template>
-  <p role="alert">{{ message }}</p>
+  <p v-reveal role="alert">{{ message }}</p>
   <template v-if="state">
     <h1 v-if="!embedded"><a :href="`#/application/${app.id}`">{{ app.company_name }}<template v-if="app.job_title"> · {{ app.job_title }}</template></a> · Studio</h1>
 
@@ -108,18 +112,22 @@ const stamp = (m) => `${fmt(m.created_at)} ${m.created_at.slice(11, 16)} · ${pl
             <span v-if="d.current.signed" class="tag">{{ t('signed') }}</span>
             <span v-if="d.current.missing.length" class="tag w">{{ d.current.missing.length }} {{ t('missing') }}</span>
           </template>
-          <a v-if="d.current" class="btn p main" :href="`#/studio/edit/${d.current.file_id}`">{{ t('edit_') }}</a>
-          <button v-else-if="d.doc_type === 'lebenslauf'" class="p main" :disabled="!!busy" @click="fill(d)">{{ busy === `fill ${d.doc_type}` ? '…' : t('fill') }}</button>
-          <button v-else class="p main" :disabled="!!busy" @click="draft(d)">{{ busy === `draft ${d.doc_type}` ? '…' : t('draft') }}</button>
+          <a v-if="d.current && editor" class="btn main" :href="`#/studio/edit/${d.current.file_id}`" :data-focus="d.doc_type === 'anschreiben' ? 'unterlagen' : undefined">{{ t('edit_') }}</a>
+          <a v-else-if="d.current" class="btn main" :href="`/api/v1/files/${d.current.file_id}`" download>{{ t('download') }}</a>
+          <button v-else-if="d.doc_type === 'lebenslauf'" class="main" :disabled="!!busy" @click="fill(d)">{{ busy === `fill ${d.doc_type}` ? '…' : t('fill') }}</button>
+          <button v-else class="main" :disabled="!!busy" :data-focus="d.doc_type === 'anschreiben' ? 'unterlagen' : undefined" @click="draft(d)">{{ busy === `draft ${d.doc_type}` ? t('drafting') : t('draft') }}</button>
         </div>
-        <p v-if="d.current?.missing.length" class="mut">{{ t('missingHint') }} {{ shown(d.current.missing) }}</p>
+        <div v-if="d.current?.missing.length" class="mut fields">
+          {{ openFields(d.current.missing).length }} {{ t('fieldsOpen') }} – <a href="#/stimme">{{ t('fieldsFill') }}</a>. {{ t('placeholderHint') }}
+          <details class="adv"><summary>{{ t('fieldsList') }}</summary>{{ openFields(d.current.missing).join(', ') }}</details>
+        </div>
         <details class="adv">
           <summary :aria-label="`${t('more')}: ${t(d.doc_type)}`">⋯ {{ t('more') }}</summary>
           <Picker v-model="chosen[d.doc_type]" :label="t('template')" :options="templatesFor(d.doc_type)" :disabled="!!busy" />
           <p class="inline">
             <button v-if="d.current || d.doc_type !== 'lebenslauf'" :disabled="!!busy" @click="fill(d)">{{ t(d.current ? 'refill' : 'fillInstead') }}</button>
             <template v-if="d.current">
-              <button v-if="d.doc_type !== 'lebenslauf'" :disabled="!!busy" @click="draft(d)">{{ busy === `draft ${d.doc_type}` ? '…' : t('redraft') }}</button>
+              <button v-if="d.doc_type !== 'lebenslauf'" :disabled="!!busy" @click="draft(d)">{{ busy === `draft ${d.doc_type}` ? t('drafting') : t('redraft') }}</button>
               <a class="btn" :href="`/api/v1/studio/documents/${d.current.id}/pdf`" target="_blank">PDF</a>
               <button v-if="!d.current.signed && d.doc_type === 'anschreiben'" :disabled="!!busy" @click="signDoc(d.current)">{{ t('insertSignature') }}</button>
               <button :disabled="!!busy" @click="naming = d.current.id; templateName = ''">{{ t('saveAsTemplate') }}</button>
@@ -138,7 +146,7 @@ const stamp = (m) => `${fmt(m.created_at)} ${m.created_at.slice(11, 16)} · ${pl
           </template>
         </details>
       </section>
-      <p v-if="step" class="onward"><a class="btn p" :href="`#/application/${app.id}/mappe`">{{ t('toMappe') }} →</a></p>
+      <p v-if="step" class="onward"><a class="btn" :href="`#/application/${app.id}/mappe`">{{ t('toMappe') }} →</a></p>
     </template>
 
     <template v-if="step !== 'unterlagen'">
@@ -178,13 +186,13 @@ const stamp = (m) => `${fmt(m.created_at)} ${m.created_at.slice(11, 16)} · ${pl
       </section>
 
       <h3>3. {{ t('folder') }}</h3>
-      <p><button class="p" :disabled="!!busy" @click="build">{{ busy === 'mappe' ? '…' : t('buildFolder') }}</button></p>
+      <p><button :disabled="!!busy" data-focus="mappe" @click="build">{{ busy === 'mappe' ? '…' : t('buildFolder') }}</button></p>
       <!-- newest first; older ones stay folded away -->
       <component :is="i ? 'details' : 'section'" v-for="(m, i) in state.mappen" :key="m.id" class="card new">
         <component :is="i ? 'summary' : 'h3'">{{ stamp(m) }}
           <span v-if="m.final" class="tag">{{ t('final') }}</span>
           <span v-if="m.too_large" class="tag w">{{ t('tooLarge') }}</span>
-          <span v-if="m.missing.length" class="tag w" :title="m.missing.join(', ')">{{ m.missing.length }} {{ t('missing') }}</span>
+          <span v-if="m.missing.length" class="tag w" :title="openFields(m.missing).join(', ')">{{ m.missing.length }} {{ t('missing') }}</span>
         </component>
         <p class="inline">
           <a class="btn" :href="`/api/v1/studio/mappen/${m.id}/pdf`" target="_blank">{{ t('openPdf') }}</a>
@@ -208,10 +216,13 @@ const stamp = (m) => `${fmt(m.created_at)} ${m.created_at.slice(11, 16)} · ${pl
               <button :disabled="!!busy">{{ t('placeSignature') }}</button>
             </div>
           </form>
-          <p><button class="p" :disabled="!!busy" @click="finalize(m)">{{ t('makeFinal') }}</button></p>
+          <p>
+            <button :disabled="!!busy || !!m.missing.length" @click="finalize(m)">{{ t('makeFinal') }}</button>
+            <span v-if="m.missing.length" class="mut"> {{ t('finalBlocked') }}</span>
+          </p>
         </template>
       </component>
-      <p v-if="step" class="onward"><a class="btn p" :href="`#/application/${app.id}/senden`">{{ t('toSend') }} →</a></p>
+      <p v-if="step" class="onward"><a class="btn" :href="`#/application/${app.id}/senden`">{{ t('toSend') }} →</a></p>
     </template>
   </template>
 </template>
@@ -222,6 +233,7 @@ const stamp = (m) => `${fmt(m.created_at)} ${m.created_at.slice(11, 16)} · ${pl
 .head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .main { margin-left: auto; }
 .doc .adv { margin: 8px 0 0; }
+.fields { hyphens: none; }
 .onward { display: flex; justify-content: flex-end; }
 .signature { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; margin: 8px 0; }
 .sheet { position: relative; width: 180px; aspect-ratio: 210 / 297; background: #fff; color: #333; border: 1px solid var(--line); border-radius: 4px; cursor: crosshair; overflow: hidden; }

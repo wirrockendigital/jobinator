@@ -31,6 +31,8 @@ const ERRORS = {
   'the AI did not answer with JSON': ['Die Antwort der KI war unbrauchbar. Versuche es noch einmal.', 'The AI answer could not be used. Try again.'],
   'the AI call failed': ['Die KI ist nicht erreichbar. Prüfe den Abschnitt „KI“ in den Einstellungen.', 'The AI cannot be reached. Check “AI” in the settings.'],
   ai: ['Die KI ist nicht erreichbar. Prüfe den Abschnitt „KI“ in den Einstellungen.', 'The AI cannot be reached. Check “AI” in the settings.'],
+  'an appointment needs a date': ['Ein Termin braucht ein Datum.', 'An appointment needs a date.'],
+  'folder has open fields': ['In den Unterlagen sind noch Felder offen. Fülle sie, dann erstelle die Mappe neu.', 'Some fields in the documents are still open. Fill them, then build the folder again.'],
   'the appointment has no date': ['Der Termin hat noch kein Datum.', 'The appointment has no date yet.'],
   'already applied': ['Dafür gibt es schon eine Bewerbung.', 'There is already an application for this.'],
   'already taken': ['Das wurde schon übernommen.', 'This has already been taken.'],

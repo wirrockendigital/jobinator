@@ -1,5 +1,5 @@
 <script setup>
-import { reactive, ref, onMounted } from 'vue';
+import { reactive, ref, onMounted, watch } from 'vue';
 import { api, session } from '../api.js';
 import { t, fmt, lang } from '../i18n.js';
 import Ai from './Ai.vue';
@@ -36,6 +36,12 @@ async function run(action) {
   }
 }
 
+// the language applies at the click, not with the box below
+watch(() => settings.language, (language) => {
+  if (language === lang.value) return;
+  lang.value = language;
+  api('/settings', { method: 'PATCH', body: { language } }).catch((e) => (message.value = e.text));
+});
 const save = () => run(async () => {
   await api('/settings', { method: 'PATCH', body: { language: settings.language, app_url: settings.app_url.trim() } });
   lang.value = settings.language;

@@ -25,8 +25,8 @@ export function migrate(db) {
   createTable(db, 'studio_mappen', ['application_id', 'file_id', 'parts', 'pages', 'size', 'too_large', 'missing', 'final']);
 }
 
-const clean = (s) => String(s ?? '').replace(/[äöüÄÖÜß]/g, (c) => ({ ä: 'ae', ö: 'oe', ü: 'ue', Ä: 'Ae', Ö: 'Oe', Ü: 'Ue', ß: 'ss' })[c])
-  .replace(/[^A-Za-z0-9-]+/g, '_').replace(/^_+|_+$/g, '');
+export const clean = (s) => String(s ?? '').replace(/<[^>]*>/g, '').replace(/[äöüÄÖÜß]/g, (c) => ({ ä: 'ae', ö: 'oe', ü: 'ue', Ä: 'Ae', Ö: 'Oe', Ü: 'Ue', ß: 'ss' })[c])
+  .normalize('NFD').replace(/\p{M}/gu, '').replace(/[^A-Za-z0-9-]+/g, '_').replace(/^_+|_+$/g, '');
 const str = (max = 500) => ({ type: 'string', maxLength: max });
 const object = (properties, required = []) => ({ type: 'object', additionalProperties: false, properties, ...(required.length && { required }) });
 
@@ -430,6 +430,7 @@ export function routes(app, ctx) {
 
     scope.post('/mappen/:id/final', { ...human, schema: { tags, summary: 'Freeze the folder: it cannot be changed or deleted afterwards' } }, (request) =>
       store.tx(() => {
+        if (mappe(request.params.id).missing.length) throw httpError(409, 'folder has open fields');
         const row = finalizeMappe(store, request.params.id);
         // forward only: never back from sent or later
         if (['new', 'interesting', 'in_progress'].includes(store.get('applications', row.application_id)?.status)) {

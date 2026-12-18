@@ -155,6 +155,7 @@ export function sendRoutes(app, ctx) {
       account: account ? accountView(account) : null,
       mappe: file ? { id: mappe.id, file_id: file.id, name: file.name, final: Boolean(mappe.final), missing: JSON.parse(mappe.missing ?? '[]') } : null,
       already_sent: alreadySent(application.id),
+      sent: store.list(MAILS, { application_id: application.id, direction: 'out' }).filter((m) => m.source === 'send' || m.source === 'self').at(-1) ?? null,
     };
   });
 

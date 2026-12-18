@@ -20,7 +20,7 @@ async function importEml(file) {
   message.value = '';
   try {
     const mail = await api(`${path()}/import-eml`, { method: 'POST', body: file, type: 'message/rfc822' });
-    message.value = t(mail.application_id === props.applicationId ? 'mailEmlSaved'
+    message.value = t(mail.duplicate ? 'mailAlreadySaved' : mail.application_id === props.applicationId ? 'mailEmlSaved'
       : mail.application_id ? 'mailInOtherApplication' : 'mailStillUnassigned');
     await load();
   } catch (e) {

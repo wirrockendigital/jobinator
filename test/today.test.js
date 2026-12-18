@@ -17,7 +17,7 @@ test('today: only rows with something to do, disabled modules left out; appointm
 
   const company = await post('companies', { name: 'Muster Solar GmbH' });
   const application = (extra) => post('applications', { company_id: company.id, ...extra });
-  await application({ status: 'ready' });
+  await application({ status: 'ready', follow_up_at: daysAgo(1) }); // not sent: nothing to follow up
   await application({ status: 'sent', applied_at: daysAgo(20) }); // silent for 14 days
   await application({ status: 'sent', applied_at: daysAgo(20), follow_up_at: '2099-01-01' }); // postponed
   await application({ status: 'rejected', follow_up_at: daysAgo(1) });
@@ -34,7 +34,7 @@ test('today: only rows with something to do, disabled modules left out; appointm
 
   for (const status of ['offer', 'accepted', 'discarded']) {
     const { id } = await application({ status });
-    await post('tasks', { application_id: id, title: 'Gespräch', kind: 'appointment' });
+    await post('tasks', { application_id: id, title: 'Gespräch', kind: 'appointment', due_at: '2099-01-01T10:00' });
     assert.equal((await call('GET', `/api/v1/applications/${id}`)).body.status, status);
   }
   data = await get();
