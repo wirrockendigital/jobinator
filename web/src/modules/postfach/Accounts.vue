@@ -70,6 +70,8 @@ async function save() {
     message.value = t('set_mailConnected');
   } catch (e) {
     errors.value = [{ text: t(e.message) === e.message ? e.text : t(e.message) }];
+    // a new account whose first fetch broke must not stay behind: the next click would add it a second time
+    if (created) { await api(`${path}/${created.id}`, { method: 'DELETE' }).catch(() => {}); await load().catch(() => {}); }
   } finally {
     busy.value = false;
   }
