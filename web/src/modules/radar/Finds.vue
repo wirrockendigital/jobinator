@@ -17,17 +17,19 @@ const reasons = ['skills', 'distance', 'salary', 'company', 'other'];
 const asking = ref(null); // find id whose "away" waits for a reason
 const adding = ref(props.arg === 'add');
 const link = ref({ url: '', title: '', company_name: '' });
-const agent = ref(null); // the form for the AI browser: what, where, start address
+const agent = ref(null); // the form for the AI browser: what, where, and where to search (a portal recipe or an own address)
+const stepstone = ref(false); // StepStone is switched on
 const agentError = ref('');
 async function openAgent() {
   const wishes = await api('/radar/wishes').catch(() => null);
-  agent.value = { what: wishes?.keywords?.[0] ?? '', where: wishes?.locations?.[0] ?? '', url: '' };
+  stepstone.value = (await api('/browser/portals').catch(() => [])).some((p) => p.id === 'stepstone' && p.enabled);
+  agent.value = { what: wishes?.keywords?.[0] ?? '', where: wishes?.locations?.[0] ?? '', url: '', via: stepstone.value ? 'stepstone' : 'url' };
 }
 async function startAgent() {
   agentError.value = '';
   const { what, where, url } = agent.value;
   try {
-    const { id } = await api('/browser/sessions', { method: 'POST', body: { purpose: 'jobs', params: { what, where }, start_url: url } });
+    const { id } = await api('/browser/sessions', { method: 'POST', body: { purpose: 'jobs', params: { what, where }, ...(agent.value.via === 'stepstone' ? { portal: 'stepstone' } : { start_url: url }) } });
     agent.value = null;
     openPane(AgentBrowser, { title: t('agentTitle'), wide: true, sessionId: id });
   } catch (e) { agentError.value = t({ browser_unavailable: 'agentUnavailable', portal_off: 'agentPortalOff', public_url_required: 'agentAddressBad' }[e.message] ?? 'agentFailed'); }
@@ -101,7 +103,9 @@ function safeLink(value) {
     <form v-else class="card" @submit.prevent="startAgent">
       <label>{{ t('agentWhat') }} <input v-model.trim="agent.what" required maxlength="100" /></label>
       <label>{{ t('agentWhere') }} <input v-model.trim="agent.where" maxlength="100" /></label>
-      <label>{{ t('agentUrl') }} <input v-model.trim="agent.url" type="url" required maxlength="2048" placeholder="https://example.org/karriere" /></label>
+      <label v-if="stepstone">{{ t('agentVia') }} <select v-model="agent.via"><option value="stepstone">StepStone</option><option value="url">{{ t('agentOwnUrl') }}</option></select></label>
+      <p v-if="agent.via === 'stepstone'" class="mut">{{ t('agentFirstPage') }}</p>
+      <label v-else>{{ t('agentUrl') }} <input v-model.trim="agent.url" type="url" required maxlength="2048" placeholder="https://example.org/karriere" /></label>
       <p v-if="agentError" role="alert">{{ agentError }}</p>
       <p><button class="p">{{ t('agentStart') }}</button> <button type="button" @click="agent = null">{{ t('cancel') }}</button></p>
     </form>
