@@ -5,8 +5,8 @@ body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.45 Figtree,-apple
 #app{display:flex;min-height:100vh}
 a{color:inherit;text-decoration:none}td a{text-decoration:underline}
 button,input,select,textarea{font:inherit;color:inherit;border:1px solid var(--line);background:var(--card);border-radius:8px;padding:.35rem .6rem;max-width:100%}
-button{cursor:pointer}button.p{background:var(--acc);border-color:var(--acc);color:#fff}
-@media(prefers-color-scheme:dark){button.p{color:#141416}}
+button{cursor:pointer}button.p,.btn.p{background:var(--acc);border-color:var(--acc);color:#fff}
+@media(prefers-color-scheme:dark){button.p,.btn.p{color:#141416}}
 .rail{width:84px;flex:none;position:sticky;top:0;height:100vh;background:var(--card);border-right:1px solid var(--line);display:flex;flex-direction:column;align-items:center;gap:6px;padding:10px 0}
 .logo{width:36px;height:36px;border-radius:10px;background:var(--acc);color:#fff;font-weight:800;display:grid;place-items:center;margin-bottom:8px}
 .rail a,.rail button{position:relative;width:76px;min-height:48px;padding:5px 2px;border:0;background:none;border-radius:8px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;color:var(--mut);font-size:11px;line-height:1.2;text-align:center;hyphens:manual}

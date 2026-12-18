@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { domainToASCII } from 'node:url';
 import { simpleParser } from 'mailparser';
 import { CLOSED } from '../../entities.js';
-import { getSettings, httpError } from '../../records.js';
+import { getSettings, httpError, updateRecord } from '../../records.js';
 import { accountPassword, mailOf } from './connect.js';
 
 const EML = 'message/rfc822';
@@ -45,6 +45,10 @@ function mailEvent(store, mail) {
     application_id: mail.application_id, at: new Date().toISOString(),
     type: mail.direction === 'out' ? 'mail_out' : 'mail_in', text: mail.subject,
   });
+  // an answer to a sent application; only this step, so later stages are never touched
+  if (mail.direction === 'in' && store.get('applications', mail.application_id)?.status === 'sent') {
+    updateRecord(store, 'applications', mail.application_id, { status: 'reply' });
+  }
 }
 
 function match(store, { in_reply_to, refs, from_addr }) {

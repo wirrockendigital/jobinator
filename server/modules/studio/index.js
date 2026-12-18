@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { zipSync } from 'fflate';
 import { createTable } from '../../db.js';
-import { httpError, setSetting } from '../../records.js';
+import { httpError, setSetting, updateRecord } from '../../records.js';
 import * as docx from './docx.js';
 import * as pdf from './pdf.js';
 import { placeholders, profileForAi, defaultPhoto, signaturePng } from '../stimme/index.js';
@@ -429,7 +429,14 @@ export function routes(app, ctx) {
     });
 
     scope.post('/mappen/:id/final', { ...human, schema: { tags, summary: 'Freeze the folder: it cannot be changed or deleted afterwards' } }, (request) =>
-      mappeView(finalizeMappe(store, request.params.id)));
+      store.tx(() => {
+        const row = finalizeMappe(store, request.params.id);
+        // forward only: never back from sent or later
+        if (['new', 'interesting', 'in_progress'].includes(store.get('applications', row.application_id)?.status)) {
+          updateRecord(store, 'applications', row.application_id, { status: 'ready' });
+        }
+        return mappeView(row);
+      }));
 
     scope.delete('/mappen/:id', { ...human, schema: { tags } }, (request, reply) => {
       if (mappe(request.params.id).final) throw httpError(409, 'this folder is final');

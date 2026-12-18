@@ -281,7 +281,7 @@ test('SMTP failure is sanitized, leaves no outgoing mail, and permits retry', as
   assert.deepEqual(await call('POST', path, payload), failure);
   assert.equal(store.get('studio_mappen', mappe.id).final, 1);
   assert.equal(store.get('postfach_accounts', account.id).last_error, 'smtp_failed');
-  assert.equal(store.get('applications', application.id).status, 'new');
+  assert.equal(store.get('applications', application.id).status, 'ready');
   assert.deepEqual(store.list('postfach_mails'), []);
   assert.deepEqual(files.list('mail'), []);
   assert.deepEqual(appended, []);
