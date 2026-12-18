@@ -39,7 +39,7 @@ function readPage(selector) {
     const tag = e.tagName.toLowerCase();
     const label = (e.getAttribute('aria-label') || e.innerText || e.placeholder || e.getAttribute('name') || e.value || '').replace(/\s+/g, ' ').trim().slice(0, 80);
     return { id: i + 1, kind: e.getAttribute('role') || tag, type: (e.getAttribute('type') || '').toLowerCase(), autocomplete: (e.getAttribute('autocomplete') || '').toLowerCase(),
-      name: `${e.getAttribute('name') ?? ''} ${e.id ?? ''}`.trim(), label, href: tag === 'a' ? e.href : undefined };
+      name: `${e.getAttribute('name') ?? ''} ${e.id ?? ''}`.trim(), label, href: tag === 'a' ? e.href : undefined, textarea: !!e.form?.querySelector('textarea') };
   });
   return { text: document.body.innerText.slice(0, 6000), elements };
 }
@@ -76,9 +76,9 @@ export function createBrowser(ws) {
         return await snapshot(page);
       } finally { await context.close(); }
     },
-    // A visible session: one page the person sees and the AI drives. hooks: { open(host), guard(url) → boolean, blocked() }.
-    // guard runs for every navigation of the main page; blocked for a captcha or an HTTP 403/429.
-    async session({ open, guard, blocked }) {
+    // A visible session: one page the person sees and the AI drives. hooks: { open(host), guard(url, redirect) → boolean, count(url) → boolean, blocked() }.
+    // guard runs for every navigation of the main page, count for scripted POSTs (xhr/fetch); blocked for a captcha or an HTTP 403/429.
+    async session({ open, guard, count, blocked }) {
       const browser = await connect();
       const proxy = process.env.JOBINATOR_BROWSER_PROXY;
       const context = await browser.newContext({
@@ -91,6 +91,7 @@ export function createBrowser(ws) {
           const request = route.request(), url = request.url();
           if (!await publicUrl(url, lookup, open)) return route.abort();
           if (CAPTCHA_REQUEST.test(url)) blocked();
+          if (request.method() === 'POST' && ['xhr', 'fetch'].includes(request.resourceType()) && !await count(url)) return route.abort();
           if (!request.isNavigationRequest() || request.frame().parentFrame()) return route.continue();
           if (request.frame().page() !== page) { // a popup or new tab: open its address in the main page instead
             await route.abort();
@@ -104,6 +105,11 @@ export function createBrowser(ws) {
         await context.routeWebSocket(/.*/, (socket) => socket.close());
         page = await context.newPage();
         page.setDefaultTimeout(8000);
+        // route() sees only the first address of a redirect chain: check each later hop here (it is already requested, so undo it).
+        page.on('request', async (request) => {
+          if (!request.redirectedFrom() || !request.isNavigationRequest() || request.frame() !== page.mainFrame()) return;
+          if (!await guard(request.url(), true)) { await page.goBack().catch(() => {}); }
+        });
         page.on('response', (response) => { if (response.request().isNavigationRequest() && response.frame() === page.mainFrame() && [403, 429].includes(response.status())) blocked(); });
       } catch (error) { await context.close(); throw error; }
       const settle = () => page.waitForLoadState('domcontentloaded', { timeout: 8000 }).then(() => page.waitForLoadState('networkidle', { timeout: 2000 })).catch(() => {});

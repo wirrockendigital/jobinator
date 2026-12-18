@@ -11,8 +11,10 @@ import { publicUrl } from './playwright.js';
 const STEPS = 30, IDLE_MS = 10 * 60e3, FRAME_MS = 500, HOUR = 3600e3;
 const KEYS = ['Enter', 'Tab', 'Backspace', 'Escape', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'PageUp', 'PageDown', 'Home', 'End'];
 // Hard rules, in code and not only in the prompt: what the AI never clicks or types into.
-const NO_CLICK = /bewerb|\bapply|\blog ?in\b|login|sign ?(in|up)|anmeld|registr|einlogg|kaufen|\bbuy\b|purchase|checkout|passwort|password/i;
+const NO_CLICK = /bewerb|\bapply|\blog ?in\b|login|sign ?(in|up)|anmeld|registr|einlogg|kaufen|\bbuy\b|purchase|checkout|passwort|password|\bsend|\bsubmit|\babsend|\babschick|\babonn|\bsubscri|newsletter|kontakt ?formular|contact ?form/i;
 const NO_TYPE = /pass(wort|word)|e-?mail|\bmail\b|\btel\b|phone|telefon|\bcc-/i;
+// Enter submits a form: only in a search field, or a form that has no free-text box.
+const mayEnter = (el) => el.type === 'search' || /^search/.test(el.kind) || !el.textarea;
 const TEXT_TYPES = ['', 'text', 'search', 'url', 'number'];
 const CAPTCHA_TEXT = /captcha|ungewöhnlichen datenverkehr|unusual traffic/i;
 const valid = { click: (a) => Number.isInteger(a.id), type: (a) => Number.isInteger(a.id) && typeof a.text === 'string', goto: (a) => typeof a.url === 'string',
@@ -25,7 +27,7 @@ export function createSessions(ctx, browser, { sleep = (ms) => new Promise((r) =
   const { store, ai } = ctx;
   const say = (de, en) => (store.list('settings', { key: 'language' })[0]?.value === 'en' ? en : de);
   const open = portalOpen(store);
-  const hits = new Map(); // portal id -> times of page loads in the last hour
+  const hits = new Map(); // portal id -> times of page loads and portal searches in the last hour
   let current = null;
 
   const log = (s, who, text) => { s.log.push({ at: new Date().toISOString(), who, text: String(text).slice(0, 300) }); if (s.log.length > 30) s.log.shift(); };
@@ -33,12 +35,18 @@ export function createSessions(ctx, browser, { sleep = (ms) => new Promise((r) =
   const blocked = (s) => { if (s.mode === 'agent') stop(s, 'waiting', say('Captcha oder Sperre – ich höre hier auf. Du kannst selbst weitermachen oder schließen.', 'Captcha or block – I stop here. You can carry on yourself or close it.')); };
 
   // Every navigation of the main page: robots.txt for the AI's, the hourly limit of a portal for everyone's.
-  async function guard(s, url) {
+  // A redirect target was already requested by the browser: the AI is stopped too.
+  async function guard(s, url, redirect) {
     if (s.mode === 'agent' && !(aiAllows(url) && await robotsAllows(ctx.fetch, url))) {
       s.notes.push(`Opening ${url} is forbidden by robots.txt or the portal rules.`);
       log(s, 'agent', say(`robots.txt verbietet ${url}`, `robots.txt forbids ${url}`));
+      if (redirect) stop(s, 'waiting', say('Eine Weiterleitung führte auf eine verbotene Seite – ich höre hier auf.', 'A redirect led to a forbidden page – I stop here.'));
       return false;
     }
+    return limit(s, url);
+  }
+  // The hourly limit of a portal; also counts its searches posted by script (JSF/AJAX), not only page loads.
+  function limit(s, url) {
     const portal = portalFor(new URL(url).hostname);
     if (portal) {
       const times = (hits.get(portal.id) ?? []).filter((at) => at > Date.now() - HOUR);
@@ -88,7 +96,7 @@ export function createSessions(ctx, browser, { sleep = (ms) => new Promise((r) =
         log(s, 'agent', s.message);
         return false;
       }
-      if (a.action === 'type' && (!['input', 'textarea'].includes(el.kind) || !TEXT_TYPES.includes(el.type) || /^(cc-|current-password|new-password)/.test(el.autocomplete) || NO_TYPE.test(`${el.autocomplete} ${el.name} ${el.label}`))) {
+      if (a.action === 'type' && (el.kind !== 'input' || !TEXT_TYPES.includes(el.type) || /^(cc-|current-password|new-password)/.test(el.autocomplete) || NO_TYPE.test(`${el.autocomplete} ${el.name} ${el.label}`))) {
         s.notes.push(`Control ${a.id} must not be typed into.`);
         log(s, 'agent', say(`Feld „${el.label}“ wird nicht ausgefüllt`, `Field "${el.label}" is not filled in`));
         return true;
@@ -102,7 +110,7 @@ export function createSessions(ctx, browser, { sleep = (ms) => new Promise((r) =
       if (a.action === 'goto') await s.driver.goto(a.url);
       else if (a.action === 'back') await s.driver.back();
       else if (a.action === 'click') await s.driver.click(a.id);
-      else await s.driver.type(a.id, String(a.text).slice(0, 100), a.enter === true);
+      else await s.driver.type(a.id, String(a.text).slice(0, 100), a.enter === true && mayEnter(el));
     } catch { s.notes.push('That action did not work.'); }
     return true;
   }
@@ -140,7 +148,7 @@ export function createSessions(ctx, browser, { sleep = (ms) => new Promise((r) =
     async start(task, url, more = {}) {
       if (current) await close(current);
       const s = { ...more, id: randomUUID(), task, mode: more.handOver ? 'waiting' : 'agent', message: more.handOver ?? '', log: [], found: [], hint: '', notes: [], token: 0, navs: 0, seen: Date.now(), frame: null, frameAt: 0 };
-      s.driver = await browser.session({ open, guard: (u) => guard(s, u), blocked: () => blocked(s) });
+      s.driver = await browser.session({ open, guard: (u, redirect) => guard(s, u, redirect), count: (u) => limit(s, u), blocked: () => blocked(s) });
       current = s;
       s.driver.goto(url).catch(() => {}).then(() => s.mode === 'agent' && run(s)); // the loop reads the page once it has loaded; a captcha on the start page already stopped it
       return s;

@@ -75,6 +75,42 @@ test('hard rules: no password, mail or apply, no private address, no unknown con
   assert.match(ai.prompts[1].prompt, /must not be typed into/);
 });
 
+test('hard rules: send, subscribe and free-text boxes are the person\'s; Enter only in searches', async () => {
+  const form = { title: 'F', text: '', elements: [
+    { id: 1, kind: 'button', type: '', autocomplete: '', name: '', label: 'Nachricht absenden' }, { id: 2, kind: 'button', type: '', autocomplete: '', name: '', label: 'Subscribe' },
+    { id: 3, kind: 'button', type: '', autocomplete: '', name: '', label: 'Zum Newsletter' }, { id: 4, kind: 'textarea', type: '', autocomplete: '', name: '', label: 'Nachricht' },
+    input(5, 'Suche', { textarea: true }), input(6, 'Suche', { type: 'search', textarea: true }), input(7, 'Ort') ] };
+  const { sessions, browser, ai } = setup({ [A]: form }, [
+    { action: 'click', id: 1 }, { action: 'type', id: 4, text: 'x' }, { action: 'type', id: 5, text: 'a', enter: true },
+    { action: 'type', id: 6, text: 'b', enter: true }, { action: 'type', id: 7, text: 'c', enter: true }, { action: 'done' }]);
+  const s = await sessions.start('Task', A);
+  assert.equal(await settled(s, 'done', 'error', 'waiting'), 'waiting'); // the first click is refused
+  assert.match(s.message, /absenden/);
+  for (const label of ['Subscribe', 'Zum Newsletter']) assert.match(label, /\bsubscri|newsletter/i);
+  const again = setup({ [A]: form }, [{ action: 'click', id: 2 }]), s2 = await again.sessions.start('T', A);
+  assert.equal(await settled(s2, 'waiting', 'done'), 'waiting');
+  const third = setup({ [A]: form }, [{ action: 'click', id: 3 }]), s3 = await third.sessions.start('T', A);
+  assert.equal(await settled(s3, 'waiting', 'done'), 'waiting');
+  const typing = setup({ [A]: form }, [{ action: 'type', id: 4, text: 'x' }, { action: 'type', id: 5, text: 'a', enter: true },
+    { action: 'type', id: 6, text: 'b', enter: true }, { action: 'type', id: 7, text: 'c', enter: true }, { action: 'done' }]);
+  const s4 = await typing.sessions.start('T', A);
+  assert.equal(await settled(s4, 'done', 'error', 'waiting'), 'done');
+  assert.deepEqual(typing.browser.calls.filter((c) => c[0] === 'type'), [['type', 5, 'a', false], ['type', 6, 'b', true], ['type', 7, 'c', true]]);
+});
+
+test('a redirect to a forbidden page stops the AI; scripted portal searches count per hour', async () => {
+  const fetch = async () => ({ status: 200, text: () => 'User-agent: *\nDisallow: /private' });
+  const { sessions, browser } = setup({}, [() => new Promise(() => {})], { fetch, settings: { 'portal.handelsregister': '1' } });
+  const s = await sessions.start('Task', 'https://8.8.8.8/');
+  const { guard, count } = browser.made[0].hooks;
+  assert.equal(await guard('https://8.8.8.8/private/x', true), false);
+  assert.equal(s.mode, 'waiting');
+  assert.match(s.message, /Weiterleitung/);
+  for (let i = 0; i < 50; i++) assert.equal(await count('https://www.handelsregister.de/ajax'), true);
+  assert.equal(await count('https://www.handelsregister.de/ajax'), false);
+  assert.equal(await count('https://8.8.8.8/other'), true);
+});
+
 test('robots.txt forbids the AI, not the person; the AI learns why', async () => {
   const secret = 'https://8.8.8.8/private/job';
   const fetch = async () => ({ status: 200, text: () => 'User-agent: *\nDisallow: /private' });
