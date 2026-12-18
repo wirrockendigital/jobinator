@@ -71,7 +71,7 @@ test('subscribed events arrive in order with small payloads and a valid signatur
   await s.ok('PATCH', `/applications/${app.id}`, { status: 'sent' });
   await s.ok('PATCH', `/applications/${app.id}`, { notes: 'geheimer Volltext' });
   await s.ok('POST', '/tasks', { title: 'keine Aufgabe für n8n' });
-  const gone = await s.ok('POST', '/tasks', { title: 'abgesagt', kind: 'appointment' });
+  const gone = await s.ok('POST', '/tasks', { title: 'abgesagt', kind: 'appointment', due_at: '2027-01-04T09:00' });
   await s.call('DELETE', `/api/v1/tasks/${gone.id}`);
   const meeting = await s.ok('POST', '/tasks', { application_id: app.id, title: 'Gespräch', kind: 'appointment', due_at: '2027-01-05T10:00' });
   await s.run();
@@ -79,6 +79,7 @@ test('subscribed events arrive in order with small payloads and a valid signatur
     ['application.created', { id: second.id, company_id: company.id, job_id: null, status: 'new' }],
     ['application.status', { application_id: app.id, from: 'new', to: 'sent' }],
     ['appointment.saved', { id: meeting.id, application_id: app.id, due_at: '2027-01-05T10:00' }],
+    ['application.status', { application_id: app.id, from: 'sent', to: 'interview' }], // the appointment moved it on
   ]);
   for (const request of s.sent) {
     assert.equal(request.url, URL_);
@@ -89,7 +90,7 @@ test('subscribed events arrive in order with small payloads and a valid signatur
     assert.equal(request.headers['x-jobinator-signature'], `sha256=${createHmac('sha256', secret).update(request.body).digest('hex')}`);
   }
   await s.run();
-  assert.equal(s.sent.length, 3);
+  assert.equal(s.sent.length, 4);
   assert.ok(other.secret !== secret);
 });
 

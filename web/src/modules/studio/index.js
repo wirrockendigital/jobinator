@@ -5,8 +5,8 @@ import Studio from './Studio.vue';
 export default {
   id: 'studio',
   views: [
-    { id: 'templates', area: 'applications', component: Templates },
-    { id: 'attachments', area: 'applications', component: Attachments },
+    { id: 'templates', area: 'docs', component: Templates },
+    { id: 'attachments', area: 'docs', component: Attachments },
     // per application, opened from the application page: #/mappe/<applicationId>
     { id: 'mappe', area: 'applications', component: Studio, hidden: true },
   ],

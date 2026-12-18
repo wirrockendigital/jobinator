@@ -82,7 +82,7 @@ function remove(account) {
 <template>
   <h1>{{ t('accounts') }}</h1>
   <p class="mut">{{ t('mailAccountHint') }}</p>
-  <div class="row">
+  <div class="row grid">
     <section v-if="accounts.length" class="card">
       <h3>{{ t('mailSavedAccounts') }}</h3>
       <div v-for="account in accounts" :key="account.id" class="new">

@@ -1,2 +1,3 @@
-// The view shown now may veto leaving it (unsaved work). App.vue asks on every address change.
-export const guard = { ok: () => true };
+// Views with unsaved work register a check; App.vue asks them all on every address change.
+// A check returns false to refuse leaving (and may ask the person first).
+export const guard = { checks: new Set(), ok() { return [...this.checks].every((check) => check()); } };

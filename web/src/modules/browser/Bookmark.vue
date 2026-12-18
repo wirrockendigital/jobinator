@@ -2,6 +2,7 @@
 import { onMounted, onUnmounted, reactive, ref } from 'vue';
 import { api } from '../../api.js';
 import { t } from '../../i18n.js';
+import Segmented from '../../Segmented.vue';
 
 // "#/bookmark/?u=…&t=…": the fallback if the page cut the connection between the windows
 const props = defineProps({ arg: { type: String, default: '' } });
@@ -63,7 +64,7 @@ async function take() {
         <label>{{ t('browserTitle') }} <input v-model="form.title" required pattern=".*\S.*" maxlength="500" /></label>
         <label>{{ t('browserCompany') }} <input v-model="form.company_name" maxlength="500" /></label>
         <label>{{ t('browserLocation') }} <input v-model="form.location" maxlength="500" /></label>
-        <label>{{ t('browserRemote') }} <select v-model="form.remote"><option value="">{{ t('browserUnspecified') }}</option><option value="onsite">{{ t('browserOnsite') }}</option><option value="hybrid">Hybrid</option><option value="remote">Remote</option></select></label>
+        <Segmented v-model="form.remote" :label="t('browserRemote')" :options="[{ value: '', label: t('browserUnspecified') }, { value: 'onsite', label: t('browserOnsite') }, { value: 'hybrid', label: 'Hybrid' }, { value: 'remote', label: 'Remote' }]" />
         <label>{{ t('bookmarkSalary') }} <input v-model="form.salary" maxlength="500" /></label>
         <label>{{ t('bookmarkDate') }} <input v-model="form.posted_at" maxlength="50" /></label>
         <label>{{ t('browserDescription') }} <textarea v-model="form.description" maxlength="20000" rows="12" /></label>

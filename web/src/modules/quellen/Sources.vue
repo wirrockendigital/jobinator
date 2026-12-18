@@ -2,6 +2,7 @@
 import { onMounted, reactive, ref } from 'vue';
 import { api } from '../../api.js';
 import { lang, t } from '../../i18n.js';
+import ListState from '../../ListState.vue';
 
 defineOptions({ inheritAttrs: false });
 
@@ -11,7 +12,7 @@ const forms = reactive({ sites: empty('sites'), ba: empty('ba') });
 const entries = reactive({ sites: [], ba: [] });
 const editing = reactive({ sites: null, ba: null });
 const busy = ref(false), error = ref(''), message = ref('');
-const alerts = ref([]);
+const alerts = ref(null);
 const path = (type, id) => `/quellen/${type}${id ? `/${id}` : ''}`;
 const kinds = { personio: 'Personio', greenhouse: 'Greenhouse', lever: 'Lever', smartrecruiters: 'SmartRecruiters', recruitee: 'Recruitee', jsonld: 'JSON-LD' };
 const formatRun = (iso) => new Date(iso).toLocaleString(lang.value === 'de' ? 'de-DE' : 'en-GB', { dateStyle: 'short', timeStyle: 'short' });
@@ -22,7 +23,7 @@ async function action(fn) {
   error.value = '';
   message.value = '';
   try { await fn(); }
-  catch (e) { error.value = t(e.message) === e.message ? 'sourceError' : e.message; }
+  catch (e) { error.value = e.text; }
   finally { busy.value = false; }
 }
 const load = async (type) => { entries[type] = await api(path(type)); };
@@ -63,9 +64,9 @@ function remove(type, item) {
 
 <template>
   <h1>{{ t('sources') }}</h1>
-  <p v-if="error" role="alert">{{ t(error) }}</p>
+  <p v-if="error" role="alert">{{ error }}</p>
   <p v-if="message" role="status">{{ message }}</p>
-  <div class="row">
+  <div class="row grid">
     <section v-for="(heading, type) in headings" :key="type" class="card">
       <h3>{{ t(heading) }}</h3>
       <form @submit.prevent="save(type)">
@@ -102,7 +103,7 @@ function remove(type, item) {
     <h3>{{ t('sourceAlerts') }}</h3>
     <p class="mut">{{ t('sourceAlertsHint') }}</p>
     <h4>{{ t('sourceEvaluatedAlerts') }}</h4>
-    <p v-if="!alerts.length" class="mut">{{ t('empty') }}</p>
+    <ListState :list="alerts" :text="t('noAlerts')" :failed="!!error" />
     <article v-for="item in alerts" :key="item.id" class="source-entry">
       <b>{{ item.subject || '–' }}</b>
       <div class="mut">{{ item.received_at ? formatRun(item.received_at) : '–' }} · {{ item.from_address }} · {{ t('sourceFound') }}: {{ item.found }}</div>

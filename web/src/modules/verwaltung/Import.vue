@@ -12,9 +12,10 @@ async function upload() {
   message.value = '';
   try {
     const r = await api('/verwaltung/import', { method: 'POST', body: file.value.files[0], type: 'application/octet-stream' });
-    message.value = `${r.created} / ${r.duplicates} / ${r.skipped.length} ${t('importResult')}`;
+    const counts = { created: r.created, duplicates: r.duplicates, skipped: r.skipped.length };
+    message.value = t('importDone').replace(/\{(\w+)\}/g, (_, k) => counts[k]);
   } catch (e) {
-    message.value = e.message;
+    message.value = e.text;
   }
   busy.value = false;
 }
@@ -24,8 +25,10 @@ async function upload() {
   <h1>{{ t('import') }}</h1>
   <form class="card" @submit.prevent="upload">
     <p>{{ t('importHint') }}</p>
-    <input ref="file" type="file" accept=".xlsx" required :aria-label="t('import')" />
-    <button class="p" :disabled="busy">{{ t('import') }}</button>
+    <div class="inline">
+      <input ref="file" type="file" accept=".xlsx" required :aria-label="t('import')" />
+      <button class="p" :disabled="busy">{{ t('import') }}</button>
+    </div>
     <p role="status">{{ message }}</p>
   </form>
 </template>

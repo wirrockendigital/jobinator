@@ -2,6 +2,7 @@
 import { onMounted, ref } from 'vue';
 import { api } from '../../api.js';
 import { t } from '../../i18n.js';
+import Segmented from '../../Segmented.vue';
 
 const fields = ['keywords', 'locations', 'contract', 'ko', 'excluded_companies'];
 const empty = () => ({ name: '', active: true, keywords: '', locations: '', contract: '', ko: '', excluded_companies: '', remote: 'any', salary_min: null, radius_km: null, wishes: '' });
@@ -11,7 +12,7 @@ const profiles = ref([]);
 const error = ref('');
 const busy = ref(false);
 const load = async () => { profiles.value = await api('/radar/profiles'); };
-onMounted(() => load().catch(() => { error.value = t('radarError'); }));
+onMounted(() => load().catch((e) => { error.value = e.text; }));
 function edit(p) {
   editing.value = p?.id ?? null;
   form.value = p ? { ...p, ...Object.fromEntries(fields.map((k) => [k, p[k].join(', ')])),
@@ -24,8 +25,8 @@ async function run(action) {
   try {
     await action();
     await load();
-  } catch {
-    error.value = t('radarError');
+  } catch (e) {
+    error.value = e.text;
   } finally {
     busy.value = false;
   }
@@ -57,7 +58,7 @@ function remove(p) {
   <div>
     <h1>{{ t('profiles') }}</h1>
     <p v-if="error" role="alert">{{ error }}</p>
-    <div class="row">
+    <div class="row grid">
       <section v-if="profiles.length" class="card">
         <div v-for="p in profiles" :key="p.id" class="new">
           <b>{{ p.name }}</b> <span class="mut">{{ t(p.active ? 'radarActive' : 'radarInactive') }}</span>
@@ -68,8 +69,11 @@ function remove(p) {
         <h3>{{ t(editing ? 'radarEditProfile' : 'radarNewProfile') }}</h3>
         <label>{{ t('name') }} <input v-model.trim="form.name" required maxlength="500" /></label>
         <label><input v-model="form.active" type="checkbox" /> {{ t('radarActive') }}</label>
-        <label v-for="field in fields" :key="field">{{ t(`radarField_${field}`) }} <input v-model="form[field]" :placeholder="t('radarComma')" /></label>
-        <label>{{ t('radarRemote') }} <select v-model="form.remote"><option v-for="v in ['any', 'onsite', 'hybrid', 'remote']" :key="v" :value="v">{{ t(`radarRemote_${v}`) }}</option></select></label>
+        <template v-for="field in fields" :key="field">
+          <label>{{ t(`radarField_${field}`) }} <input v-model="form[field]" :placeholder="t('radarComma')" /></label>
+          <small v-if="field === 'ko'" class="mut">{{ t('koHint') }}</small>
+        </template>
+        <Segmented v-model="form.remote" :label="t('radarRemote')" :options="['any', 'onsite', 'hybrid', 'remote'].map((value) => ({ value, label: t(`radarRemote_${value}`) }))" />
         <label>{{ t('radarRadius') }} <input v-model.number="form.radius_km" type="number" min="0" step="any" /></label>
         <label>{{ t('radarSalary') }} <input v-model.number="form.salary_min" type="number" min="0" step="any" /></label>
         <label>{{ t('radarWishes') }} <textarea v-model="form.wishes" /></label>

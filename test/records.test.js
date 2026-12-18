@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { start, signedIn } from './helpers.js';
+import { today } from '../server/records.js';
 
 const changes = (dataDir, id) => {
   const db = new DatabaseSync(`${dataDir}/jobinator.sqlite`);
@@ -64,12 +65,13 @@ test('a status change writes a history event, Wiedervorlage can be set and clear
   const { app } = await application(call);
   const changed = await call('PATCH', `/api/v1/applications/${app.id}`, { status: 'sent' });
   assert.match(changed.body.applied_at, /^\d{4}-\d{2}-\d{2}$/);
+  assert.equal(changed.body.follow_up_at, today(7), 'sent without a follow-up date: a week from now');
   const events = (await call('GET', `/api/v1/events?application_id=${app.id}`)).body;
   assert.deepEqual(events.map((e) => [e.type, e.from_status, e.to_status]), [['status', null, 'new'], ['status', 'new', 'sent']]);
 
   assert.equal((await call('PATCH', `/api/v1/applications/${app.id}`, { follow_up_at: '2000-01-02' })).body.follow_up_at, '2000-01-02');
   assert.equal((await call('GET', '/api/v1/verwaltung/today')).body.followups.length, 1);
-  assert.equal((await call('GET', '/api/v1/verwaltung/calendar?month=2000-01')).body.length, 1);
+  assert.equal((await call('GET', '/api/v1/verwaltung/calendar?from=2000-01-01&to=2000-01-31')).body.length, 1);
   assert.equal((await call('GET', '/api/v1/verwaltung/evidence')).body.length, 1);
   assert.deepEqual((await call('GET', '/api/v1/verwaltung/stats')).body, { total: 1, by_status: { sent: 1 } });
   assert.equal((await call('PATCH', `/api/v1/applications/${app.id}`, { follow_up_at: null })).body.follow_up_at, null);

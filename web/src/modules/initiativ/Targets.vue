@@ -2,6 +2,8 @@
 import { onMounted, ref } from 'vue';
 import { api } from '../../api.js';
 import { t } from '../../i18n.js';
+import Picker from '../../Picker.vue';
+import ListState from '../../ListState.vue';
 
 const status = ref('new');
 const targets = ref(null);
@@ -16,7 +18,7 @@ async function run(action, tab = status.value) {
     if (action) await action();
     targets.value = await api(`/initiativ/targets?status=${tab}`);
     status.value = tab;
-  } catch { error.value = t('initiativError'); }
+  } catch (e) { error.value = e.text; }
   finally { busy.value = false; }
 }
 onMounted(() => run());
@@ -45,18 +47,15 @@ function safeLink(value) {
       <button v-for="tab in tabs" :key="tab" :class="{ on: status === tab }" :aria-pressed="status === tab" :disabled="busy" @click="run(null, tab)">{{ t(`initiativ_${tab}`) }}</button>
     </nav>
     <p v-if="error" role="alert">{{ error }}</p>
-    <p v-if="targets?.length === 0" class="mut">{{ t('empty') }}</p>
+    <ListState :list="targets" :text="t('noTargets')" :failed="!!error"><a class="btn" href="#/scout">{{ t('scout') }}</a></ListState>
     <article v-for="target in targets" :key="target.id" class="card">
       <h3>{{ target.company_name }}</h3>
       <p v-if="safeLink(target.website)"><a :href="safeLink(target.website)" target="_blank" rel="noopener noreferrer">{{ target.website }}</a></p>
       <p v-if="target.reason">{{ target.reason }}</p>
       <ul v-if="target.occasions.length"><li v-for="(occasion, i) in target.occasions" :key="i">{{ occasion.text }} <a v-if="safeLink(occasion.url)" :href="safeLink(occasion.url)" target="_blank" rel="noopener noreferrer">{{ t('source') }}</a></li></ul>
-      <label>{{ t('initiativContact') }}
-        <select :value="target.contact_id || ''" :disabled="busy || !!target.application_id" @change="patch(target, { contact_id: $event.target.value || null, notes: target.notes })">
-          <option value="">{{ t('initiativNoContact') }}</option>
-          <option v-for="contact in target.contacts" :key="contact.id" :value="contact.id">{{ [contact.name, contact.role].filter(Boolean).join(' · ') }}</option>
-        </select>
-      </label>
+      <Picker :model-value="target.contact_id || ''" :label="t('initiativContact')" :disabled="busy || !!target.application_id"
+        :options="[{ value: '', label: t('initiativNoContact') }, ...target.contacts.map((c) => ({ value: c.id, label: c.name, sub: c.role }))]"
+        @change="patch(target, { contact_id: $event || null, notes: target.notes })" />
       <form v-if="!target.application_id" @submit.prevent="patch(target, { notes: target.notes })">
         <label>{{ t('notes') }} <textarea v-model="target.notes" maxlength="20000" /></label>
         <button :disabled="busy">{{ t('save') }}</button>

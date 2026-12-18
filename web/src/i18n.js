@@ -1,7 +1,22 @@
 import { ref } from 'vue';
+import { errorText, fileSize } from './errors.js';
 
 export const lang = ref(navigator.language.startsWith('de') ? 'de' : 'en');
 export const STATUSES = ['new', 'interesting', 'in_progress', 'ready', 'sent', 'reply', 'interview', 'offer', 'accepted', 'rejected', 'discarded'];
+
+// The status groups: list filter chips and label colours (.g-<id> in style.css).
+export const STATUS_GROUPS = [
+  { id: 'work', label: 'groupWork', statuses: ['new', 'interesting', 'in_progress', 'ready'] },
+  { id: 'sent', label: 'sent', statuses: ['sent'] },
+  { id: 'talk', label: 'groupTalk', statuses: ['reply', 'interview', 'offer'] },
+  { id: 'done', label: 'groupDone', statuses: ['accepted', 'rejected', 'discarded'] },
+];
+export const groupOf = (status) => STATUS_GROUPS.find((g) => g.statuses.includes(status))?.id;
+// the common next step; none once the application is closed
+export const nextStatus = (status) => {
+  const i = STATUSES.indexOf(status);
+  return i < STATUSES.indexOf('accepted') ? STATUSES[i + 1] : null;
+};
 
 // key: [de, en]
 const WORDS = {
@@ -14,10 +29,10 @@ const WORDS = {
   sent: ['Gesendet', 'Sent'], reply: ['Antwort', 'Reply'], interview: ['Gespräch', 'Interview'], offer: ['Angebot', 'Offer'],
   accepted: ['Zusage', 'Accepted'], rejected: ['Absage', 'Rejected'], discarded: ['Verworfen', 'Discarded'],
   morning: ['Guten Morgen', 'Good morning'], afternoon: ['Guten Tag', 'Good afternoon'], evening: ['Guten Abend', 'Good evening'],
-  todo: ['Zu erledigen', 'To do'], open: ['Öffnen', 'Open'], imported: ['Bewerbungen importiert', 'applications imported'],
+  todo: ['Zu erledigen', 'To do'], open: ['Öffnen', 'Open'], imported: ['Bewerbungen importiert', 'applications imported'], importedOne: ['Bewerbung importiert', 'application imported'],
   overview: ['Übersicht', 'Overview'], closing: ['Abschluss', 'Closed'], waiting: ['Seit 14 Tagen ohne Antwort', 'No reply for 14 days'],
   today: ['Heute', 'Today'], applications: ['Bewerbungen', 'Applications'], settings: ['Einstellungen', 'Settings'], areas: ['Bereiche', 'Areas'],
-  pipeline: ['Pipeline', 'Pipeline'], table: ['Tabelle', 'Table'], calendar: ['Kalender', 'Calendar'], evidence: ['Nachweisliste', 'Evidence list'],
+  pipeline: ['Pipeline', 'Pipeline'], table: ['Liste', 'List'], calendar: ['Kalender', 'Calendar'], evidence: ['Nachweisliste', 'Evidence list'],
   stats: ['Auswertung', 'Statistics'], import: ['Import', 'Import'], application: ['Bewerbung', 'Application'],
   company: ['Firma', 'Company'], job: ['Stelle', 'Job'], status: ['Status', 'Status'], followUp: ['Wiedervorlage', 'Follow-up'],
   source: ['Quelle', 'Source'], appliedAt: ['Beworben am', 'Applied on'], notes: ['Notizen', 'Notes'], contacts: ['Kontakte', 'Contacts'],
@@ -34,6 +49,8 @@ const WORDS = {
   totp: ['6-stelliger Code', '6-digit code'], login: ['Anmelden', 'Log in'], logout: ['Abmelden', 'Log out'], next_: ['Weiter', 'Continue'],
   scan: ['Mit einer Authenticator-App scannen, dann den Code eingeben.', 'Scan with an authenticator app, then enter the code.'],
   secretKey: ['Oder Schlüssel abtippen', 'Or type the key'],
+  appQrAlt: ['QR-Code der App-Adresse', 'QR code of the app address'],
+  appQrHint: ['Mit dem Handy scannen, anmelden, dann im Teilen-Menü „Zum Home-Bildschirm“.', 'Scan with your phone, sign in, then choose “Add to Home Screen” in the share menu.'],
   language: ['Sprache', 'Language'], appUrl: ['Adresse der App', 'App address'], modules: ['Module', 'Modules'], verwaltung: ['Verwaltung', 'Management'],
   apiKeys: ['API-Schlüssel', 'API keys'], keyName: ['Name des Geräts oder Programms', 'Device or program name'], create: ['Erstellen', 'Create'],
   revoke: ['Sperren', 'Revoke'], keyOnce: ['Jetzt kopieren, der Schlüssel wird nur einmal gezeigt:', 'Copy it now, the key is shown only once:'],
@@ -50,7 +67,60 @@ const WORDS = {
   downloaded: ['Als Download gespeichert, das Dokument bleibt unverändert:', 'Saved as a download, the document is unchanged:'],
   leaveUnsaved: ['Ungespeicherte Änderungen verwerfen?', 'Discard unsaved changes?'],
   locked: ['Zu viele Fehlversuche. 15 Minuten gesperrt.', 'Too many attempts. Locked for 15 minutes.'],
-  wrong: ['Das war falsch.', 'That was wrong.'],
+  wrong: ['Passwort oder Code stimmt nicht. Bitte noch einmal versuchen.', 'Password or code is wrong. Please try again.'],
+  // navigation, top bar, lists
+  find: ['Suchen', 'Search'], findApplications: ['Bewerbungen suchen (Firma, Stelle, Person)', 'Search applications (company, job, person)'],
+  noHits: ['Keine Treffer.', 'No results.'], captureJob: ['Stelle erfassen', 'Capture a job'], loading: ['Lädt …', 'Loading …'], more: ['Mehr', 'More'],
+  nav_today: ['Heute', 'Today'], nav_applications: ['Bewerbungen', 'Applications'], nav_find: ['Stellen finden', 'Find jobs'],
+  nav_docs: ['Unterlagen', 'Documents'], nav_mail: ['Postfach', 'Mailbox'], nav_settings: ['Einstellungen', 'Settings'], nav_findShort: ['Stellen', 'Jobs'],
+  groupWork: ['In Arbeit', 'In progress'], groupTalk: ['Im Gespräch', 'In talks'], groupDone: ['Abgeschlossen', 'Closed'],
+  createdAs: ['Angelegt:', 'Created:'],
+  noApplications: ['Noch keine Bewerbung.', 'No application yet.'], noneHere: ['In diesem Reiter ist nichts.', 'Nothing in this tab.'],
+  showAll: ['Alle zeigen', 'Show all'], toList: ['Zur Liste', 'Go to the list'],
+  noEvents: ['In diesem Monat steht nichts an. Wiedervorlagen und Termine legst du in einer Bewerbung an.', 'Nothing this month. Add follow-ups and appointments in an application.'],
+  noEvidence: ['Noch nichts gesendet. Hier erscheint jede Bewerbung mit dem Datum „Beworben am“.', 'Nothing sent yet. Every application with an “applied on” date appears here.'],
+  noFinds: ['Hier ist noch kein Fund. Lege fest, wonach Jobinator suchen soll.', 'No finds here yet. Tell Jobinator what to look for.'],
+  noSuggestions: ['Hier ist noch kein Vorschlag. Starte oben eine Suche oder lege eine Vorgabe an.', 'No suggestion here yet. Start a search above or add a profile.'],
+  noTargets: ['Hier ist noch keine Zielfirma. Lege oben eine an oder lass den Scout suchen.', 'No target company here yet. Add one above or let the scout search.'],
+  noMails: ['Keine Mail ohne Bewerbung.', 'No unassigned mail.'], noThread: ['Noch keine Mail zu dieser Bewerbung. Ziehe unten eine .eml hinein.', 'No mail for this application yet. Drop an .eml below.'],
+  noTemplates: ['Noch keine Vorlage.', 'No template yet.'], noAttachments: ['Noch keine Anlage, zum Beispiel Zeugnisse oder Zertifikate.', 'No attachment yet, such as references or certificates.'],
+  chooseFiles: ['Dateien auswählen', 'Choose files'], noHooks: ['Noch kein Webhook.', 'No webhook yet.'], noLinks: ['Noch kein Kurzlink. Lege oben den ersten an.', 'No short link yet. Create the first one above.'],
+  noClicks: ['Noch keine Klicks.', 'No clicks yet.'], noAlerts: ['Noch keine Alarm-Mail ausgewertet.', 'No job alert processed yet.'],
+  noProofs: ['Noch kein Beleg. Trage unten den ersten ein.', 'No evidence yet. Add the first one below.'],
+  mailNoAccountFetch: ['Noch kein Mailkonto eingerichtet, abrufen geht nicht.', 'No mail account yet, so nothing can be fetched.'],
+  mailSuggestion: ['Passt wahrscheinlich zu', 'Probably belongs to'], mailSearchApplication: ['Andere Bewerbung suchen (Firma, Stelle)', 'Find an application (company, job)'],
+  importDone: ['{created} neu angelegt, {duplicates} schon vorhanden, {skipped} ohne Firma übersprungen.', '{created} created, {duplicates} already there, {skipped} skipped without a company.'],
+  // today: work list and start list
+  waitingOne: ['1 Ding wartet auf dich.', '1 thing is waiting for you.'], waitingMany: ['{n} Dinge warten auf dich.', '{n} things are waiting for you.'],
+  allDone: ['Alles erledigt.', 'All done.'], startList: ['So geht es los', 'Getting started'], stepDone: ['erledigt', 'done'],
+  setup_profile: ['Profil ausfüllen', 'Fill in your profile'], setup_mail: ['Mailkonto einrichten', 'Set up a mail account'], setup_first: ['Erste Bewerbung oder Suchprofil anlegen', 'Add a first application or search profile'],
+  row_finds: ['Neue Stellen prüfen', 'Check new jobs'], row_suggestions: ['Firmen-Vorschläge', 'Company suggestions'], row_ready: ['Bereit zum Senden', 'Ready to send'],
+  row_drafts: ['Unterlagen in Arbeit', 'Documents in progress'], row_due: ['Heute fällig', 'Due today'], row_followup: ['Nachfassen', 'Follow up'],
+  row_mail: ['Mail zuordnen', 'Assign mail'], row_meetings: ['Gespräch vorbereiten', 'Prepare interview'],
+  review: ['Prüfen', 'Review'], andMore: ['und {n} weitere', 'and {n} more'], moreEntry: ['weiterer Eintrag', 'more entry'], moreEntries: ['weitere Einträge', 'more entries'],
+  // one application: timeline and next step
+  steps: ['Weg der Bewerbung', 'Application steps'], s_stelle: ['Stelle', 'Job'], s_unterlagen: ['Unterlagen', 'Documents'], s_mappe: ['Mappe', 'Folder'], s_senden: ['Senden', 'Send'], s_antwort: ['Antwort', 'Reply'], s_gespraech: ['Gespräch', 'Interview'], s_ergebnis: ['Ergebnis', 'Outcome'],
+  now: ['jetzt', 'now'], todoStep: ['offen', 'open'], nextUp: ['Nächster Schritt', 'Next step'],
+  n_draft: ['Anschreiben entwerfen', 'Draft the cover letter'], n_mappe: ['Mappe erstellen', 'Build the folder'], n_send: ['Zur Vorschau und senden', 'Preview and send'],
+  n_setFollowUp: ['Wiedervorlage setzen', 'Set a follow-up'], n_followUp: ['Nachfassen', 'Follow up'], n_wait: ['Antwort ansehen', 'View replies'], n_waitText: ['Wiedervorlage am {date}.', 'Follow-up on {date}.'],
+  n_appointment: ['Termin eintragen', 'Add the appointment'], n_prepare: ['Gespräch vorbereiten', 'Prepare the interview'], n_outcome: ['Ergebnis eintragen', 'Record the outcome'],
+  n_offer: ['Angebot entscheiden', 'Decide on the offer'], n_closed: ['Notiz ergänzen', 'Add a note'], n_job: ['Stelle prüfen', 'Check the job'],
+  outcome: ['Ergebnis', 'Outcome'], backToApplication: ['← Zurück zur Bewerbung', '← Back to the application'],
+  confirmDeleteNamed: ['„{name}“ löschen?', 'Delete “{name}”?'],
+  // explanations
+  advanced: ['Für Fortgeschrittene', 'Advanced'],
+  appUrlHint: ['Unter dieser Adresse erreichst du Jobinator auch vom Handy. Leer lassen, wenn du nur diesen Rechner nutzt.', 'The address you reach Jobinator at, also from your phone. Leave empty if you only use this computer.'],
+  modulesHint: ['Schalte ab, was du nicht brauchst. Es verschwindet aus den Menüs, die Daten bleiben.', 'Switch off what you do not need. It leaves the menus, the data stays.'],
+  apiKeysHint: ['Damit dürfen andere Programme (z. B. n8n) auf deine Daten zugreifen. Senden können sie nicht.', 'Lets other programs (such as n8n) access your data. They cannot send anything.'],
+  webSearchHint: ['Für den Firmen-Scout. SearXNG ist eine eigene Suchmaschine, die du selbst betreibst.', 'For the company scout. SearXNG is a search engine you host yourself.'],
+  aiOrderHint: ['Wer die Entwürfe schreibt. Der zweite springt ein, wenn der erste ausfällt.', 'Who writes the drafts. The second one steps in if the first fails.'],
+  litellmHint: ['LiteLLM ist ein eigener Dienst, der andere KI-Modelle anbindet. Ohne ihn bleiben diese Felder leer.', 'LiteLLM is a service of your own that connects other AI models. Leave these empty without it.'],
+  aiPersonalHint: ['Angehakt heißt: Diese KI darf dein Profil und Namen aus Bewerbungen lesen.', 'Ticked means this AI may read your profile and the names in applications.'],
+  koHint: ['Ausschlussbegriffe: Kommt eines dieser Wörter in der Anzeige vor, fällt die Stelle durch.', 'Deal breakers: a job ad containing one of these words is rejected.'],
+  uspHint: ['In ein, zwei Sätzen: Was kannst du, was andere nicht so mitbringen?', 'In a sentence or two: what do you offer that others do not?'],
+  shlinkHint: ['Shlink ist ein eigener Dienst für kurze Links. Damit siehst du, ob jemand deine Arbeitsprobe geöffnet hat.', 'Shlink is a short link service of your own. It shows whether someone opened your work sample.'],
+  emlHint: ['Eine .eml-Datei ist eine einzelne gespeicherte Mail aus deinem Mailprogramm.', 'An .eml file is a single mail saved from your mail program.'],
+  bookmarkPhone: ['Anleitung für iPhone/iPad und Code', 'Instructions for iPhone/iPad and code'],
   // module postfach: accounts and sending
   mailAccountHint: ['Nutze eine eigene Adresse nur für Bewerbungen und verwende ein App-Passwort.', 'Use a separate address for job applications and use an app password.'],
   mailSavedAccounts: ['Gespeicherte Konten', 'Saved accounts'], mailNewAccount: ['Neues Mailkonto', 'New mail account'],
@@ -72,7 +142,7 @@ const WORDS = {
   mailConfirmSelf: ['Hast du die Bewerbung selbst versendet?', 'Have you sent this application yourself?'],
   mailMarkSelf: ['Als selbst gesendet markieren', 'Mark as sent manually'], mailDownloadMappe: ['Mappe herunterladen', 'Download application PDF'],
   mailNoAccount: ['Kein Mailkonto eingerichtet. Du kannst die Bewerbung selbst verschicken.', 'No mail account is configured. You can send the application yourself.'],
-  mailNoMappe: ['Erstelle zuerst eine Mappe im Reiter „Dokumente“.', 'Build an application PDF in the Documents tab first.'],
+  mailNoMappe: ['Erstelle zuerst die Mappe im Schritt', 'Build the folder first in the step'],
   mailMappeUnfinal: ['Die Mappe ist noch nicht final. Beim Senden oder Markieren wird sie festgeschrieben.', 'The PDF is not final yet. Sending or marking it as sent finalizes it.'],
   mailDraftFailed: ['Die Mailvorschau konnte nicht geladen werden.', 'Could not load the email preview.'],
   mailSendFailed: ['Der Versand konnte nicht gespeichert werden. Lade den Mail-Reiter neu und prüfe den Status.', 'Could not save the send result. Reload the Mail tab and check the status.'],
@@ -151,7 +221,7 @@ const WORDS = {
   radarField_keywords: ['Suchbegriffe', 'Keywords'], radarField_locations: ['Orte', 'Locations'], radarField_contract: ['Vertragsarten', 'Contract types'], radarField_ko: ['K.-o.-Begriffe', 'Deal breakers'], radarField_excluded_companies: ['Ausgeschlossene Firmen', 'Excluded companies'], radarRemote: ['Arbeitsweise', 'Work arrangement'], radarRemote_any: ['Egal', 'Any'], radarRemote_onsite: ['Vor Ort', 'On site'], radarRemote_hybrid: ['Hybrid', 'Hybrid'], radarRemote_remote: ['Remote', 'Remote'], radarRadius: ['Umkreis in km', 'Radius in km'], radarSalary: ['Mindestgehalt', 'Minimum salary'], radarWishes: ['Wünsche', 'Wishes'],
   scoutNewProfile: ['Neue Scout-Vorgabe', 'New scout profile'], scoutEditProfile: ['Scout-Vorgabe ändern', 'Edit scout profile'],
   scoutProfile: ['Vorgabe', 'Profile'], scoutPlace: ['Ort', 'Place'], scoutOsmTags: ['OpenStreetMap-Kategorien', 'OpenStreetMap categories'],
-  scoutOsmHelp: ['Kategorien im Format Schlüssel=Wert, z. B. office=it für IT-Büros oder craft=* für alle Handwerksbetriebe.', 'Enter categories as key=value, e.g. office=it for IT offices or craft=* for all trades.'],
+  scoutOsmHelp: ['Welche Arten von Betrieben auf der freien Landkarte OpenStreetMap gesucht werden. Schreibweise Schlüssel=Wert: office=it sind IT-Büros, craft=* alle Handwerksbetriebe.', 'Which kinds of businesses to look for on the free map OpenStreetMap, written key=value: office=it are IT offices, craft=* all trades.'],
   scoutSize: ['Unternehmensgröße', 'Company size'], scoutExcluded: ['Ausschlüsse (Firmenname oder Domain)', 'Exclusions (company name or domain)'],
   scoutPerWeek: ['Vorschläge je Suchlauf', 'Suggestions per search'], scoutAutomatic: ['Wöchentlich suchen', 'Search weekly'],
   scoutRemoveConfirm: ['Scout-Vorgabe löschen?', 'Delete scout profile?'],
@@ -203,7 +273,7 @@ const WORDS = {
   mailImapLogoutFailed: ['Abmelden vom Postfach fehlgeschlagen.', 'Could not log out of the mailbox.'],
   mailImportFailed: ['.eml konnte nicht importiert werden.', 'Could not import .eml.'],
   mailAssignFailed: ['Mail konnte nicht zugeordnet werden.', 'Could not assign mail.'],
-  mtNone: ['Noch kein Termin. Lege ihn in der Übersicht unter „Aufgaben & Termine“ an.', 'No appointment yet. Add it in the overview under “Tasks & appointments”.'],
+  mtNone: ['Noch kein Termin.', 'No appointment yet.'],
   mtNoUpcoming: ['Keine kommenden Termine.', 'No upcoming appointments.'], mtMode: ['Art', 'Mode'], mt_onsite: ['Vor Ort', 'On site'], mt_video: ['Video', 'Video'], mt_phone: ['Telefon', 'Phone'],
   mtPlace: ['Ort oder Video-Link', 'Place or video link'], mtPeople: ['Personen', 'People'], mtPrep: ['Vorbereitung', 'Preparation'], mtPrepare: ['Vorbereitung erstellen', 'Create preparation'],
   mtCheck: ['Vorschlag der KI – bitte prüfen', 'AI suggestion – please check'], mtOverwrite: ['Die vorhandene Vorbereitung wird ersetzt. Weiter?', 'The existing preparation will be replaced. Continue?'],
@@ -288,12 +358,60 @@ const WORDS = {
   syncKind_verwaltung_imports: ['Import', 'Import'],
   mailConfirmOffline: ['Keine Verbindung zur Zentrale. Wurde diese Mail vielleicht schon von einem anderen Gerät gesendet? Trotzdem senden?', 'No connection to the hub. Might this email already have been sent from another device? Send anyway?'],
   mailNotSent: ['Nicht gesendet.', 'Not sent.'],
+  // application path: documents, folder, sending
+  optional: ['freiwillig', 'optional'], docNone: ['fehlt', 'missing'], docDraft: ['Entwurf', 'Draft'], docDone: ['fertig', 'ready'], edit_: ['Bearbeiten', 'Edit'],
+  fillInstead: ['oder aus Vorlage füllen', 'or fill from template'], refill: ['Aus Vorlage neu füllen', 'Fill from template again'], redraft: ['KI-Entwurf neu', 'New AI draft'],
+  toMappe: ['Weiter zur Mappe', 'On to the folder'], toSend: ['Weiter zum Senden', 'On to sending'], toLibrary: ['Zur Bibliothek', 'Open library'], topLeft: ['oben links', 'top left'],
+  checklist: ['Prüfliste', 'Checklist'], checkAccount: ['Mailkonto eingerichtet', 'Mail account set up'], checkTo: ['Empfänger', 'Recipient'],
+  checkMappe: ['Finale Mappe angehängt', 'Final folder attached'], checkLetter: ['Anschreiben fertig', 'Cover letter ready'],
+  checkOk: ['erledigt', 'done'], checkOpen: ['fehlt', 'open'], checkFix: ['Erledigen', 'Fix'], mailSendNow: ['Jetzt senden', 'Send now'],
+  followUpWeek: ['Wiedervorlage in 7 Tagen setzen', 'Set a follow-up in 7 days'], followUpSet: ['Wiedervorlage am', 'Follow-up on'],
+  followUpFailed: ['Die Wiedervorlage ließ sich nicht setzen.', 'Could not set the follow-up.'],
+  sendYourself: ['Du kannst die Bewerbung auch selbst verschicken.', 'You can also send the application yourself.'], ownSpot: ['Eigene Position', 'Custom position'],
+  // calendar view and module dav
+  cal_month: ['Monat', 'Month'], cal_week: ['Woche', 'Week'], cal_agenda: ['Agenda', 'Agenda'], calView: ['Ansicht', 'View'], calPrev: ['Zurück', 'Back'], calNext: ['Weiter', 'Forward'],
+  calNew: ['Neuer Eintrag', 'New entry'], calMore: ['weitere', 'more'], calAllDay: ['ganztags', 'all day'], calTime: ['Uhrzeit (optional)', 'Time (optional)'],
+  calApplication: ['Bewerbung (optional)', 'Application (optional)'], calNone: ['keine', 'none'], calMoveTo: ['Verschieben auf …', 'Move to …'], calMove: ['Verschieben', 'Move'],
+  calDone: ['Erledigt', 'Done'], calToApplication: ['Zur Bewerbung', 'To the application'], calEmpty: ['In diesem Monat steht nichts an.', 'Nothing this month.'],
+  dav: ['Kalender & Kontakte', 'Calendar & contacts'], davSettings: ['Kalender & Kontakte', 'Calendar & contacts'], syncKind_dav_settings: ['Kalender-Einstellung', 'Calendar setting'],
+  davHint: ['Termine, Aufgaben und Kontakte gehen von Jobinator in deinen Kalender und dein Adressbuch (z. B. Synology). Nur in diese Richtung: was du dort änderst, kommt nicht zurück und kann überschrieben werden.',
+    'Appointments, tasks and contacts go from Jobinator to your calendar and address book (e.g. Synology). One way only: what you change there does not come back and may be overwritten.'],
+  davUrl: ['Adresse des CalDAV-Servers', 'CalDAV server address'], davCardUrl: ['Adresse des CardDAV-Servers', 'CardDAV server address'], davUser: ['Benutzer', 'User'],
+  davPasswordKeep: ['leer lassen = behalten', 'leave empty to keep'], davConnect: ['Verbinden', 'Connect'], davEventCalendar: ['Kalender für Termine', 'Calendar for appointments'],
+  davTaskCalendar: ['Kalender für Aufgaben', 'Calendar for tasks'], davBook: ['Adressbuch', 'Address book'], davNothing: ['noch keiner gewählt', 'none chosen yet'],
+  davNoTodo: ['kann keine Aufgaben: ganztägige Einträge', 'no tasks: whole-day entries'], davNoCalendars: ['Keine Kalender gefunden.', 'No calendars found.'], davNoBooks: ['Keine Adressbücher gefunden.', 'No address books found.'],
+  dav_send_events: ['Termine übertragen', 'Send appointments'], dav_send_tasks: ['Aufgaben übertragen', 'Send tasks'], dav_send_followups: ['Wiedervorlagen übertragen', 'Send follow-ups'], dav_send_contacts: ['Kontakte übertragen', 'Send contacts'],
+  davAlarms: ['Erinnerung: Termine 1 Tag und 1 Stunde vorher, Aufgaben und Wiedervorlagen am Tag selbst um 8 Uhr.', 'Reminders: appointments 1 day and 1 hour before, tasks and follow-ups at 8 am on the day.'],
+  davBookHint: ['Tipp: Lege in Synology Contacts ein eigenes Adressbuch „Jobinator“ an und wähle es hier.', 'Tip: create an address book “Jobinator” in Synology Contacts and choose it here.'],
+  davOtherLogin: ['Anderer Benutzer oder anderes Passwort', 'Different user or password'], davSendNow: ['Jetzt übertragen', 'Send now'], davSent: ['Übertragen.', 'Sent.'], davLastSync: ['Zuletzt übertragen:', 'Last sent:'],
+  davAuth: ['Benutzer oder Passwort stimmen nicht (oder der Zugriff ist nicht erlaubt).', 'User or password is wrong (or access is not allowed).'],
+  davUnreachable: ['Der Server ist nicht erreichbar. Prüfe Adresse, Port und Netz.', 'The server cannot be reached. Check address, port and network.'],
+  davCertificate: ['Dem Zertifikat des Servers wird nicht vertraut. Nutze eine Adresse mit gültigem Zertifikat.', 'The server certificate is not trusted. Use an address with a valid certificate.'],
+  davNotFound: ['Unter dieser Adresse gibt es keinen Kalender-Server. Prüfe den Pfad.', 'There is no calendar server at this address. Check the path.'],
+  davForeign: ['Der Server verweist auf eine andere Adresse. Trage diese direkt ein.', 'The server points to another address. Enter that one directly.'],
+  davInvalidUrl: ['Die Adresse ist ungültig. Sie beginnt mit https:// und enthält keinen Benutzer.', 'The address is not valid. It starts with https:// and contains no user.'],
+  davNotConfigured: ['Bitte zuerst Adresse, Benutzer und Passwort speichern.', 'Save address, user and password first.'], davFailed: ['Die Übertragung ist fehlgeschlagen.', 'Sending failed.'],
+  appointmentNeedsDate: ['Ein Termin braucht ein Datum.', 'An appointment needs a date.'],
+  checkMappeOpen: ['Mappe final, aber {n} Felder offen', 'Folder final, but {n} fields open'], checkMappeNotFinal: ['noch nicht final', 'not final yet'],
+  sentOn: ['Gesendet am', 'Sent on'], sentTo: ['an', 'to'], followUpOn: ['Wiedervorlage am', 'Follow-up on'], missingFields: ['Felder offen.', 'fields open.'],
+  fieldsOpen: ['Felder offen', 'fields open'], fieldsFill: ['im Profil ergänzen', 'fill in the profile'], fieldsList: ['Welche?', 'Which ones?'],
+  placeholderHint: ['Platzhalter sind Stellen in der Vorlage, die aus deinem Profil gefüllt werden.', 'Placeholders are spots in the template that get filled from your profile.'],
+  drafting: ['Entwurf wird erstellt …', 'Writing the draft …'], finalBlocked: ['Erst die offenen Felder füllen, dann die Mappe neu erstellen.', 'Fill the open fields first, then build the folder again.'],
+  download: ['Herunterladen (.docx)', 'Download (.docx)'], mtNoneLink: ['Zur Stelle', 'Go to the job'], mtDate: ['Datum und Uhrzeit', 'Date and time'],
+  mailAlreadySaved: ['Diese Mail ist schon gespeichert.', 'This mail is already saved.'],
 };
 
 export const t = (key) => WORDS[key]?.[lang.value === 'de' ? 0 : 1] ?? key;
-export const fmt = (iso) => (iso ? new Date(iso.length === 10 ? `${iso}T00:00` : iso).toLocaleDateString(lang.value === 'de' ? 'de-DE' : 'en-GB') : '');
+export const fmt = (iso) => (iso ? new Date(iso.length === 10 ? `${iso}T00:00` : iso).toLocaleDateString(lang.value === 'de' ? 'de-DE' : 'en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '');
+const locale = () => (lang.value === 'de' ? 'de-DE' : 'en-GB');
+export const errText = (code) => errorText(code, lang.value, WORDS);
+export const size = (bytes) => fileSize(bytes, locale()); // "12 KB", "1,4 MB"
+// plural(1, 'Seite', 'Seiten') → "1 Seite"
+// placeholder names for people: one spelling, no braces, each once
+export const openFields = (names) => [...new Set(names.map((n) => n.slice(0, 1).toUpperCase() + n.slice(1).toLowerCase()))];
+export const plural = (n, one, many) => `${n.toLocaleString(locale())} ${n === 1 ? one : many}`;
 export const eventText = (e) => {
-  if (e.type === 'status') return `${e.from_status ? t(e.from_status) : t('created')} → ${t(e.to_status)}`;
+  if (e.type === 'status') return e.from_status ? `${t(e.from_status)} → ${t(e.to_status)}` : `${t('createdAs')} ${t(e.to_status)}`;
   if (e.type === 'mail_in') return [t('mailAssigned'), e.text].filter(Boolean).join(' · ');
   if (e.type === 'link_click') return [t('linkOpened'), e.text].filter(Boolean).join(' · ');
   if (e.type === 'mail_out' || e.type === 'mail_self') return [t(e.type), e.text].filter(Boolean).join(' · ');

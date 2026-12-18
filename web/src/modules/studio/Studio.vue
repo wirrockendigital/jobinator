@@ -1,9 +1,14 @@
 <script setup>
 import { ref, reactive, computed, onMounted } from 'vue';
 import { api } from '../../api.js';
-import { t, fmt } from '../../i18n.js';
+import { t, fmt, size, plural, openFields } from '../../i18n.js';
+import { vReveal } from '../../reveal.js';
+import Segmented from '../../Segmented.vue';
+import Picker from '../../Picker.vue';
 
-const props = defineProps({ arg: String, embedded: Boolean });
+// step: 'unterlagen' | 'mappe' (the application's path); without it both, for #/mappe/<id>
+const props = defineProps({ arg: String, embedded: Boolean, step: String });
+const emit = defineEmits(['changed']); // the server moved the application on
 const app = ref(null);
 const state = ref(null);
 const templates = ref([]);
@@ -11,8 +16,10 @@ const library = ref([]);
 const chosen = reactive({}); // doc_type -> template id
 const message = ref('');
 const busy = ref('');
+const editor = ref(false); // the editor is built into this server
 const sign = reactive({ page: 1, corner: 'br', x: 0.6, y: 0.82, width: 0.25 });
-const CORNERS = { bl: [0.1, 0.82], br: [0.6, 0.82], tr: [0.6, 0.08] };
+const CORNERS = { tl: [0.1, 0.08], tr: [0.6, 0.08], bl: [0.1, 0.82], br: [0.6, 0.82] };
+const CORNER_NAMES = { tl: 'topLeft', tr: 'topRight', bl: 'bottomLeft', br: 'bottomRight' };
 const base = computed(() => `/studio/applications/${props.arg}`);
 
 async function load() {
@@ -21,7 +28,10 @@ async function load() {
   ]);
   for (const d of state.value.documents) chosen[d.doc_type] ??= d.current?.template_id ?? templates.value.find((x) => x.doc_type === d.doc_type)?.id;
 }
-onMounted(() => load().catch((e) => (message.value = e.status === 404 ? t('notFound') : e.message)));
+onMounted(() => {
+  load().catch((e) => (message.value = e.text));
+  api('/wordcraft/status').then((x) => (editor.value = x.installed), () => {});
+});
 
 async function run(label, action) {
   message.value = '';
@@ -30,12 +40,12 @@ async function run(label, action) {
     await action();
     await load();
   } catch (e) {
-    message.value = e.message;
+    message.value = e.text;
   }
   busy.value = '';
 }
-const fill = (d) => run('fill', () => api(`${base.value}/documents`, { method: 'POST', body: { doc_type: d.doc_type, template_id: chosen[d.doc_type] } }));
-const draft = (d) => run('draft', () => api(`${base.value}/draft`, { method: 'POST', body: { doc_type: d.doc_type, template_id: chosen[d.doc_type] } }));
+const fill = (d) => run(`fill ${d.doc_type}`, () => api(`${base.value}/documents`, { method: 'POST', body: { doc_type: d.doc_type, template_id: chosen[d.doc_type] } }));
+const draft = (d) => run(`draft ${d.doc_type}`, () => api(`${base.value}/draft`, { method: 'POST', body: { doc_type: d.doc_type, template_id: chosen[d.doc_type] } }));
 const signDoc = (doc) => run('sign', () => api(`/studio/documents/${doc.id}/signature`, { method: 'POST' }));
 const restore = (v) => run('restore', () => api(`/studio/documents/${v.id}/restore`, { method: 'POST' }));
 // an inline form, not prompt(): the desktop app's window has none
@@ -45,6 +55,7 @@ const asTemplate = (doc) => run('template', async () => {
   await api(`/studio/documents/${doc.id}/template`, { method: 'POST', body: { name: templateName.value } });
   naming.value = null;
 });
+const templatesFor = (type) => templates.value.filter((x) => x.doc_type === type).map((x) => ({ value: x.id, label: x.name, sub: x.family }));
 
 // attachments: selection and order are saved right away
 const selected = computed(() => state.value.options.attachments.map((id) => library.value.find((a) => a.id === id)).filter(Boolean));
@@ -64,118 +75,170 @@ const suggest = () => run('suggest', async () => {
 });
 
 const build = () => run('mappe', () => api(`${base.value}/mappe`, { method: 'POST' }));
-function placeSignature(m) {
-  const [x, y] = sign.corner === 'own' ? [sign.x, sign.y] : CORNERS[sign.corner];
-  run('signpdf', () => api(`/studio/mappen/${m.id}/signature`, { method: 'POST', body: { page: Number(sign.page), x: Number(x), y: Number(y), width: Number(sign.width) } }));
+function corner(name) {
+  sign.corner = name;
+  [sign.x, sign.y] = CORNERS[name];
 }
-const finalize = (m) => confirm(t('finalConfirm')) && run('final', () => api(`/studio/mappen/${m.id}/final`, { method: 'POST' }));
+// a click anywhere on the page picture: own position
+function pick(event) {
+  const box = event.currentTarget.getBoundingClientRect();
+  const at = (value) => Math.round(Math.min(1, Math.max(0, value)) * 100) / 100;
+  Object.assign(sign, { corner: 'own', x: at((event.clientX - box.left) / box.width), y: at((event.clientY - box.top) / box.height) });
+}
+const placeSignature = (m) => run('signpdf', () => api(`/studio/mappen/${m.id}/signature`, {
+  method: 'POST', body: { page: Number(sign.page), x: Number(sign.x), y: Number(sign.y), width: Number(sign.width) },
+}));
+const finalize = (m) => confirm(t('finalConfirm')) && run('final', async () => {
+  await api(`/studio/mappen/${m.id}/final`, { method: 'POST' });
+  emit('changed');
+});
 const removeMappe = (m) => run('delete', () => api(`/studio/mappen/${m.id}`, { method: 'DELETE' }));
-const shown = (names) => names.map((n) => `{{${n}}}`).join(' ');
-const mb = (bytes) => `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+const stamp = (m) => `${fmt(m.created_at)} ${m.created_at.slice(11, 16)} · ${plural(m.pages, t('page'), t('pages'))} · ${size(m.size)}`;
 </script>
 
 <template>
-  <p role="alert">{{ message }}</p>
+  <p v-reveal role="alert">{{ message }}</p>
   <template v-if="state">
     <h1 v-if="!embedded"><a :href="`#/application/${app.id}`">{{ app.company_name }}<template v-if="app.job_title"> · {{ app.job_title }}</template></a> · Studio</h1>
 
-    <h3>{{ t('documents') }}</h3>
-    <div class="row">
-      <section v-for="d in state.documents" :key="d.doc_type" class="card">
-        <h3>{{ t(d.doc_type) }}
-          <span v-if="d.current" class="tag">v{{ d.current.version }}</span>
-          <span v-if="d.current?.signed" class="tag">{{ t('signed') }}</span>
-          <span v-if="d.current?.missing.length" class="tag w" :title="d.current.missing.join(', ')">{{ d.current.missing.length }} {{ t('missing') }}</span>
-        </h3>
-        <p v-if="d.current?.missing.length" class="mut">{{ t('missingHint') }} {{ shown(d.current.missing) }}</p>
-        <label>{{ t('template') }}
-          <select v-model="chosen[d.doc_type]"><option v-for="x in templates.filter((x) => x.doc_type === d.doc_type)" :key="x.id" :value="x.id">{{ x.name }}</option></select>
-        </label>
-        <p class="inline">
-          <button :disabled="!!busy" @click="fill(d)">{{ t('fill') }}</button>
-          <button v-if="d.doc_type !== 'lebenslauf'" class="p" :disabled="!!busy" @click="draft(d)">{{ busy === 'draft' ? '…' : t('draft') }}</button>
-        </p>
-        <p v-if="d.current" class="inline">
-          <a class="btn" :href="`#/studio/edit/${d.current.file_id}`">{{ t('openWordCraft') }}</a>
-          <button v-if="!d.current.signed && d.doc_type === 'anschreiben'" :disabled="!!busy" @click="signDoc(d.current)">{{ t('insertSignature') }}</button>
-          <a class="btn" :href="`/api/v1/studio/documents/${d.current.id}/pdf`" target="_blank">PDF</a>
-          <button :disabled="!!busy" @click="naming = d.current.id; templateName = ''">{{ t('saveAsTemplate') }}</button>
-        </p>
-        <form v-if="d.current && naming === d.current.id" class="inline" @submit.prevent="asTemplate(d.current)">
-          <input v-model="templateName" required :aria-label="t('templateName')" :placeholder="t('templateName')" /> <button :disabled="!!busy">{{ t('save') }}</button>
-        </form>
-        <details v-if="d.versions.length > 1">
-          <summary class="mut">{{ t('versions') }} ({{ d.versions.length }})</summary>
-          <div v-for="v in [...d.versions].reverse()" :key="v.id" class="li">
-            <span>v{{ v.version }} <span class="mut">{{ t(`src_${v.source}`) }} · {{ fmt(v.created_at) }} {{ v.created_at.slice(11, 16) }}</span></span>
-            <span class="nowrap"><a :href="`/api/v1/files/${v.file_id}`" download>.docx</a>
-              <button v-if="v.id !== d.current.id" :disabled="!!busy" @click="restore(v)">{{ t('restore') }}</button></span>
-          </div>
+    <template v-if="step !== 'mappe'">
+      <h3>{{ t('documents') }}</h3>
+      <section v-for="d in state.documents" :key="d.doc_type" class="card doc">
+        <div class="head">
+          <h3>{{ t(d.doc_type) }} <span v-if="d.doc_type === 'motivation'" class="mut">({{ t('optional') }})</span></h3>
+          <span v-if="!d.current" class="tag">{{ t('docNone') }}</span>
+          <template v-else>
+            <span class="tag" :class="{ w: d.current.missing.length }">{{ t(d.current.missing.length ? 'docDraft' : 'docDone') }} v{{ d.current.version }}</span>
+            <span v-if="d.current.signed" class="tag">{{ t('signed') }}</span>
+            <span v-if="d.current.missing.length" class="tag w">{{ d.current.missing.length }} {{ t('missing') }}</span>
+          </template>
+          <a v-if="d.current && editor" class="btn main" :href="`#/studio/edit/${d.current.file_id}`" :data-focus="d.doc_type === 'anschreiben' ? 'unterlagen' : undefined">{{ t('edit_') }}</a>
+          <a v-else-if="d.current" class="btn main" :href="`/api/v1/files/${d.current.file_id}`" download>{{ t('download') }}</a>
+          <button v-else-if="d.doc_type === 'lebenslauf'" class="main" :disabled="!!busy" @click="fill(d)">{{ busy === `fill ${d.doc_type}` ? '…' : t('fill') }}</button>
+          <button v-else class="main" :disabled="!!busy" :data-focus="d.doc_type === 'anschreiben' ? 'unterlagen' : undefined" @click="draft(d)">{{ busy === `draft ${d.doc_type}` ? t('drafting') : t('draft') }}</button>
+        </div>
+        <div v-if="d.current?.missing.length" class="mut fields">
+          {{ openFields(d.current.missing).length }} {{ t('fieldsOpen') }} – <a href="#/stimme">{{ t('fieldsFill') }}</a>. {{ t('placeholderHint') }}
+          <details class="adv"><summary>{{ t('fieldsList') }}</summary>{{ openFields(d.current.missing).join(', ') }}</details>
+        </div>
+        <details class="adv">
+          <summary :aria-label="`${t('more')}: ${t(d.doc_type)}`">⋯ {{ t('more') }}</summary>
+          <Picker v-model="chosen[d.doc_type]" :label="t('template')" :options="templatesFor(d.doc_type)" :disabled="!!busy" />
+          <p class="inline">
+            <button v-if="d.current || d.doc_type !== 'lebenslauf'" :disabled="!!busy" @click="fill(d)">{{ t(d.current ? 'refill' : 'fillInstead') }}</button>
+            <template v-if="d.current">
+              <button v-if="d.doc_type !== 'lebenslauf'" :disabled="!!busy" @click="draft(d)">{{ busy === `draft ${d.doc_type}` ? t('drafting') : t('redraft') }}</button>
+              <a class="btn" :href="`/api/v1/studio/documents/${d.current.id}/pdf`" target="_blank">PDF</a>
+              <button v-if="!d.current.signed && d.doc_type === 'anschreiben'" :disabled="!!busy" @click="signDoc(d.current)">{{ t('insertSignature') }}</button>
+              <button :disabled="!!busy" @click="naming = d.current.id; templateName = ''">{{ t('saveAsTemplate') }}</button>
+            </template>
+          </p>
+          <form v-if="d.current && naming === d.current.id" class="inline" @submit.prevent="asTemplate(d.current)">
+            <input v-model="templateName" required :aria-label="t('templateName')" :placeholder="t('templateName')" /> <button :disabled="!!busy">{{ t('save') }}</button>
+          </form>
+          <template v-if="d.versions.length > 1">
+            <b>{{ t('versions') }}</b>
+            <div v-for="v in [...d.versions].reverse()" :key="v.id" class="li">
+              <span>v{{ v.version }} <span class="mut">{{ t(`src_${v.source}`) }} · {{ fmt(v.created_at) }} {{ v.created_at.slice(11, 16) }}</span></span>
+              <span class="nowrap"><a class="btn" :href="`/api/v1/files/${v.file_id}`" download>.docx</a>
+                <button v-if="v.id !== d.current.id" :disabled="!!busy" @click="restore(v)">{{ t('restore') }}</button></span>
+            </div>
+          </template>
         </details>
       </section>
-    </div>
+      <p v-if="step" class="onward"><a class="btn" :href="`#/application/${app.id}/mappe`">{{ t('toMappe') }} →</a></p>
+    </template>
 
-    <h3>{{ t('attachments') }}</h3>
-    <div class="row">
-      <section class="card">
-        <h3>{{ t('inFolder') }}</h3>
-        <p v-if="!selected.length" class="mut">{{ t('empty') }}</p>
-        <div v-for="(a, i) in selected" :key="a.id" class="li drag" draggable="true" @dragstart="dragged = i" @dragover.prevent @drop="drop(i)">
-          <span>≡ {{ a.title }} <span class="tag">{{ t(a.type) }}</span></span>
-          <span class="nowrap">
-            <button :disabled="i === 0" :aria-label="`${t('up')}: ${a.title}`" @click="move(i, -1)">↑</button>
-            <button :disabled="i === selected.length - 1" :aria-label="`${t('down')}: ${a.title}`" @click="move(i, 1)">↓</button>
-            <button :aria-label="`${t('remove')}: ${a.title}`" @click="order(state.options.attachments.filter((x) => x !== a.id))">×</button>
-          </span>
-        </div>
-        <p class="inline"><button :disabled="!!busy || !library.length" @click="suggest">{{ busy === 'suggest' ? '…' : t('suggest') }}</button></p>
-        <p class="mut">{{ t('suggestHint') }}</p>
-      </section>
-      <section class="card">
-        <h3>{{ t('library') }} <a class="mut" href="#/attachments">↗</a></h3>
-        <div v-for="a in rest" :key="a.id" class="li">
-          <span>{{ a.title }} <span class="mut">{{ [a.provider, fmt(a.date)].filter(Boolean).join(' · ') }}</span></span>
-          <button :aria-label="`${t('add')}: ${a.title}`" @click="order([...state.options.attachments, a.id])">+</button>
-        </div>
-      </section>
-      <section class="card">
-        <h3>{{ t('options') }}</h3>
+    <template v-if="step !== 'unterlagen'">
+      <h3>1. {{ t('attachments') }}</h3>
+      <div class="row">
+        <section class="card">
+          <h3>{{ t('inFolder') }}</h3>
+          <p v-if="!selected.length" class="mut">{{ t('empty') }}</p>
+          <div v-for="(a, i) in selected" :key="a.id" class="li drag" draggable="true" @dragstart="dragged = i" @dragover.prevent @drop="drop(i)">
+            <span>≡ {{ a.title }} <span class="tag">{{ t(a.type) }}</span></span>
+            <span class="nowrap">
+              <button :disabled="i === 0" :aria-label="`${t('up')}: ${a.title}`" @click="move(i, -1)">↑</button>
+              <button :disabled="i === selected.length - 1" :aria-label="`${t('down')}: ${a.title}`" @click="move(i, 1)">↓</button>
+              <button :aria-label="`${t('remove')}: ${a.title}`" @click="order(state.options.attachments.filter((x) => x !== a.id))">×</button>
+            </span>
+          </div>
+          <p class="inline"><button :disabled="!!busy || !library.length" @click="suggest">{{ busy === 'suggest' ? '…' : t('suggest') }}</button></p>
+          <p class="mut">{{ t('suggestHint') }}</p>
+        </section>
+        <section class="card">
+          <h3>{{ t('library') }}</h3>
+          <div v-for="a in rest" :key="a.id" class="li">
+            <span>{{ a.title }} <span class="mut">{{ [a.provider, fmt(a.date)].filter(Boolean).join(' · ') }}</span></span>
+            <button :aria-label="`${t('add')}: ${a.title}`" @click="order([...state.options.attachments, a.id])">+</button>
+          </div>
+          <p><a class="btn" href="#/attachments">{{ t('toLibrary') }}</a></p>
+        </section>
+      </div>
+
+      <h3>2. {{ t('options') }}</h3>
+      <section class="card new">
         <label class="check"><input type="checkbox" :checked="state.options.photo" @change="setOptions({ photo: $event.target.checked })" /> {{ t('photoInCv') }}</label>
         <label class="check"><input type="checkbox" :checked="state.options.cert_overview" @change="setOptions({ cert_overview: $event.target.checked })" /> {{ t('certOverview') }}</label>
-        <label>{{ t('certSort') }}
-          <select :value="state.options.cert_sort" @change="setOptions({ cert_sort: $event.target.value })"><option value="relevance">{{ t('relevance') }}</option><option value="date">{{ t('date') }}</option></select>
-        </label>
+        <Segmented :model-value="state.options.cert_sort" :label="t('certSort')" :options="[{ value: 'relevance', label: t('relevance') }, { value: 'date', label: t('date') }]" @change="(cert_sort) => setOptions({ cert_sort })" />
         <label class="check"><input type="checkbox" :checked="state.options.cover_sheet" @change="setOptions({ cover_sheet: $event.target.checked })" /> {{ t('coverSheet') }}</label>
         <p class="mut">{{ t('photoHint') }}</p>
       </section>
-    </div>
 
-    <h3>{{ t('folder') }}</h3>
-    <p><button class="p" :disabled="!!busy" @click="build">{{ busy === 'mappe' ? '…' : t('buildFolder') }}</button></p>
-    <section v-for="m in state.mappen" :key="m.id" class="card new">
-      <h3>{{ fmt(m.created_at) }} {{ m.created_at.slice(11, 16) }} · {{ m.pages }} {{ t('pages') }} · {{ mb(m.size) }}
-        <span v-if="m.final" class="tag">{{ t('final') }}</span>
-        <span v-if="m.too_large" class="tag w">{{ t('tooLarge') }}</span>
-        <span v-if="m.missing.length" class="tag w" :title="m.missing.join(', ')">{{ m.missing.length }} {{ t('missing') }}</span>
-      </h3>
-      <p class="inline">
-        <a class="btn" :href="`/api/v1/studio/mappen/${m.id}/pdf`" target="_blank">{{ t('openPdf') }}</a>
-        <a class="btn" :href="`/api/v1/studio/mappen/${m.id}/zip`">{{ t('singleFiles') }}</a>
-        <button v-if="!m.final" @click="finalize(m)">{{ t('makeFinal') }}</button>
-        <button v-if="!m.final" @click="removeMappe(m)">{{ t('delete') }}</button>
-      </p>
-      <form v-if="!m.final" class="inline" @submit.prevent="placeSignature(m)">
-        <label>{{ t('page') }} <input v-model="sign.page" type="number" min="1" :max="m.pages" class="w8" /></label>
-        <label>{{ t('position') }}
-          <select v-model="sign.corner"><option value="bl">{{ t('bottomLeft') }}</option><option value="br">{{ t('bottomRight') }}</option><option value="tr">{{ t('topRight') }}</option><option value="own">{{ t('ownPosition') }}</option></select>
-        </label>
-        <template v-if="sign.corner === 'own'">
-          <label>x (0–1) <input v-model="sign.x" type="number" min="0" max="1" step="0.01" class="w8" /></label>
-          <label>y (0–1) <input v-model="sign.y" type="number" min="0" max="1" step="0.01" class="w8" /></label>
+      <h3>3. {{ t('folder') }}</h3>
+      <p><button :disabled="!!busy" data-focus="mappe" @click="build">{{ busy === 'mappe' ? '…' : t('buildFolder') }}</button></p>
+      <!-- newest first; older ones stay folded away -->
+      <component :is="i ? 'details' : 'section'" v-for="(m, i) in state.mappen" :key="m.id" class="card new">
+        <component :is="i ? 'summary' : 'h3'">{{ stamp(m) }}
+          <span v-if="m.final" class="tag">{{ t('final') }}</span>
+          <span v-if="m.too_large" class="tag w">{{ t('tooLarge') }}</span>
+          <span v-if="m.missing.length" class="tag w" :title="openFields(m.missing).join(', ')">{{ m.missing.length }} {{ t('missing') }}</span>
+        </component>
+        <p class="inline">
+          <a class="btn" :href="`/api/v1/studio/mappen/${m.id}/pdf`" target="_blank">{{ t('openPdf') }}</a>
+          <a class="btn" :href="`/api/v1/studio/mappen/${m.id}/zip`">{{ t('singleFiles') }}</a>
+          <button v-if="!m.final" :disabled="!!busy" @click="removeMappe(m)">{{ t('delete') }}</button>
+        </p>
+        <template v-if="!m.final">
+          <form v-if="!i" class="signature" @submit.prevent="placeSignature(m)">
+            <div class="sheet" @click="pick">
+              <button v-for="(name, key) in CORNER_NAMES" :key="key" type="button" :class="key" :aria-pressed="sign.corner === key" :aria-label="t(name)" :title="t(name)" @click.stop="corner(key)"></button>
+              <span class="mark" :style="{ left: `${sign.x * 100}%`, top: `${sign.y * 100}%`, width: `${sign.width * 100}%` }">✍</span>
+            </div>
+            <div>
+              <label>{{ t('page') }} <input v-model="sign.page" type="number" min="1" :max="m.pages" class="w8" /></label>
+              <label>{{ t('width') }} <input v-model="sign.width" type="range" min="0.1" max="0.5" step="0.01" /></label>
+              <details class="adv">
+                <summary>{{ t('ownSpot') }}</summary>
+                <label>x (0–1) <input v-model="sign.x" type="number" min="0" max="1" step="0.01" class="w8" @input="sign.corner = 'own'" /></label>
+                <label>y (0–1) <input v-model="sign.y" type="number" min="0" max="1" step="0.01" class="w8" @input="sign.corner = 'own'" /></label>
+              </details>
+              <button :disabled="!!busy">{{ t('placeSignature') }}</button>
+            </div>
+          </form>
+          <p>
+            <button :disabled="!!busy || !!m.missing.length" @click="finalize(m)">{{ t('makeFinal') }}</button>
+            <span v-if="m.missing.length" class="mut"> {{ t('finalBlocked') }}</span>
+          </p>
         </template>
-        <label>{{ t('width') }} <input v-model="sign.width" type="range" min="0.1" max="0.5" step="0.01" /></label>
-        <button :disabled="!!busy">{{ t('placeSignature') }}</button>
-      </form>
-    </section>
+      </component>
+      <p v-if="step" class="onward"><a class="btn" :href="`#/application/${app.id}/senden`">{{ t('toSend') }} →</a></p>
+    </template>
   </template>
 </template>
+
+<style scoped>
+.doc { margin-bottom: 10px; }
+.doc h3 { margin: 0; }
+.head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.main { margin-left: auto; }
+.doc .adv { margin: 8px 0 0; }
+.fields { hyphens: none; }
+.onward { display: flex; justify-content: flex-end; }
+.signature { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; margin: 8px 0; }
+.sheet { position: relative; width: 180px; aspect-ratio: 210 / 297; background: #fff; color: #333; border: 1px solid var(--line); border-radius: 4px; cursor: crosshair; overflow: hidden; }
+.sheet button { position: absolute; width: 44px; height: 44px; padding: 0; background: #0000; border: 2px dashed #888; }
+.sheet button[aria-pressed=true] { border-color: var(--acc); }
+.tl { top: 4px; left: 4px; } .tr { top: 4px; right: 4px; } .bl { bottom: 4px; left: 4px; } .br { bottom: 4px; right: 4px; }
+.mark { position: absolute; aspect-ratio: 3; background: var(--accs); color: var(--acc); border: 1px solid var(--acc); text-align: center; pointer-events: none; font-size: 12px; }
+</style>

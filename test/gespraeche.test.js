@@ -51,6 +51,19 @@ test('meetings: per application and upcoming; PUT only for appointments; deletin
   assert.equal((await call('PUT', url, { notes: 'x' })).status, 404);
 });
 
+test('a moved appointment takes its preparation along; deleting the old application keeps it', async (t) => {
+  const { call, application, appointment, post } = await setup(t);
+  const task = await appointment('2099-03-01T10:00');
+  await call('PUT', `/api/v1/gespraeche/meetings/${task.id}`, { notes: 'Fragen mitnehmen' });
+  const company = await post('companies', { name: 'Beispiel Logistik AG' });
+  const other = await post('applications', { company_id: company.id });
+  await call('PATCH', `/api/v1/tasks/${task.id}`, { application_id: other.id });
+  await call('DELETE', `/api/v1/applications/${application.id}`);
+  assert.equal((await list(call, `?application_id=${other.id}`))[0].notes, 'Fragen mitnehmen');
+  await call('DELETE', `/api/v1/applications/${other.id}`);
+  assert.equal((await list(call)).length, 0);
+});
+
 test('prepare: job, company and profile go as data; errors keep the old preparation', async (t) => {
   const { call, ai, appointment } = await setup(t);
   const task = await appointment('2099-03-01T10:00');
@@ -105,7 +118,11 @@ test('calendar file: escaped, folded, humans only, off with the module', async (
   const all = (await raw('meetings.ics')).body;
   assert.equal(all.match(/BEGIN:VEVENT/g).length, 2);
   assert.ok(all.includes('DTSTART;VALUE=DATE:20990401'));
-  assert.equal((await raw(`meetings/${(await appointment(null)).id}/ics`)).statusCode, 409);
+  // a dateless appointment cannot be made, neither new nor by turning a task into one
+  assert.equal((await call('POST', '/api/v1/tasks', { title: 'Ohne Datum', kind: 'appointment' })).status, 400);
+  const plain = await post('tasks', { title: 'Aufgabe' });
+  assert.equal((await call('PATCH', `/api/v1/tasks/${plain.id}`, { kind: 'appointment' })).status, 400);
+  assert.equal((await call('PATCH', `/api/v1/tasks/${plain.id}`, { kind: 'appointment', due_at: '2099-05-01T09:00' })).status, 200);
 
   const auth = { authorization: `Bearer ${(await post('keys', { name: 'agent' })).key}` };
   assert.equal((await raw(`meetings/${task.id}/ics`, auth)).statusCode, 403);

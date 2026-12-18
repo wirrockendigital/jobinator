@@ -111,7 +111,7 @@ test('IMAP reads only new UIDs, matches replies and unique domains, and handles 
   assert.deepEqual((await ctx.unassigned()).body.map((mail) => mail.from), [
     'bewerbung@gmail.com', 'bewerbung@doppelt.example', 'personal@example.com',
   ]);
-  assert.equal(ctx.store.get('applications', replyApp).status, 'sent');
+  assert.equal(ctx.store.get('applications', replyApp).status, 'reply');
   assert.equal(ctx.store.list('events', { application_id: replyApp, type: 'mail_in' }).length, 3);
 
   assert.deepEqual((await fetch()).body, { fetched: 0, assigned: 0 });
@@ -217,6 +217,7 @@ test('EML import matches automatically or records a manual assignment and preser
   assert.equal(incoming.body.source, 'eml');
   assert.equal(incoming.body.direction, 'in');
   assert.equal(incoming.body.text, 'Hallo & Beispiel');
+  assert.equal(ctx.store.get('applications', id).status, 'reply', 'an answer to a sent application');
 
   const outgoing = await ctx.importEml(eml('out', { from: FROM.toUpperCase(), to: 'personal@beispiel.example' }), id);
   assert.equal(outgoing.status, 201);
@@ -225,7 +226,7 @@ test('EML import matches automatically or records a manual assignment and preser
   assert.equal(outgoing.body.application_id, id);
   assert.equal((await ctx.thread(id)).body.length, 2);
 
-  assert.deepEqual(await ctx.importEml(html, other), { status: 200, body: incoming.body });
+  assert.deepEqual(await ctx.importEml(html, other), { status: 200, body: { ...incoming.body, duplicate: true } });
   assert.equal((await ctx.thread(other)).body.length, 0);
   assert.equal(ctx.store.list('events', { application_id: id, type: 'mail_in' }).length, 1);
   const [outEvent] = ctx.store.list('events', { application_id: id, type: 'mail_out' });
@@ -242,7 +243,26 @@ test('EML import matches automatically or records a manual assignment and preser
   assert.deepEqual(download.rawPayload, html);
 });
 
-test('manual assignment adds one event and leaves the application status alone', async (t) => {
+test('an automatic receipt is assigned but does not count as an answer', async (t) => {
+  const ctx = await fixture(t);
+  const id = ctx.application(ctx.company('www.automat.example'));
+  const receipt = Buffer.from(eml('receipt', { from: 'noreply@automat.example' }).toString().replace('Subject:', 'Auto-Submitted: auto-replied\r\nSubject:'));
+  assert.equal((await ctx.importEml(receipt)).body.application_id, id);
+  const subject = Buffer.from(eml('receipt2', { from: 'jobs@automat.example' }).toString().replace('Subject: Beispiel receipt2', 'Subject: Eingangsbestätigung Ihrer Bewerbung'));
+  assert.equal((await ctx.importEml(subject)).body.application_id, id);
+  assert.equal(ctx.store.get('applications', id).status, 'sent');
+  assert.equal(ctx.store.list('events', { application_id: id, type: 'mail_in' }).length, 2);
+});
+
+test('assigning a mail by hand turns sent into reply', async (t) => {
+  const ctx = await fixture(t);
+  const id = ctx.application(ctx.company());
+  const { body: mail } = await ctx.importEml(eml('answer'));
+  await ctx.call('POST', `${MAIL}/mails/${mail.id}/assign`, { application_id: id });
+  assert.equal(ctx.store.get('applications', id).status, 'reply');
+});
+
+test('manual assignment adds one event and leaves a later status alone', async (t) => {
   const ctx = await fixture(t);
   const id = ctx.application(ctx.company(), 'interview');
   const raw = eml('manual', { text: 'ä'.repeat(60 * 1024) });
