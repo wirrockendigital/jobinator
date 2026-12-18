@@ -28,7 +28,7 @@ const ICONS = {
   more: 'M5 12h.01M12 12h.01M19 12h.01',
   me: 'M12 4a4 4 0 100 8 4 4 0 000-8M4 21a8 8 0 0116 0',
   profiles: 'M12 4a8 8 0 100 16 8 8 0 000-16M12 8a4 4 0 100 8 4 4 0 000-8M12 11.5a.5.5 0 100 1 .5.5 0 000-1',
-  samples: 'M3 9a2 2 0 012-2h14a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2zM8 7V5a2 2 0 012-2h4a2 2 0 012 2v2M3 13h18M10 13v2h4v-2',
+  samples: 'M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2zM8 14l3-3 2 2 3-3',
 };
 // areas in their order, with the order of their pages; others follow as their module lists them
 const NAV = {
