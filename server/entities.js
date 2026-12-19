@@ -15,11 +15,11 @@ export const ENTITIES = {
   jobs: { required: ['company_id', 'title'], fields: { company_id: id, title: name, location: text, url: text, notes: text } },
   applications: {
     required: ['company_id'],
-    fields: { company_id: id, job_id: optId, status: { type: 'string', enum: STATUSES }, follow_up_at: date, source: text, applied_at: date, notes: text },
+    fields: { company_id: id, job_id: optId, status: { type: 'string', enum: STATUSES }, follow_up_at: date, source: text, applied_at: date, notes: text, job_profile_id: optId },
   },
   events: { required: ['application_id', 'text'], fields: { application_id: id, at: dateTime, type: { type: 'string', enum: ['note', 'status'] }, from_status: text, to_status: text, text } },
   tasks: { required: ['title'], fields: { application_id: optId, title: name, kind: { type: 'string', enum: ['task', 'appointment'] }, due_at: dateTime, done: { type: 'boolean' }, notes: text } },
   documents: { required: ['name'], fields: { application_id: optId, name, kind: text, notes: text } },
 };
 
-export const REFS = { company_id: 'companies', job_id: 'jobs', application_id: 'applications' };
+export const REFS = { company_id: 'companies', job_id: 'jobs', application_id: 'applications', job_profile_id: 'radar_profiles' };

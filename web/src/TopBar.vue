@@ -39,17 +39,14 @@ async function expand() {
   input.value.focus();
 }
 // ---------- the open application: context bar, switcher, pin
-const STEPS = ['stelle', 'unterlagen', 'senden', 'antwort', 'gespraech', 'ergebnis'];
 const CLOSED = ['accepted', 'rejected', 'discarded'];
-// the step an application is in by its status alone (the page itself knows better: it reports its own in ui.context)
-const stepOf = (status) => (CLOSED.includes(status) || status === 'offer' ? 'ergebnis' : status === 'interview' ? 'gespraech'
-  : ['reply', 'sent'].includes(status) ? 'antwort' : status === 'ready' ? 'senden' : 'unterlagen');
+// the stage an application is in by its status alone (the page itself knows better: it reports its own in ui.context)
+const stageOf = (status) => (CLOSED.includes(status) || status === 'offer' ? 3 : status === 'interview' ? 2 : ['reply', 'sent'].includes(status) ? 1 : 0);
 const hash = ref(location.hash);
 const appId = computed(() => /^#\/application\/([^/?]+)/.exec(hash.value)?.[1] ?? '');
 const info = ref(null); // the open application: { id, title, company, status, chips }
 const pinned = ref(JSON.parse(sessionStorage.getItem('pinnedApp') ?? 'null'));
 const hue = (name) => [...name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
-const stepNo = (key) => STEPS.indexOf(key) + 1;
 
 async function loadInfo() {
   const id = appId.value;
@@ -72,9 +69,9 @@ async function loadInfo() {
     localStorage.setItem('recentApps', JSON.stringify([id, ...JSON.parse(localStorage.getItem('recentApps') ?? '[]').filter((x) => x !== id)].slice(0, 5)));
   } catch { info.value = null; }
 }
-const step = computed(() => (ui.context?.id === appId.value ? ui.context.step : stepOf(info.value?.status)));
+const stage = computed(() => (ui.context?.id === appId.value ? ui.context.stage : stageOf(info.value?.status)));
 const chips = computed(() => !info.value ? [] : [
-  `${stepNo(step.value)} ${t('of')} 6 · ${t(`s_${step.value}`)}`, info.value.place, info.value.salary, info.value.when,
+  t(`apSt${stage.value}`), info.value.place, info.value.salary, info.value.when,
   info.value.score !== null && `${t('fit')} ${info.value.score}`,
 ].filter(Boolean));
 const unpin = () => { sessionStorage.removeItem('pinnedApp'); pinned.value = null; };
@@ -92,8 +89,8 @@ async function openSwitcher() {
     const byId = Object.fromEntries(apps.map((a) => [a.id, a]));
     const entry = (a, right) => ({ id: a.id, title: a.job_title ?? '', company: a.company_name, right, text: `${a.company_name} ${a.job_title ?? ''}`.toLowerCase() });
     const needs = today.rows.flatMap((r) => r.items.filter((i) => byId[i.id]).map((i) => entry(byId[i.id], t(`row_${r.key}`))));
-    const recent = JSON.parse(localStorage.getItem('recentApps') ?? '[]').filter((id) => byId[id]).map((id) => entry(byId[id], t(`s_${stepOf(byId[id].status)}`)));
-    const all = apps.filter((a) => !CLOSED.includes(a.status)).map((a) => entry(a, t(`s_${stepOf(a.status)}`)));
+    const recent = JSON.parse(localStorage.getItem('recentApps') ?? '[]').filter((id) => byId[id]).map((id) => entry(byId[id], t(`apSt${stageOf(byId[id].status)}`)));
+    const all = apps.filter((a) => !CLOSED.includes(a.status)).map((a) => entry(a, t(`apSt${stageOf(a.status)}`)));
     const seen = new Set();
     // each application once, in the first group that has it
     const once = (list) => list.filter((e) => !seen.has(e.id) && seen.add(e.id));

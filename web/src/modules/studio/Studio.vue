@@ -2,6 +2,7 @@
 import { ref, reactive, computed, onMounted } from 'vue';
 import { api } from '../../api.js';
 import { t, fmt, size, plural, openFields } from '../../i18n.js';
+const toSend = () => document.getElementById('senden')?.scrollIntoView({ behavior: 'smooth' });
 import { vReveal } from '../../reveal.js';
 import Segmented from '../../Segmented.vue';
 import Picker from '../../Picker.vue';
@@ -23,10 +24,16 @@ const CORNER_NAMES = { tl: 'topLeft', tr: 'topRight', bl: 'bottomLeft', br: 'bot
 const base = computed(() => `/studio/applications/${props.arg}`);
 
 async function load() {
-  [app.value, state.value, templates.value, library.value] = await Promise.all([
-    api(`/applications/${props.arg}`), api(base.value), api('/studio/templates'), api('/studio/attachments'),
+  let profiles;
+  [app.value, state.value, templates.value, library.value, profiles] = await Promise.all([
+    api(`/applications/${props.arg}`), api(base.value), api('/studio/templates'), api('/studio/attachments'), api('/radar/profiles').catch(() => []),
   ]);
-  for (const d of state.value.documents) chosen[d.doc_type] ??= d.current?.template_id ?? templates.value.find((x) => x.doc_type === d.doc_type)?.id;
+  library.value = library.value.filter((a) => a.file_id); // a sample without a file (a link) cannot go in the folder
+  const preferred = profiles.find((p) => p.id === app.value.job_profile_id)?.template_id; // the job profile's template is the first choice for a document without a version
+  for (const d of state.value.documents) {
+    const own = templates.value.find((x) => x.id === preferred && x.doc_type === d.doc_type)?.id;
+    chosen[d.doc_type] ??= d.current?.template_id ?? own ?? templates.value.find((x) => x.doc_type === d.doc_type)?.id;
+  }
 }
 onMounted(() => {
   load().catch((e) => (message.value = e.text));
@@ -232,7 +239,7 @@ const stamp = (m) => `${fmt(m.created_at)} ${m.created_at.slice(11, 16)} · ${pl
           </p>
         </template>
       </component>
-      <p v-if="embedded" class="onward"><a class="btn" :href="`#/application/${app.id}/senden`">{{ t('toSend') }} →</a></p>
+      <p v-if="embedded" class="onward"><a class="btn" href="#senden" @click.prevent="toSend">{{ t('toSend') }} →</a></p>
   </template>
 </template>
 

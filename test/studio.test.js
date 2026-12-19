@@ -286,3 +286,55 @@ test('default template: set per document type, flagged in the list, used for new
   assert.equal((await call('PUT', '/api/v1/studio/templates/nope/default')).status, 404);
   assert.equal((await call('GET', '/api/v1/studio/templates/nope/preview')).status, 404);
 });
+
+test('link samples: no file, profiles as array, bad URL refused, folder skips them', async (t) => {
+  const { call, base } = await setup(t);
+  const link = (body) => call('POST', '/api/v1/studio/attachments/link', body);
+  assert.equal((await link({ title: 'Demo', url: 'javascript:alert(1)' })).status, 400);
+  assert.equal((await link({ title: 'Demo', url: 'ftp://example.org/x' })).status, 400);
+  const made = await link({ title: 'Automatisierung', url: 'https://example.org/demo', description: 'Ein Beispiel', profiles: ['p1', 'p2'] });
+  assert.equal(made.status, 201);
+  assert.deepEqual([made.body.type, made.body.file_id, made.body.profiles], ['arbeitsprobe', null, ['p1', 'p2']]);
+  const patched = await call('PATCH', `/api/v1/studio/attachments/${made.body.id}`, { profiles: ['p2'], project_id: 'x', description: 'Neu' });
+  assert.deepEqual([patched.body.profiles, patched.body.project_id, patched.body.description], [['p2'], 'x', 'Neu']);
+  assert.equal((await call('PATCH', `/api/v1/studio/attachments/${made.body.id}`, { url: 'file:///etc/passwd' })).status, 400);
+  assert.deepEqual((await call('GET', '/api/v1/studio/attachments')).body[0].profiles, ['p2']);
+
+  await call('POST', `${base}/documents`, { doc_type: 'anschreiben' });
+  await call('PUT', `${base}/options`, { attachments: [made.body.id] });
+  assert.equal((await call('POST', `${base}/mappe`)).status, 201);
+});
+
+test('job profile: its samples start the folder, its template is preferred, its message steers the draft', async (t) => {
+  const ai = standInAi();
+  const { call, raw, base } = await setup(t, { ai });
+  assert.equal((await call('PUT', '/api/v1/modules/radar', { enabled: true })).status, 200);
+  const other = (await call('POST', `/api/v1/studio/documents/${(await call('POST', `${base}/documents`, { doc_type: 'anschreiben' })).body.id}/template`, { name: 'Klar' })).body;
+  const made = await call('POST', '/api/v1/radar/profiles', { name: 'Servicetechnik', message: 'Ich bringe Anlagen schnell wieder zum Laufen.', template_id: other.id });
+  assert.equal(made.status, 201, JSON.stringify(made.body));
+  const profile = made.body;
+  const sample = (await raw('POST', '/api/v1/studio/attachments?type=arbeitsprobe&title=Wartungsplan', await certificatePdf(['Wartungsplan']), { 'content-type': 'application/pdf' })).json();
+  await call('PATCH', `/api/v1/studio/attachments/${sample.id}`, { profiles: [profile.id] });
+  await call('POST', '/api/v1/studio/attachments/link', { title: 'Demo', url: 'https://example.org/demo', profiles: [profile.id] });
+  const id = base.split('/').at(-1);
+  assert.deepEqual((await call('GET', base)).body.options.attachments, []);
+  await call('PATCH', `/api/v1/applications/${id}`, { job_profile_id: profile.id });
+  assert.deepEqual((await call('GET', base)).body.options.attachments, [sample.id]); // the link sample has no file
+  const fresh = (await call('POST', '/api/v1/applications', { company_id: (await call('GET', `/api/v1/applications/${id}`)).body.company_id, job_profile_id: profile.id })).body;
+  const draft = await call('POST', `/api/v1/studio/applications/${fresh.id}/draft`, {});
+  assert.equal(draft.status, 201);
+  assert.equal(draft.body.template_id, other.id); // no version yet: the profile's template wins over the default
+  assert.match(ai.requests[0].prompt, /KERNBOTSCHAFT .*Anlagen schnell wieder zum Laufen/);
+  // a project of a hidden station is no focus for the AI
+  const station = (await call('POST', '/api/v1/stimme/stations', { kind: 'job', start: '2020-01', company: 'Muster Solar GmbH', role: 'Techniker', hidden: 1 })).body;
+  const secret = (await call('POST', '/api/v1/stimme/projects', { title: 'Geheimprojekt', station_id: station.id })).body;
+  const open = (await call('POST', '/api/v1/stimme/projects', { title: 'Offenes Projekt' })).body;
+  await call('PATCH', `/api/v1/radar/profiles/${profile.id}`, { cv_focus: [station.id, secret.id, open.id] });
+  const again = (await call('POST', '/api/v1/applications', { company_id: fresh.company_id, job_profile_id: profile.id })).body;
+  assert.equal((await call('POST', `/api/v1/studio/applications/${again.id}/draft`, {})).status, 201);
+  const prompt = ai.requests.at(-1).prompt;
+  assert.match(prompt, /SCHWERPUNKT .*Offenes Projekt/);
+  assert.ok(!prompt.includes('Geheimprojekt') && !prompt.includes('Techniker'));
+  await call('PUT', `${base}/options`, { attachments: [] });
+  assert.deepEqual((await call('GET', base)).body.options.attachments, []); // a choice once made stays
+});

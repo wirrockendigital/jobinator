@@ -95,7 +95,9 @@ test('a run stores sourced suggestions, skips portals and robots-disallowed page
   await call('POST', `${API}/companies/${company.id}/run`, { application_id: application.id });
   assert.ok((await call('GET', `${API}/companies/${company.id}/facts`)).body.some((f) => f.id === portal.id));
 
-  assert.equal((await call('PUT', '/api/v1/radar/wishes', { salary_min: 4000, salary_target: 5500 })).status, 200);
+  assert.equal((await call('PUT', '/api/v1/radar/wishes', { salary_target: 5500 })).status, 200);
+  const jobProfile = (await call('POST', '/api/v1/radar/profiles', { name: 'Beispiel', salary_min: 4000 })).body;
+  assert.equal((await call('PATCH', `/api/v1/applications/${application.id}`, { job_profile_id: jobProfile.id })).status, 200);
   const pay = (await call('GET', `/api/v1/recherche/applications/${application.id}/salary`)).body;
   assert.deepEqual(pay.wish, { min: 4000, max: 5500 });
   assert.equal(pay.facts.length, 3);

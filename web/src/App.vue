@@ -27,17 +27,21 @@ const ICONS = {
   settings: 'M4 7h10M18 7h2M4 17h2M10 17h10M16 5a2 2 0 100 4 2 2 0 000-4M8 15a2 2 0 100 4 2 2 0 000-4',
   more: 'M5 12h.01M12 12h.01M19 12h.01',
   me: 'M12 4a4 4 0 100 8 4 4 0 000-8M4 21a8 8 0 0116 0',
+  profiles: 'M12 4a8 8 0 100 16 8 8 0 000-16M12 8a4 4 0 100 8 4 4 0 000-8M12 11.5a.5.5 0 100 1 .5.5 0 000-1',
+  samples: 'M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2zM8 14l3-3 2 2 3-3',
 };
 // areas in their order, with the order of their pages; others follow as their module lists them
 const NAV = {
   today: ['today'],
-  me: ['me'],
   find: ['radar', 'targets'],
   applications: ['pipeline', 'table', 'reports'],
+  profiles: ['jobprofiles'],
+  samples: ['samples'],
+  me: ['me'],
   mail: ['inbox'],
   settings: ['settings'],
 };
-const PHONE = ['today', 'me', 'find', 'applications']; // bottom bar; everything else is under "more"
+const PHONE = ['today', 'applications', 'profiles', 'me']; // bottom bar; everything else is under "more"
 
 const hash = ref(location.hash);
 addEventListener('hashchange', (event) => {
@@ -82,7 +86,7 @@ const current = computed(() => {
   if (id === 'application') return { id, area: 'applications', component: Application, arg, step: route.value[2] };
   if (id === 'studio' && arg === 'edit') return { id: 'editor', area: 'editor', component: Editor, arg: route.value[2] };
   const view = views.value.find((v) => v.id === id);
-  return view ? { ...view, arg } : views.value[0];
+  return view ? { ...view, arg, step: route.value[2] } : views.value[0];
 });
 const areas = computed(() => Object.entries(NAV).map(([id, order]) => {
   const at = (v) => (order.indexOf(v.id) + 1) || order.length + 1;

@@ -75,7 +75,7 @@ async function remove(x) {
   <article v-for="x in items" :key="x.id" class="card attachment">
     <div class="head">
       <label class="title">{{ t('title') }} <input v-model="x.title" @change="save(x)" /></label>
-      <a class="btn" :href="`/api/v1/files/${x.file_id}`" target="_blank">PDF</a>
+      <a v-if="x.file_id" class="btn" :href="`/api/v1/files/${x.file_id}`" target="_blank">PDF</a>
       <button :aria-label="`${t('delete')}: ${x.title}`" @click="remove(x)">×</button>
     </div>
     <p v-if="attached[x.id]" class="mut">{{ attached[x.id] }}</p>

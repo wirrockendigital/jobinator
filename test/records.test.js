@@ -183,3 +183,13 @@ test('files: HTML is only a download, photos and signatures cannot come in throu
   assert.match(got.headers['content-disposition'], /^attachment/);
   for (const kind of ['photo', 'signature', 'mail']) assert.equal((await up(`/api/v1/files?name=x.jpg&kind=${kind}`, 'image/jpeg')).statusCode, 400, kind);
 });
+
+test('a dead job_profile_id does not block a status change', async (t) => {
+  const { dataDir, call } = await signedIn(t);
+  const { app } = await application(call);
+  const db = new DatabaseSync(`${dataDir}/jobinator.sqlite`);
+  db.prepare('UPDATE applications SET job_profile_id = ? WHERE id = ?').run('gone', app.id);
+  db.close();
+  assert.equal((await call('PATCH', `/api/v1/applications/${app.id}`, { status: 'interesting' })).status, 200);
+  assert.equal((await call('PATCH', `/api/v1/applications/${app.id}`, { job_profile_id: 'gone' })).status, 400); // a new bad link is still refused
+});
