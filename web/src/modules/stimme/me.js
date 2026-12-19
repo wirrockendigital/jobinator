@@ -4,25 +4,51 @@ import { api } from '../../api.js';
 import { t, STATUS_GROUPS } from '../../i18n.js';
 import { autosave, pending } from './autosave.js';
 
-export const SECTIONS = ['person', 'lebenslauf', 'projekte', 'nachweise', 'wuensche', 'stil', 'stimme'];
+// the overview "Ich": groups of rows, each opening #/me/<id> (icons: 24×24 line paths)
+export const ROWS = [
+  { group: 'you', rows: [
+    ['person', 'M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2M12 3a4 4 0 100 8 4 4 0 000-8'],
+    ['wuensche', 'M12 3a9 9 0 100 18 9 9 0 000-18M12 8a4 4 0 100 8 4 4 0 000-8'],
+    ['stimme', 'M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z'],
+  ] },
+  { group: 'cv', rows: [
+    ['lebenslauf', 'M5 5h14a2 2 0 012 2v12a2 2 0 01-2 2H5a2 2 0 01-2-2V7a2 2 0 012-2M3 10h18M8 3v4M16 3v4'],
+    ['projekte', 'M3 6a2 2 0 012-2h4l2 3h8a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2z'],
+    ['nachweise', 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z'],
+  ] },
+  { group: 'docs', rows: [
+    ['stil', 'M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8zM14 2v6h6M16 13H8M16 17H8'],
+    ['vorschau', 'M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8M12 9a3 3 0 100 6 3 3 0 000-6'],
+  ] },
+];
 // fields that share the visibility of their section; the voluntary ones have a section of their own
-export const PERSON = ['name', 'headline', 'address', 'city', 'phone', 'mobile', 'email', 'links'];
+export const PERSON = ['name', 'headline', 'street', 'postal_code', 'city', 'phone', 'mobile', 'email', 'links'];
 export const VOLUNTARY = ['birth_date', 'birth_place', 'marital_status', 'married_since', 'children'];
-export const me = reactive({ loaded: false, profile: null, stations: [], projects: [], findings: [], wishes: null, templates: [], attachments: [], evidence: [], applications: [], open: null, section: null, error: '' });
+export const me = reactive({ loaded: false, profile: null, stations: [], projects: [], findings: [], wishes: null, templates: [], attachments: [], evidence: [], applications: [], certNote: null, certError: '', open: null, error: '' });
 export const edit = reactive({ profile: null, errors: {} }); // errors: field → text, those fields are not saved
+// the explanation for missing certificates: the typed copy, the AI's proposal, and whether its fields are open while still empty
+export const cert = reactive({ draft: null, proposal: '', writing: false });
 
 const clone = (x) => JSON.parse(JSON.stringify(x));
 
 export async function loadMe({ fresh = false } = {}) {
-  const get = (path, key, empty) => api(path).then((v) => (me[key] = v), (e) => ((me.error = e.text), (me[key] = empty)));
+  me.error = '';
+  // a failed reload keeps what is shown
+  const get = (path, key) => api(path).then((v) => (me[key] = v), (e) => (me.error = e.text));
   await Promise.all([
-    get('/stimme/profile', 'profile', null), get('/stimme/stations', 'stations', []), get('/stimme/projects', 'projects', []),
+    get('/stimme/profile', 'profile'), get('/stimme/stations', 'stations'), get('/stimme/projects', 'projects'),
     api('/stimme/check').then((v) => (me.findings = v.findings), () => (me.findings = [])),
-    get('/radar/wishes', 'wishes', null), get('/studio/templates', 'templates', []), get('/studio/attachments', 'attachments', []),
-    get('/stimme/evidence', 'evidence', []), get('/applications', 'applications', []),
+    get('/radar/wishes', 'wishes'), get('/studio/templates', 'templates'), get('/studio/attachments', 'attachments'),
+    get('/stimme/evidence', 'evidence'), get('/applications', 'applications'),
+    api('/stimme/cert-note').then((v) => ((me.certNote = v), (me.certError = '')), (e) => (me.certError = e.text)),
   ]);
   // the typed copy is only replaced when nothing of it waits to be saved (and never by a reload that a save caused)
   if (me.profile && (!edit.profile || (fresh && !pending('profile')))) resetEdit();
+  if (me.certNote && (!cert.draft || (fresh && !pending('cert')))) {
+    const { title, subtitle, text } = me.certNote;
+    cert.draft = { title, subtitle, text };
+    cert.writing = false;
+  }
   me.loaded = true;
 }
 
@@ -65,13 +91,13 @@ export function setVis(fields, value, section) {
   saveProfileSoon(section);
 }
 
-// --- summaries of the section headers: [text, warn?]
+// --- status of the overview rows: [text, warn?, ok?]
 const lack = (pairs) => pairs.filter(([, v]) => !v).map(([k]) => t(k));
 export function summary(id) {
   const p = me.profile ?? {};
   const w = me.wishes ?? {};
   const empty = t('me_sum_empty');
-  const done = [t('me_sum_done')];
+  const done = [t('me_sum_done'), false, true];
   if (['wuensche', 'stil'].includes(id) && !p.name && !me.stations.length) return [empty]; // a fresh start has nothing to be "missing" yet
   switch (id) {
     case 'person': {
@@ -87,7 +113,15 @@ export function summary(id) {
       return hits ? [`${text} · ⚠ ${hits} ${t(hits === 1 ? 'me_sum_hint' : 'me_sum_hints')}`, true] : [text];
     }
     case 'projekte': return me.projects.length ? [`${me.projects.length} ${t(me.projects.length === 1 ? 'me_sum_project' : 'me_sum_projects')}`] : [empty];
-    case 'nachweise': return me.attachments.length + me.evidence.length ? [`${me.attachments.length} ${t('me_attachmentsN')}, ${me.evidence.length} ${t('me_proofsN')}`] : [empty];
+    case 'nachweise': {
+      const c = me.certNote;
+      const n = c && !c.text.trim() ? c.missing.length : 0;
+      if (n) return [`⚠ ${n} ${t(n === 1 ? 'me_sum_certMissing' : 'me_sum_certsMissing')}`, true];
+      const certs = me.stations.filter((s) => s.cert_status === 'present').length;
+      if (certs) return [`${certs} ${t(certs === 1 ? 'me_sum_cert' : 'me_sum_certs')}`];
+      return me.attachments.length + me.evidence.length ? [`${me.attachments.length} ${t('me_attachmentsN')}, ${me.evidence.length} ${t('me_proofsN')}`] : [empty];
+    }
+    case 'vorschau': return [''];
     case 'wuensche': {
       if (!me.wishes) return [t('me_wishesNeedRadarShort')];
       return w.salary_target || w.available_from ? done : [`⚠ ${t('me_sum_missing')}`, true];

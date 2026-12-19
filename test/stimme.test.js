@@ -18,7 +18,7 @@ const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3
 
 test('profile and evidence round trip, logged; helpers for studio', async (t) => {
   const { call, dataDir } = await signedIn(t);
-  const profile = { name: 'Erika Musterfrau', city: 'Musterstadt', address: 'Musterweg 1', phone: '0000 123', birth_date: '1990-04-03', usp: 'Ich räume Abläufe auf.', signoff: 'Freundliche Grüße', roles: [{ name: 'Prozesse', focus: 'Automatisierung' }], visibility: { birth_date: 'cv' } };
+  const profile = { name: 'Erika Musterfrau', city: 'Musterstadt', street: 'Musterweg 1', postal_code: '12345', phone: '0000 123', birth_date: '1990-04-03', usp: 'Ich räume Abläufe auf.', signoff: 'Freundliche Grüße', roles: [{ name: 'Prozesse', focus: 'Automatisierung' }], visibility: { birth_date: 'cv' } };
   assert.equal((await call('PUT', '/api/v1/stimme/profile', profile)).status, 200);
   assert.deepEqual((await call('GET', '/api/v1/stimme/profile')).body.roles, profile.roles);
   assert.equal((await call('PUT', '/api/v1/stimme/profile', { unknown: 'x' })).status, 400);
@@ -39,6 +39,7 @@ test('profile and evidence round trip, logged; helpers for studio', async (t) =>
   const values = placeholders(store);
   assert.equal(values.Name, 'Erika Musterfrau');
   assert.equal(values.Ort, 'Musterstadt');
+  assert.deepEqual([values.Strasse, values.PLZ, values.PLZ_Ort, values.Adresse], ['Musterweg 1', '12345', '12345 Musterstadt', 'Musterweg 1, 12345 Musterstadt']);
   assert.equal(values.Geburtsdatum, '03.04.1990');
   assert.equal(values.Grussformel, 'Freundliche Grüße');
   assert.match(values.Datum, /^\d\d\.\d\d\.\d{4}$/);
@@ -46,11 +47,34 @@ test('profile and evidence round trip, logged; helpers for studio', async (t) =>
   await call('PUT', '/api/v1/stimme/profile', { visibility: { phone: 'private', city: 'private', birth_date: 'private' } });
   const hidden = placeholders(store);
   assert.deepEqual([hidden.Telefon, hidden.Ort, hidden.Geburtsdatum], ['', '', ''], 'private details never fill a template');
-  assert.equal(hidden.Adresse, 'Musterweg 1');
+  assert.equal(hidden.Adresse, 'Musterweg 1, 12345');
 
   assert.equal((await call('DELETE', `/api/v1/stimme/evidence/${made.body.id}`)).status, 204);
   const log = db.prepare("SELECT entity, op FROM changes WHERE entity LIKE 'stimme%' ORDER BY seq").all().map((c) => `${c.entity} ${c.op}`);
   assert.deepEqual(log, ['stimme_profile insert', 'stimme_evidence insert', 'stimme_evidence update', 'stimme_profile update', 'stimme_evidence delete']);
+});
+
+test('an address saved as one text is split into street, ZIP and city until the next save', async (t) => {
+  const { call, dataDir } = await signedIn(t);
+  const db = openDb(dataDir);
+  t.after(() => db.close());
+  createStore(db).insert('stimme_profile', { name: 'Erika Musterfrau', address: 'Musterweg 1\n12345', city: 'Musterstadt', visibility: JSON.stringify({ address: 'ai' }) });
+  const old = (await call('GET', '/api/v1/stimme/profile')).body;
+  assert.deepEqual([old.street, old.postal_code, old.city, old.visibility.street, old.visibility.postal_code, 'address' in old.visibility], ['Musterweg 1', '12345', 'Musterstadt', 'ai', 'ai', false]);
+  assert.equal((await call('PUT', '/api/v1/stimme/profile', { ...old, street: '', postal_code: '' })).status, 200, 'the profile as read can be saved back');
+  assert.deepEqual(((p) => [p.street, p.postal_code])((await call('GET', '/api/v1/stimme/profile')).body), ['', ''], 'emptied on purpose stays empty');
+});
+
+test('an old address with an extra line keeps it in the street; a save of one field keeps the ZIP', async (t) => {
+  const { call, dataDir } = await signedIn(t);
+  const db = openDb(dataDir);
+  t.after(() => db.close());
+  createStore(db).insert('stimme_profile', { name: 'Erika Musterfrau', address: 'c/o Muster, Musterweg 1, 12345 Musterstadt' });
+  const old = (await call('GET', '/api/v1/stimme/profile')).body;
+  assert.deepEqual([old.street, old.postal_code, old.city], ['c/o Muster, Musterweg 1', '12345', 'Musterstadt']);
+  await call('PUT', '/api/v1/stimme/profile', { street: 'Neuweg 2' });
+  const now = (await call('GET', '/api/v1/stimme/profile')).body;
+  assert.deepEqual([now.street, now.postal_code, now.city], ['Neuweg 2', '12345', 'Musterstadt']);
 });
 
 test('photos: metadata removed, default switches; signature set, replaced, removed', async (t) => {
@@ -122,4 +146,38 @@ test('needs a login, is documented, and can be switched off', async (t) => {
   assert.ok(paths.includes('/api/v1/stimme/profile') && paths.includes('/api/v1/ai/test'));
   await call('PUT', '/api/v1/modules/stimme', { enabled: false });
   assert.equal((await call('GET', '/api/v1/stimme/profile')).status, 404);
+});
+
+test('certificate note: defaults, round trip, a suggestion without contact data, name or hidden stations', async (t) => {
+  const requests = [];
+  const ai = { async complete(r) { requests.push(r); return JSON.stringify({ text: 'Ich habe im Familienbetrieb gearbeitet.' }); } };
+  const { call } = await signedIn(t, { ai });
+  const url = '/api/v1/stimme/cert-note';
+  assert.deepEqual((await call('GET', url)).body, { title: 'Arbeitszeugnisse', subtitle: 'und Referenzen', text: '', attach: true, missing: [], references: [] });
+  assert.equal((await call('POST', `${url}/suggest`)).status, 409);
+  assert.equal((await call('GET', `${url}/pdf`)).status, 409);
+
+  await call('PUT', '/api/v1/stimme/profile', { name: 'Erika Musterfrau', street: 'Musterweg 1', postal_code: '12345', city: 'Musterstadt', phone: '0000 1234567', email: 'erika@example.org', birth_date: '1990-04-03' });
+  const add = (s) => call('POST', '/api/v1/stimme/stations', { kind: 'job', start: '2010-01', end: '2015-12', ...s });
+  const family = (await add({ role: 'Kauffrau', company: 'Beispiel Familienbetrieb', cert_status: 'unobtainable', cert_reason: 'Eigener Betrieb, Rückfragen an erika@example.org, Erika Musterfrau' })).body;
+  await add({ company: 'Geheim GmbH', cert_status: 'missing', hidden: 1 });
+  await add({ company: 'Belegt AG', cert_status: 'present' });
+
+  const got = (await call('GET', url)).body;
+  assert.deepEqual(got.missing.map((s) => [s.id, s.role, s.company, s.cert_status]), [[family.id, 'Kauffrau', 'Beispiel Familienbetrieb', 'unobtainable']]);
+  const suggestion = await call('POST', `${url}/suggest`);
+  assert.deepEqual(suggestion.body, { text: 'Sehr geehrte Damen und Herren,\n\nIch habe im Familienbetrieb gearbeitet.' });
+  assert.equal(requests[0].personal, true);
+  const seen = requests[0].system + requests[0].prompt;
+  assert.match(seen, /Eigener Betrieb/);
+  assert.doesNotMatch(seen, /Erika|Musterfrau|example\.org|Musterweg|Musterstadt|1234567|1990|Geheim|Belegt/);
+  assert.equal((await call('GET', url)).body.text, '', 'a suggestion saves nothing');
+
+  const saved = await call('PUT', url, { title: 'Nachweise', text: 'Zeile 1\r\nZeile 2\u000b', attach: false });
+  assert.deepEqual([saved.body.title, saved.body.subtitle, saved.body.text, saved.body.attach], ['Nachweise', 'und Referenzen', 'Zeile 1\nZeile 2', false]);
+  assert.deepEqual((await call('GET', url)).body, saved.body);
+  assert.equal((await call('PUT', url, { unknown: 'x' })).status, 400);
+
+  const key = (await call('POST', '/api/v1/keys', { name: 'Testprogramm' })).body.key;
+  assert.equal((await call('GET', `${url}/pdf`, undefined, { authorization: `Bearer ${key}` })).status, 403);
 });

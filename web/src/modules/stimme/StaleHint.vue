@@ -10,7 +10,7 @@ let timer;
 watch(() => props.stamp, (n) => {
   clearTimeout(timer);
   timer = n ? setTimeout(async () => (count.value = await staleDrafts()), 2000) : 0; // one look after the last save, not one per save
-});
+}, { immediate: true }); // the page remounts with every subpage
 </script>
 
 <template>

@@ -5,7 +5,8 @@ import { createTable } from '../../db.js';
 import { httpError, setSetting, updateRecord } from '../../records.js';
 import * as docx from './docx.js';
 import * as pdf from './pdf.js';
-import { placeholders, profileForAi, visibleEntry, defaultPhoto, signaturePng } from '../stimme/index.js';
+import { placeholders, profileForAi, visibleEntry, defaultPhoto, signaturePng, certNotePdf } from '../stimme/index.js';
+import { certNote } from '../stimme/cv.js';
 
 export const id = 'studio';
 
@@ -13,6 +14,7 @@ const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.doc
 const DOC_TYPES = ['anschreiben', 'lebenslauf', 'motivation'];
 const LABEL = { anschreiben: 'Anschreiben', lebenslauf: 'Lebenslauf', motivation: 'Motivationsschreiben' };
 const KINDS = ['zeugnis', 'zertifikat', 'referenz', 'arbeitsprobe'];
+const CERT_NOTE = 'Erklärung zu Arbeitszeugnissen';
 const SAND = [['anschreiben', 'anschreiben'], ['lebenslauf', 'lebenslauf'], ['motivation', 'motivationsschreiben']];
 const LIMIT = 50 * 1024 * 1024;
 const OPTIONS = { attachments: [], photo: true, cert_overview: true, cert_sort: 'relevance', cover_sheet: false };
@@ -76,13 +78,17 @@ export function routes(app, ctx) {
   };
   function options(applicationId) {
     const row = store.list('studio_options', { application_id: applicationId })[0];
-    if (row) return { ...OPTIONS, ...JSON.parse(row.value) };
+    // cert_note follows the general setting until it is chosen for this application
+    const note = certNote(store);
+    const cert_note = note.attach && note.text.trim() !== '';
+    if (row) return { ...OPTIONS, cert_note, ...JSON.parse(row.value) };
     // never chosen yet: start with the job profile's samples that have a file
     const profile = jobProfile(applicationId);
     const samples = profile ? store.list('studio_attachments', { type: 'arbeitsprobe' })
       .filter((a) => a.file_id && JSON.parse(a.profiles ?? '[]').includes(profile.id)).map((a) => a.id) : [];
-    return { ...OPTIONS, attachments: samples };
+    return { ...OPTIONS, cert_note, attachments: samples };
   }
+  const withCertNote = (o) => o.cert_note && certNote(store).text.trim() !== '';
   // Samples without a file (links) never go into the folder.
   const attachmentsOf = (o) => o.attachments.map((a) => store.get('studio_attachments', a)).filter((a) => a?.file_id);
   const sample = (row) => ({ ...row, profiles: JSON.parse(row.profiles ?? '[]') });
@@ -118,15 +124,13 @@ export function routes(app, ctx) {
     const company = store.get('companies', application.company_id);
     const o = options(application.id);
     const profile = placeholders(store);
-    const [street, city] = profile.Adresse.split(/\r?\n|, */u, 2);
     const chosen = attachmentsOf(o);
-    const anlagen = [LABEL.lebenslauf, ...(current(application.id, 'motivation') ? [LABEL.motivation] : []),
+    const anlagen = [LABEL.lebenslauf, ...(current(application.id, 'motivation') ? [LABEL.motivation] : []), ...(withCertNote(o) ? [CERT_NOTE] : []),
       ...chosen.filter((a) => a.type !== 'zertifikat').map((a) => a.title), ...(chosen.some((a) => a.type === 'zertifikat') ? ['Zertifikate'] : [])];
     return {
       ...profile,
       Anrede: profile.Anrede || 'Sehr geehrte Damen und Herren,',
       NAME: profile.Name.toUpperCase(), EMail: profile.Email, FACHGEBIET: profile.Headline,
-      Strasse: street, PLZ_Ort: city || profile.Ort,
       Stelle: job?.title, Firma: company?.name, Firma_Anschrift: company?.address, Anlagen: anlagen.join(', '),
     };
   }
@@ -197,14 +201,15 @@ export function routes(app, ctx) {
     scope.put('/applications/:id/options', {
       schema: {
         tags, summary: 'Per application: chosen attachments in order, photo in the CV, certificate overview and order, cover sheet',
-        body: object({ attachments: { type: 'array', items: str(64), maxItems: 200 }, photo: { type: 'boolean' }, cert_overview: { type: 'boolean' }, cert_sort: { type: 'string', enum: ['relevance', 'date'] }, cover_sheet: { type: 'boolean' } }),
+        body: object({ attachments: { type: 'array', items: str(64), maxItems: 200 }, photo: { type: 'boolean' }, cert_overview: { type: 'boolean' }, cert_sort: { type: 'string', enum: ['relevance', 'date'] }, cover_sheet: { type: 'boolean' }, cert_note: { type: 'boolean' } }),
       },
     }, (request) => {
       const appId = get('applications', request.params.id).id;
       for (const a of request.body.attachments ?? []) get('studio_attachments', a);
-      const value = JSON.stringify({ ...options(appId), ...request.body });
       store.tx(() => {
         const row = store.list('studio_options', { application_id: appId })[0];
+        // only a chosen cert_note is stored, never the default: else another option would freeze it
+        const value = JSON.stringify({ ...options(appId), cert_note: row ? JSON.parse(row.value).cert_note : undefined, ...request.body });
         if (row) store.update('studio_options', row.id, { value });
         else store.insert('studio_options', { application_id: appId, value });
       });
@@ -397,6 +402,7 @@ export function routes(app, ctx) {
       const parts = [];
       for (const doc of docs) parts.push({ label: LABEL[doc.doc_type], bytes: await toPdf(doc) });
       const chosen = attachmentsOf(o);
+      if (withCertNote(o)) parts.push({ label: CERT_NOTE, bytes: await certNotePdf(store, chosen.some((a) => a.type === 'referenz')) });
       const certs = chosen.filter((a) => a.type === 'zertifikat');
       if (o.cert_sort === 'date') certs.sort((a, b) => String(b.date ?? '').localeCompare(String(a.date ?? '')));
       for (const a of chosen) {

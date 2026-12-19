@@ -43,8 +43,11 @@ const drop = (list, i) => { list.splice(i, 1); change(); };
   <Field v-slot="f" :label="t('me_f_phone')" :vis="p.visibility.phone" :section-vis="visOf(PERSON)" narrow @vis="own('phone', $event)">
     <input :id="f.id" v-model="p.phone" type="tel" @input="change" />
   </Field>
-  <Field v-slot="f" :label="t('me_f_address')" :vis="p.visibility.address" :section-vis="visOf(PERSON)" @vis="own('address', $event)">
-    <textarea :id="f.id" v-model="p.address" rows="2" autocomplete="street-address" @input="change" />
+  <Field v-slot="f" :label="t('me_f_street')" :vis="p.visibility.street" :section-vis="visOf(PERSON)" @vis="own('street', $event)">
+    <input :id="f.id" v-model="p.street" autocomplete="address-line1" @input="change" />
+  </Field>
+  <Field v-slot="f" :label="t('me_f_postal')" :vis="p.visibility.postal_code" :section-vis="visOf(PERSON)" narrow @vis="own('postal_code', $event)">
+    <input :id="f.id" v-model="p.postal_code" class="w-xs" inputmode="numeric" autocomplete="postal-code" @input="change" />
   </Field>
   <Field v-slot="f" :label="t('me_city')" :hint="t('me_f_cityHint')" :vis="p.visibility.city" :section-vis="visOf(PERSON)" narrow @vis="own('city', $event)">
     <input :id="f.id" v-model="p.city" autocomplete="address-level2" :aria-describedby="f.described" @input="change" />

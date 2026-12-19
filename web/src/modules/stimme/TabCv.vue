@@ -37,7 +37,7 @@ const gone = () => { draft.value = null; me.open = null; };
 // "Beheben" on a finding: open the station, the person, or start the first station
 function fix(f) {
   if (f.station_id) me.open = f.station_id;
-  else if (f.code === 'person_missing') me.section = 'person';
+  else if (f.code === 'person_missing') location.hash = '#/me/person';
   else if (f.code === 'no_stations') add();
   else nextTick(() => document.querySelector('.gap')?.scrollIntoView({ block: 'center' }));
 }

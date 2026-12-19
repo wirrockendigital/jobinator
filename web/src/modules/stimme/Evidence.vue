@@ -42,8 +42,7 @@ const remove = (id) => confirm(`${t('delete')}?`) && (cancel(entry.key), api(`/s
 </script>
 
 <template>
-  <p class="mut">{{ t('proofsHint') }}</p>
-  <p v-if="!list.length && !draft" class="mut">{{ t('noProofs') }}</p>
+  <p v-if="!list.length && !draft" class="mut">{{ t('noProofs') }} {{ t('proofsHint') }}</p>
   <Entry v-for="e in list" :key="e.id" :hidden="!!e.hidden" :open="open === e.id" :title="e.statement" :sub="e.source" @hide="hide(e)" @toggle="toggle(e)">
     <template #tags><a v-if="e.file_id" class="tag" :href="`/api/v1/files/${e.file_id}`" target="_blank" @click.stop>{{ t('file') }}</a></template>
     <template v-if="open === e.id">

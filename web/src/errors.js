@@ -29,6 +29,7 @@ const ERRORS = {
   'the profile is empty: the AI would have nothing true to write about': ['Dein Profil ist leer. Fülle es unter „Ich“ aus, sonst hat die KI nichts zu schreiben.', 'Your profile is empty. Fill it in under “Me”, or the AI has nothing to write.'],
   'the AI gave an empty answer': ['Die KI hat nichts geantwortet. Versuche es noch einmal.', 'The AI gave no answer. Try again.'],
   'the AI did not answer with JSON': ['Die Antwort der KI war unbrauchbar. Versuche es noch einmal.', 'The AI answer could not be used. Try again.'],
+  aiBadResponse: ['Die Antwort der KI war unbrauchbar. Versuche es noch einmal.', 'The AI answer could not be used. Try again.'],
   'the AI call failed': ['Die KI ist nicht erreichbar. Prüfe den Abschnitt „KI“ in den Einstellungen.', 'The AI cannot be reached. Check “AI” in the settings.'],
   ai: ['Die KI ist nicht erreichbar. Prüfe den Abschnitt „KI“ in den Einstellungen.', 'The AI cannot be reached. Check “AI” in the settings.'],
   'an appointment needs a date': ['Ein Termin braucht ein Datum.', 'An appointment needs a date.'],

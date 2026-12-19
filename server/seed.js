@@ -76,8 +76,8 @@ function fill(store) {
 
   // stimme
   store.insert('stimme_profile', {
-    name: 'Erika Beispiel', headline: 'Prozesse vereinfachen, Werkzeuge bauen', address: 'Beispielweg 3, 12345 Musterstadt',
-    city: 'Musterstadt', phone: '01234 567890', email: 'erika@example.org', birth_date: '1990-01-01', birth_place: 'Musterstadt',
+    name: 'Erika Beispiel', headline: 'Prozesse vereinfachen, Werkzeuge bauen', street: 'Beispielweg 3',
+    postal_code: '12345', city: 'Musterstadt', phone: '01234 567890', email: 'erika@example.org', birth_date: '1990-01-01', birth_place: 'Musterstadt',
     cv_facts: '2019–2025 Sachbearbeitung und Prozessverbesserung bei der Demo Klima KG.',
     usp: 'Verbindet Fachabteilung und IT.', style: 'Klar, freundlich, ohne Floskeln.', taboo: 'dynamisch, Synergien',
     salutation: 'Guten Tag,', signoff: 'Freundliche Grüße',

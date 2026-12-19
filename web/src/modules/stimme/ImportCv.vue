@@ -11,7 +11,7 @@ const text = ref('');
 const busy = ref(false);
 const message = ref('');
 const found = ref(null); // { fields: [{ key, label, now, value, on }], stations: [{ …, on }], projects: [{ …, on }] }
-const SCALAR = ['name', 'headline', 'address', 'city', 'phone', 'mobile', 'email', 'birth_date', 'birth_place', 'marital_status', 'married_since'];
+const SCALAR = ['name', 'headline', 'street', 'postal_code', 'city', 'phone', 'mobile', 'email', 'birth_date', 'birth_place', 'marital_status', 'married_since'];
 const asText = (v) => (Array.isArray(v) ? v.map((x) => x.name ?? x.url).join(', ') : v);
 
 const open = () => { found.value = null; message.value = ''; dialog.value.showModal(); };
