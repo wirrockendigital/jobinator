@@ -42,6 +42,7 @@ const NAV = {
   settings: ['settings'],
 };
 const PHONE = ['today', 'applications', 'profiles', 'me']; // bottom bar; everything else is under "more"
+const WIDE = ['pipeline', 'table', 'calendar', 'evidence', 'editor']; // boards and tables use the full width, every other page stands centred
 
 const hash = ref(location.hash);
 addEventListener('hashchange', (event) => {
@@ -130,7 +131,7 @@ const capture = computed(() => {
         {{ t(v.id) }}
       </a>
     </aside>
-    <main>
+    <main :class="{ wide: WIDE.includes(current.id) }">
       <TopBar v-if="current.id !== 'editor' && !bare" :capture="capture" />
       <component :is="current.component" :key="current.id + (current.arg ?? '')" :arg="current.arg" :step="current.step" :studio-enabled="enabled.includes('studio')" :postfach-enabled="enabled.includes('postfach')" :links-enabled="enabled.includes('links')" :gespraeche-enabled="enabled.includes('gespraeche')" :scout-enabled="enabled.includes('scout')" :recherche-enabled="enabled.includes('recherche')" @changed="load" />
     </main>

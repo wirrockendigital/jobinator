@@ -338,3 +338,47 @@ test('job profile: its samples start the folder, its template is preferred, its 
   await call('PUT', `${base}/options`, { attachments: [] });
   assert.deepEqual((await call('GET', base)).body.options.attachments, []); // a choice once made stays
 });
+
+test('certificate note: option per application, a part of the folder after the documents, named in {{Anlagen}}', async (t) => {
+  const { call, raw, base } = await setup(t);
+  const option = async () => (await call('GET', base)).body.options.cert_note;
+  assert.equal(await option(), false, 'no text yet');
+  await call('PUT', `${base}/options`, { photo: false });
+  await call('PUT', '/api/v1/stimme/cert-note', { text: 'Sehr geehrte Damen und Herren,\n\nich habe im Familienbetrieb gearbeitet.' });
+  assert.equal(await option(), true, 'another option saved earlier did not freeze the default');
+  await call('PUT', `${base}/options`, { cert_note: false });
+  assert.equal(await option(), false);
+  await call('PUT', `${base}/options`, { photo: true });
+  assert.equal(await option(), false, 'the choice stays');
+
+  const reference = (await raw('POST', '/api/v1/studio/attachments?type=referenz&title=Referenz%20Muster', photoPng(), { 'content-type': 'image/png' })).json();
+  assert.deepEqual((await call('GET', '/api/v1/stimme/cert-note')).body.references, [{ id: reference.id, title: 'Referenz Muster' }]);
+  await call('PUT', `${base}/options`, { cert_note: true, attachments: [reference.id] });
+  const letter = (await call('POST', `${base}/documents`, { doc_type: 'anschreiben' })).body;
+  const footer = xmlOf((await raw('GET', `/api/v1/files/${letter.file_id}`)).bytes, 'word/footer1.xml');
+  assert.ok(footer.includes('Lebenslauf, Erklärung zu Arbeitszeugnissen, Referenz Muster'));
+
+  const preview = await raw('GET', '/api/v1/stimme/cert-note/pdf');
+  assert.equal(preview.status, 200);
+  const page = await pdfText(preview.bytes);
+  for (const s of ['Familienbetrieb', 'Erika Musterfrau', 'erika.musterfrau@example.org']) assert.ok(page.includes(s), s);
+  assert.match(page.replaceAll(" ", ""), /arbeitszeugnisse\nundreferenzen/i);
+  assert.match(page, /anlage:\s*referenzen/i);
+  assert.ok(!page.includes('{{'), 'no placeholder left');
+  assert.equal(await pageCount(preview.bytes), 1);
+
+  const made = (await call('POST', `${base}/mappe`)).body;
+  assert.deepEqual(made.parts.map((p) => p.name.split('_Erika')[0]), ['01_Anschreiben', '02_Erklaerung_zu_Arbeitszeugnissen', '03_Referenz_Muster']);
+  await call('PUT', `${base}/options`, { cert_note: false });
+  assert.equal((await call('POST', `${base}/mappe`)).body.parts.length, 2);
+});
+
+test('certificate note: an empty profile leaves no placeholder and no Anlage line', async (t) => {
+  const { call, cookies, app } = await signedIn(t);
+  await call('PUT', '/api/v1/stimme/cert-note', { text: 'Kurzer Text.', subtitle: '' });
+  const res = await app.inject({ url: '/api/v1/stimme/cert-note/pdf', cookies });
+  assert.equal(res.statusCode, 200);
+  const page = await pdfText(res.rawPayload);
+  assert.ok(page.includes('Kurzer Text.') && !page.includes('{{'));
+  assert.doesNotMatch(page, /anlage/i);
+});

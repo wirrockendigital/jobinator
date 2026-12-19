@@ -10,7 +10,7 @@ Verbindlich für jede Oberflächen-Arbeit, auch für Subagenten. Wer davon abwei
 
 | Bereich | Vorbild für Aufbau und Ablauf |
 |---|---|
-| Ich (Profil, Lebenslauf), KI-Vorschläge | **Reactive Resume v6** (Hauptvorbild): Gliederung links, fertige Seite rechts, Ausblenden per Schalter, KI-Vorschlag annehmen/ablehnen |
+| Ich (Profil, Lebenslauf), KI-Vorschläge | Aufbau wie „Einstellungen“ (**Shopify Polaris**): Übersicht in Gruppen, je Zeile Status, Klick öffnet die Unterseite; auf Lebenslauf und Nachweise die fertige Seite rechts. Einzelheiten nach **Reactive Resume v6**: Ausblenden per Schalter, KI-Vorschlag annehmen/ablehnen (seit 19.12.2026) |
 | Bewerbungen (Tafel, Karte) | Huntr: Stufen-Tafel, erst kurz anlegen (Firma, Titel), dann ergänzen |
 | Einstellungen, Speichern, leere Zustände, Einrichtung | **Shopify Polaris** (Regelwerk): Gruppen mit Zeilen und Status, Speicherleiste, Empty state, Setup guide |
 | Formulare, Fehler, Texte | GOV.UK Design System; Ton wie Lexware (du, Nutzen statt Technik) |
@@ -21,7 +21,7 @@ Vorbild heißt: Aufbau und Ablauf übernehmen, nicht Optik, Texte oder Marken. Q
 
 - Jede Seite hat dieselbe Form: **Titel oben links**, darunter ein Satz, wozu die Seite da ist (nur wenn nötig). **Hauptaktion oben rechts.** Darunter der Inhalt.
 - **Genau ein Hauptknopf** (Akzentfarbe) je Ansicht. Alles andere ist sekundär oder ein Link.
-- Inhalt höchstens ~1040 px breit, außer bei Tabellen und Tafeln. Keine Karten-Raster mit ungleichen Höhen und leeren Flächen; lieber eine Spalte.
+- Inhalt höchstens ~1040 px breit und **mittig** im Hauptbereich, außer bei Tabellen und Tafeln (volle Breite). Keine Karten-Raster mit ungleichen Höhen und leeren Flächen; lieber eine Spalte.
 - Unterteilung einer Seite: Abschnitte untereinander (mit Sprungliste links, wenn mehr als 4), nicht mehr als 5 Reiter. Reiter nur, wenn die Teile wirklich getrennt bearbeitet werden.
 
 ## 2. Listen zuerst, Formulare auf Abruf
@@ -34,6 +34,7 @@ Vorbild heißt: Aufbau und Ablauf übernehmen, nicht Optik, Texte oder Marken. Q
 ## 3. Lesen vor Bearbeiten (Profil, Detailseiten)
 
 - Gespeicherte Angaben erscheinen **als Leseansicht** (Label | Wert). Ein Stift-Knopf je Abschnitt öffnet die Bearbeitung im Seitenpanel.
+- Ausnahme „Ich“: Die Übersicht ist die Leseansicht (Zeile mit Status); die Unterseite zeigt die Felder direkt und speichert automatisch.
 - Ausnahme: Seiten, die man gerade ausfüllt (Erststart, Assistent), dürfen direkt Felder zeigen.
 
 ## 4. Formulare
@@ -114,3 +115,4 @@ Vorbild heißt: Aufbau und Ablauf übernehmen, nicht Optik, Texte oder Marken. Q
 - NN/g: https://www.nngroup.com/articles/form-design-placeholders/, https://www.nngroup.com/articles/web-form-design/, https://www.nngroup.com/articles/empty-state-interface-design/
 - Google-Konto, Sichtbarkeit: https://support.google.com/accounts/answer/6304920?hl=de
 - Freigegebener Entwurf (Ich, Einstellungen): mockups/ui-entwurf-v2.html; Vorstufe mit verworfenen Richtungen: mockups/ui-entwuerfe.html
+- Freigegebener Entwurf (Ich als Übersicht, Erklärung zu Arbeitszeugnissen, 19.12.2026): mockups/ui-entwurf-ich-uebersicht.html; ersetzt für „Ich“ den Aufbau aus v2

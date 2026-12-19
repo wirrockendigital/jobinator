@@ -13,7 +13,7 @@ const lines = computed(() => {
   const kids = x.visibility?.children === 'cv' && x.children.length;
   return [
     [shown('email'), shown('mobile'), shown('phone')].filter(Boolean).join(' · '),
-    [shown('address').replace(/\s*\n\s*/g, ', '), shown('city')].filter(Boolean).join(' · '),
+    [shown('street'), [shown('postal_code'), shown('city')].filter(Boolean).join(' ')].filter(Boolean).join(', '),
     [shown('birth_date') && `${t('me_born')} ${fmt(shown('birth_date'))}${shown('birth_place') ? ` ${t('me_in')} ${shown('birth_place')}` : ''}`, shown('marital_status') && t(`me_m_${x.marital_status}`), kids && `${kids} ${t('me_children')}`].filter(Boolean).join(' · '),
     x.visibility?.links === 'cv' ? x.links.map((l) => l.label || l.url).join(' · ') : '',
   ].filter(Boolean);

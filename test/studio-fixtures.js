@@ -123,7 +123,7 @@ export const photoJpeg = readFileSync(new URL('./fixtures/studio-photo.jpg', imp
 export async function setupProfile(call) {
   const p = PROFILE;
   const res = await call('PUT', '/api/v1/stimme/profile', {
-    name: p.Name, address: p.Strasse + ', ' + p.PLZ_Ort, city: p.Ort, phone: p.Telefon,
+    name: p.Name, street: p.Strasse, postal_code: p.PLZ_Ort.split(' ')[0], city: p.Ort, phone: p.Telefon,
     email: p.EMail, headline: p.FACHGEBIET, birth_date: '1995-01-01', birth_place: p.Geburtsort, cv_facts: PROFILE_TEXT,
   });
   if (res.status !== 200) throw new Error('profile setup failed');

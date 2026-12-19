@@ -14,6 +14,7 @@ const app = ref(null);
 const state = ref(null);
 const templates = ref([]);
 const library = ref([]);
+const certText = ref(''); // the explanation for missing certificates from "Ich"; empty: nothing to add
 const chosen = reactive({}); // doc_type -> template id
 const message = ref('');
 const busy = ref('');
@@ -28,6 +29,7 @@ async function load() {
   [app.value, state.value, templates.value, library.value, profiles] = await Promise.all([
     api(`/applications/${props.arg}`), api(base.value), api('/studio/templates'), api('/studio/attachments'), api('/radar/profiles').catch(() => []),
   ]);
+  certText.value = (await api('/stimme/cert-note').catch(() => null))?.text.trim() ?? '';
   library.value = library.value.filter((a) => a.file_id); // a sample without a file (a link) cannot go in the folder
   const preferred = profiles.find((p) => p.id === app.value.job_profile_id)?.template_id; // the job profile's template is the first choice for a document without a version
   for (const d of state.value.documents) {
@@ -171,7 +173,11 @@ const stamp = (m) => `${fmt(m.created_at)} ${m.created_at.slice(11, 16)} · ${pl
       <div class="row">
         <section class="card">
           <h3>{{ t('inFolder') }}</h3>
-          <p v-if="!selected.length" class="mut">{{ t('empty') }}</p>
+          <!-- the order of the folder: the documents, the explanation from "Ich", then the attachments -->
+          <label v-for="d in state.documents.filter((x) => x.current || x.doc_type !== 'motivation')" :key="d.doc_type" class="li">
+            <input type="checkbox" checked disabled /><span class="grow">{{ t(d.doc_type) }}</span><span class="mut">{{ t('alwaysIn') }}</span>
+          </label>
+          <label v-if="certText" class="li"><input type="checkbox" :checked="state.options.cert_note" @change="setOptions({ cert_note: $event.target.checked })" /><span class="grow">{{ t('me_cn_inFolder') }}</span><span class="mut">{{ t('me_cn_fromMe') }}</span></label>
           <div v-for="(a, i) in selected" :key="a.id" class="li drag" draggable="true" @dragstart="dragged = i" @dragover.prevent @drop="drop(i)">
             <span>≡ {{ a.title }} <span class="tag">{{ t(a.type) }}</span></span>
             <span class="nowrap">

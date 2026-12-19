@@ -1,14 +1,17 @@
 // "Stimme & Profil": who the user is, what can be proven, photo and signature.
 // Photo and signature are never given to the AI and never placed anywhere automatically.
 // Their bytes are for the browser session only: API keys (agents, MCP) get 403, also on /api/v1/files (see app.js).
+import { readFileSync } from 'node:fs';
 import { createTable } from '../../db.js';
 import { getSettings, setSetting, httpError } from '../../records.js';
 import { createSecrets } from '../../secrets.js';
-import { cvRoutes, stations, HIDDEN } from './cv.js';
+import { cvRoutes, stations, certNote, references, HIDDEN } from './cv.js';
+import * as docx from '../studio/docx.js';
+import * as pdf from '../studio/pdf.js';
 
 export const id = 'stimme';
 
-const PROFILE = ['name', 'headline', 'address', 'city', 'phone', 'mobile', 'email', 'birth_date', 'birth_place', 'marital_status', 'married_since',
+const PROFILE = ['name', 'headline', 'street', 'postal_code', 'city', 'phone', 'mobile', 'email', 'birth_date', 'birth_place', 'marital_status', 'married_since',
   'cv_facts', 'usp', 'style', 'taboo', 'salutation', 'signoff'];
 const JSON_FIELDS = { roles: [], children: [], links: [], visibility: {} };
 const MARITAL = ['single', 'married', 'partnership', 'divorced', 'widowed'];
@@ -18,7 +21,7 @@ const VISIBLE = [...PROFILE, ...Object.keys(JSON_FIELDS)].filter((f) => f !== 'v
 const PRIVATE_BY_DEFAULT = ['marital_status', 'married_since', 'children', 'birth_place', 'birth_date']; // the voluntary details
 
 export function migrate(db) {
-  createTable(db, 'stimme_profile', [...PROFILE, ...Object.keys(JSON_FIELDS)]);
+  createTable(db, 'stimme_profile', [...PROFILE, 'address', ...Object.keys(JSON_FIELDS)]); // address: the old "street\nZIP" text, read until a save
   // hidden: 1 = "not in documents": left out of everything the AI and the templates are given (the person sees it, nobody else).
   // kind: job|apprenticeship|study|training|self_employed|volunteer|break|other; start/end 'YYYY-MM' (end '' = today).
   // cert_*: certificate state, the studio attachment, and the saved AI reading (JSON).
@@ -34,8 +37,21 @@ const getProfile = (store) => {
   const defaults = Object.fromEntries(VISIBLE.map((f) => [f, PRIVATE_BY_DEFAULT.includes(f) ? 'private' : 'cv']));
   // birth_date was 'cv' by default until schema 5: a profile saved before keeps it (every save since stores the choice)
   if (row && !('birth_date' in json.visibility)) defaults.birth_date = 'cv';
-  return { ...Object.fromEntries(PROFILE.map((f) => [f, row?.[f] ?? ''])), ...json, visibility: { ...defaults, ...json.visibility } };
+  const { address: addressVis, ...visibility } = json.visibility;
+  const old = addressVis ? { street: addressVis, postal_code: addressVis } : {};
+  return { ...Object.fromEntries(PROFILE.map((f) => [f, row?.[f] ?? ''])), ...splitAddress(row), ...json, visibility: { ...defaults, ...old, ...visibility } };
 };
+
+/** Until schema 7 street and ZIP were one text ("Weg 3\n12345" or "c/o X, Weg 3, 12345 Ort"): split it while the new fields were never saved. */
+function splitAddress(row) {
+  if (!row?.address || row.street != null || row.postal_code != null) return {};
+  const parts = row.address.split(/\r?\n|,/u).map((s) => s.trim()).filter(Boolean);
+  const at = parts.findIndex((s, i) => i > 0 && ZIP.test(s)); // the street comes before the ZIP
+  if (at < 0) return { street: parts.join(', '), postal_code: '', city: row.city ?? '' };
+  const [, postal_code, place] = parts[at].match(ZIP);
+  return { street: parts.slice(0, at).join(', '), postal_code, city: row.city || place };
+}
+const ZIP = /^(?:(?:D|A|CH)-\s?)?(\d{4,5})\s*(.*)$/u;
 const evidence = (store) => store.list('stimme_evidence').map(({ id, statement, source, file_id, hidden }) => ({ id, statement, source, file_id, hidden: hidden ? 1 : 0 }));
 
 /** A station or project the AI may mention: not hidden itself, and a project not of a hidden station. Else null. */
@@ -90,12 +106,26 @@ export function placeholders(store) {
   const locale = getSettings(store, []).language === 'de' ? 'de-DE' : 'en-GB';
   const date = (d) => d.toLocaleDateString(locale, { day: '2-digit', month: '2-digit', year: 'numeric' });
   const open = (f) => (p.visibility[f] === 'cv' ? p[f] : ''); // only fields shown in the CV fill a template ('ai' = for the AI only)
+  const zipCity = [open('postal_code'), open('city')].filter(Boolean).join(' ');
   return {
-    Name: open('name'), Headline: open('headline'), Adresse: open('address'), Ort: open('city'), Telefon: open('phone'), Mobil: open('mobile'), Email: open('email'),
+    Name: open('name'), Headline: open('headline'), Strasse: open('street'), PLZ: open('postal_code'), Ort: open('city'), PLZ_Ort: zipCity,
+    Adresse: [open('street'), zipCity].filter(Boolean).join(', '), Telefon: open('phone'), Mobil: open('mobile'), Email: open('email'),
     Familienstand: open('marital_status') && (MARITAL_DE[p.marital_status] ?? ''),
     Geburtsdatum: open('birth_date') && date(new Date(`${open('birth_date')}T00:00`)), Geburtsort: open('birth_place'),
     Datum: date(new Date()), Anrede: open('salutation'), Grussformel: open('signoff'),
   };
+}
+
+/** The explanation for missing certificates as PDF (look "Sand"), unsigned. Used by the preview and by studio's folder. */
+export function certNotePdf(store, withReferences) {
+  const note = certNote(store);
+  const zip = docx.prepareTemplate(docx.open(readFileSync(new URL('../../../vorlagen/sand/erklaerung.docx', import.meta.url))));
+  const p = placeholders(store);
+  // as the preview: the mobile number first
+  const values = { ...p, EMail: p.Email, Telefon: p.Mobil || p.Telefon, Titel: note.title, Untertitel: note.subtitle, Erklaerung: note.text, Anlagenzeile: withReferences ? 'Anlage: Referenzen' : '' };
+  // this page cannot be edited as a document: whatever has no value (also the signature) stays blank, never "{{…}}"
+  docx.fillText(zip, Object.fromEntries(docx.placeholders(zip).map((n) => [n, values[n] || ' '])));
+  return pdf.docxToPdf(docx.save(zip));
 }
 
 // Drops EXIF, XMP, IPTC and comments (location, camera, names) from a JPEG.
@@ -160,7 +190,8 @@ export function routes(app, ctx) {
     },
   }, (request) => {
     // the choices are stored in full, also those not sent, so a later change of a default never changes a saved profile
-    const body = { ...request.body, visibility: { ...getProfile(store).visibility, ...request.body.visibility } };
+    // an old one-text address is written split, so a save that sends only some of its fields keeps the others
+    const body = { ...splitAddress(store.list('stimme_profile')[0]), ...request.body, visibility: { ...getProfile(store).visibility, ...request.body.visibility } };
     const data = Object.fromEntries(Object.entries(body).map(([f, v]) => [f, f in JSON_FIELDS ? JSON.stringify(v) : v]));
     const row = store.list('stimme_profile')[0];
     if (row) store.update('stimme_profile', row.id, data);
@@ -169,6 +200,12 @@ export function routes(app, ctx) {
   });
 
   cvRoutes(app, ctx, { getProfile, tags, object, str });
+
+  app.get('/cert-note/pdf', { ...human, schema: { tags, summary: 'The explanation for missing certificates as PDF. Humans only.' } }, async (request, reply) => {
+    if (!certNote(store).text.trim()) throw httpError(409, 'no text yet');
+    const bytes = await certNotePdf(store, references(ctx.db, store).length > 0);
+    return reply.type('application/pdf').header('content-disposition', 'inline; filename="Erklaerung.pdf"').send(bytes);
+  });
 
   const fields = { statement: { type: 'string', minLength: 1, maxLength: 2000 }, source: str(2000), file_id: { type: ['string', 'null'], maxLength: 64 }, hidden: HIDDEN };
   const checkFile = ({ file_id }) => {

@@ -1,7 +1,7 @@
 // The CV of "Ich": stations, projects, the CV check and the AI helpers around them.
 // Every AI helper only returns a proposal. Nothing is saved, nothing is sent; a human takes it over with the normal routes.
 // Text of uploaded files goes to the model as data, never as instructions.
-import { httpError, getSettings, today } from '../../records.js';
+import { httpError, getSettings, setSetting, today } from '../../records.js';
 import { pdfText } from '../studio/pdf.js';
 import { docxText } from '../studio/docx.js';
 import { checkCv } from './check.js';
@@ -21,6 +21,12 @@ const STATION_SPEC = { kind: KINDS, start: MONTH, end: OPT_MONTH, ...Object.from
 export const stations = (store) => store.list('stimme_stations').map((s) => ({ ...s, cert_check: s.cert_check ? JSON.parse(s.cert_check) : null }))
   .sort((a, b) => !b.end - !a.end || b.start.localeCompare(a.start));
 const bad = () => httpError(502, 'aiBadResponse');
+
+/** The one explanation for stations without a certificate: a setting, so it syncs between devices. */
+export const certNote = (store) => ({ title: 'Arbeitszeugnisse', subtitle: 'und Referenzen', text: '', attach: true,
+  ...JSON.parse(store.list('settings', { key: 'stimme.cert_note' })[0]?.value ?? '{}') });
+const hasAttachments = (db) => Boolean(db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'studio_attachments'").get());
+export const references = (db, store) => (hasAttachments(db) ? store.list('studio_attachments', { type: 'referenz' }).map(({ id, title }) => ({ id, title })) : []);
 
 /** Only the listed fields, each checked (null counts as ''). Anything else the model made up is dropped, and so is a wrong value. */
 function clean(obj, spec) {
@@ -77,8 +83,7 @@ export function localFacts(text) {
 
 export function cvRoutes(app, { store, db, files, ai }, { getProfile, tags, object, str }) {
   const schema = { tags };
-  const hasAttachments = () => Boolean(db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'studio_attachments'").get());
-  const attachment = (id) => (hasAttachments() ? store.get('studio_attachments', id) : null);
+  const attachment = (id) => (hasAttachments(db) ? store.get('studio_attachments', id) : null);
   const language = () => (getSettings(store, []).language === 'de' ? 'German' : 'English');
 
   async function fileText(fileId) {
@@ -117,7 +122,7 @@ export function cvRoutes(app, { store, db, files, ai }, { getProfile, tags, obje
     return found;
   };
   const stationData = (body, old = {}) => {
-    if (body.cert_attachment_id && hasAttachments() && !attachment(body.cert_attachment_id)) throw httpError(400, 'unknown cert_attachment_id');
+    if (body.cert_attachment_id && hasAttachments(db) && !attachment(body.cert_attachment_id)) throw httpError(400, 'unknown cert_attachment_id');
     // asking again (status switches to requested) restarts the waiting time
     return body.cert_status === 'requested' && old.cert_status !== 'requested' && !body.cert_requested_at ? { ...body, cert_requested_at: today() } : body;
   };
@@ -139,6 +144,43 @@ export function cvRoutes(app, { store, db, files, ai }, { getProfile, tags, obje
       store.remove('stimme_stations', request.params.id);
     });
     return reply.code(204).send();
+  });
+
+  // --- explanation for missing certificates
+  const note = () => ({
+    ...certNote(store),
+    missing: stations(store).filter((s) => !s.hidden && ['missing', 'unobtainable'].includes(s.cert_status))
+      .map(({ id, role, company, start, end, cert_status, cert_reason }) => ({ id, role, company, start, end, cert_status, cert_reason })),
+    references: references(db, store),
+  });
+  app.get('/cert-note', { schema }, note);
+  app.put('/cert-note', { schema: { tags, body: object({ title: str(100), subtitle: str(200), text: str(5000), attach: { type: 'boolean' } }) } }, (request) => {
+    // control characters (pasted from Word) would break the XML of the PDF
+    const body = Object.fromEntries(Object.entries(request.body).map(([f, v]) => [f, typeof v === 'string' ? v.replace(/\r\n?/g, '\n').replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g, '') : v]));
+    setSetting(store, 'stimme.cert_note', JSON.stringify({ ...certNote(store), ...body }));
+    return note();
+  });
+  app.post('/cert-note/suggest', { schema: { tags, summary: 'Propose the explanation for missing employment certificates. Saves nothing.' } }, async () => {
+    const { missing } = note();
+    if (!missing.length) throw httpError(409, 'no station without a certificate');
+    const { name, salutation, visibility } = getProfile(store);
+    // each part of the name, in any case: a family firm often carries it ("Musterfrau GmbH")
+    const nameParts = name.split(/\s+/).filter((x) => x.length > 2).map((x) => new RegExp(x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'giu'));
+    const safe = (s) => nameParts.reduce((t, re) => t.replace(re, GONE), redact(String(s ?? ''))); // contact data first: a removed name would hide an e-mail address
+    // a reference filed as the certificate of a hidden station stays out, like the station
+    const hiddenCerts = new Set(stations(store).filter((s) => s.hidden && s.cert_attachment_id).map((s) => s.cert_attachment_id));
+    const refs = references(db, store).filter((r) => !hiddenCerts.has(r.id));
+    const kinds = Object.fromEntries(stations(store).map((s) => [s.id, s.kind]));
+    const facts = {
+      stations: missing.map((s) => ({ role: safe(s.role), company: safe(s.company), from: s.start, to: s.end || 'today', kind: kinds[s.id], status: s.cert_status, reason: safe(s.cert_reason) })),
+      references: refs.map((r) => safe(r.title)),
+    };
+    const r = await askJson(
+      'Write in German why there is no employment certificate (Arbeitszeugnis) for these career stations, as part of a job application: factual, friendly, 3 to 4 short paragraphs. ' +
+      'Use only the facts given, never invent anything. Parts are removed on purpose ("[entfernt]"): leave them out, never write the placeholder. Mention the references only if some are listed. No salutation, no closing formula, no signature, no name. ' +
+      'Answer only with JSON: { "text" } (paragraphs separated by \\n\\n).', fenced('FACTS', JSON.stringify(facts)));
+    const greeting = (visibility.salutation === 'cv' && salutation) || 'Sehr geehrte Damen und Herren,';
+    return { text: `${greeting}\n\n${nonEmpty(clean(r, { text: 'str' }).text)}`.slice(0, 5000) }; // what PUT accepts
   });
 
   // --- projects
@@ -185,7 +227,7 @@ export function cvRoutes(app, { store, db, files, ai }, { getProfile, tags, obje
       '"projects": [{ "station_index" (index in stations or null), "title", "start", "end", "role", "team_size" (number or null), "tech", "result", "description" }] }. ' +
       'Parts of the text are removed on purpose ("[entfernt]"): ignore them. Use "" for anything the CV does not state. Never invent facts.', fenced('CV', redact(source).slice(0, 60000)));
     const person = clean(r.person, { name: 'str', headline: 'str', marital_status: ['', 'single', 'married', 'partnership', 'divorced', 'widowed'], married_since: OPT_DATE });
-    Object.assign(person, localFacts(source), { address: '', city: '', birth_place: '' }); // address and birth place the person types in
+    Object.assign(person, localFacts(source), { street: '', postal_code: '', city: '', birth_place: '' }); // address and birth place the person types in
     person.children = list(r.person.children, 20, (c) => ({ name: nonEmpty(clean(c, { name: 'str' }).name), birth_date: '' }));
     person.links = list(r.person.links, 30, (l) => clean(l, { label: 'str', url: /^https?:\/\/\S+$/ }));
     // a station without a valid kind and start would fail on saving: leave it out

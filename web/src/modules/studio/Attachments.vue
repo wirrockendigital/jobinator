@@ -13,6 +13,8 @@ const form = reactive({ type: 'zertifikat', tags: '' });
 const file = ref(null);
 const message = ref('');
 const busy = ref(false);
+const open = ref(null); // the attachment whose fields are shown
+const adding = ref(false); // the upload form, only on demand
 const load = async () => {
   try {
     items.value = await api('/studio/attachments');
@@ -61,39 +63,46 @@ async function remove(x) {
 
 <template>
   <h1 v-if="!embedded">{{ t('attachments') }}</h1>
-  <form class="card new" @submit.prevent="upload">
+  <ListState :list="items" :text="t('noAttachments')" :failed="!!message"><button v-if="!adding" type="button" @click="adding = true">{{ t('me_addAttachment') }}</button></ListState>
+  <!-- a list: title and kind; a click shows the fields below the row -->
+  <article v-for="x in items" :key="x.id" class="att">
+    <button type="button" class="li" :aria-expanded="open === x.id" @click="open = open === x.id ? null : x.id">
+      <span>{{ x.title }}<span v-if="attached[x.id]" class="mut"> · {{ attached[x.id] }}</span></span><span class="mut">{{ t(x.type) }}</span>
+    </button>
+    <div v-if="open === x.id" class="st-edit">
+      <label class="title">{{ t('title') }} <input v-model="x.title" @change="save(x)" /></label>
+      <Segmented v-model="x.type" bare :label="`${t('kind')}: ${x.title}`" :options="kinds()" @change="save(x)" />
+      <div class="fields">
+        <label>{{ t('provider') }} <input v-model="x.provider" @change="save(x)" /></label>
+        <label>{{ t('date') }} <input v-model="x.date" type="date" @change="save(x)" /></label>
+        <label>{{ t('duration') }} <input v-model="x.duration" @change="save(x)" /></label>
+        <label>{{ t('tags') }} <input v-model="x.tags" @change="save(x)" /></label>
+      </div>
+      <p class="inline">
+        <a v-if="x.file_id" class="btn" :href="`/api/v1/files/${x.file_id}`" target="_blank">PDF</a>
+        <button type="button" @click="remove(x)">{{ t('me_deleteAttachment') }}</button>
+      </p>
+    </div>
+  </article>
+  <form v-if="adding" class="st-new" @submit.prevent="upload">
+    <h3>{{ t('me_addAttachment') }}</h3>
     <p class="mut">{{ t('attachmentHint') }}</p>
     <Segmented v-model="form.type" :label="t('kind')" :options="kinds()" />
     <div class="inline">
       <label>{{ t('tags') }} <input v-model="form.tags" placeholder="IT, Klima" /></label>
       <input ref="file" type="file" accept=".pdf,image/png,image/jpeg" multiple required :aria-label="t('file')" />
-      <button :disabled="busy">{{ t('add') }}</button>
     </div>
-    <p role="status">{{ message }}</p>
+    <p class="inline"><button :disabled="busy">{{ t('me_upload') }}</button> <button type="button" @click="adding = false">{{ t('me_done') }}</button></p>
   </form>
-  <ListState :list="items" :text="t('noAttachments')" :failed="!!message"><button @click="file.click()">{{ t('chooseFiles') }}</button></ListState>
-  <article v-for="x in items" :key="x.id" class="card attachment">
-    <div class="head">
-      <label class="title">{{ t('title') }} <input v-model="x.title" @change="save(x)" /></label>
-      <a v-if="x.file_id" class="btn" :href="`/api/v1/files/${x.file_id}`" target="_blank">PDF</a>
-      <button :aria-label="`${t('delete')}: ${x.title}`" @click="remove(x)">×</button>
-    </div>
-    <p v-if="attached[x.id]" class="mut">{{ attached[x.id] }}</p>
-    <Segmented v-model="x.type" bare :label="`${t('kind')}: ${x.title}`" :options="kinds()" @change="save(x)" />
-    <div class="fields">
-      <label>{{ t('provider') }} <input v-model="x.provider" @change="save(x)" /></label>
-      <label>{{ t('date') }} <input v-model="x.date" type="date" @change="save(x)" /></label>
-      <label>{{ t('duration') }} <input v-model="x.duration" @change="save(x)" /></label>
-      <label>{{ t('tags') }} <input v-model="x.tags" @change="save(x)" /></label>
-    </div>
-  </article>
+  <p v-else-if="items?.length"><button type="button" @click="adding = true">{{ t('me_addAttachment') }}</button></p>
+  <p role="status">{{ message }}</p>
 </template>
 
 <style scoped>
-.attachment { margin-bottom: 10px; }
-.head { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; }
-.title { flex: 1 1 14em; }
-@media (max-width: 700px) { .title { flex-basis: 100%; } }
+.att > .li { width: 100%; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: none; text-align: left; font-weight: 400; }
+.att:first-of-type > .li { border-top: 0; }
+.title { display: block; margin-bottom: 8px; }
+.title input { display: block; width: 100%; max-width: 480px; }
 .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0 10px; }
 .fields label { margin: 0; }
 </style>

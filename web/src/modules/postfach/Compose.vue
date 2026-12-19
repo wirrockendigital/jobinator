@@ -93,7 +93,7 @@ async function submit(manual = false, viaPortal = false) {
 const me = (key) => portal.value.me[key] ?? '';
 const lines = computed(() => {
   const [vor, ...nach] = me('name').trim().split(/\s+/);
-  return [['firstName', vor], ['lastName', nach.join(' ')], ['email', me('email')], ['phone', me('phone')], ['p_mobile', me('mobile')], ['address', me('address')], ['portalCity', me('city')]]
+  return [['firstName', vor], ['lastName', nach.join(' ')], ['email', me('email')], ['phone', me('phone')], ['p_mobile', me('mobile')], ['address', me('street')], ['portalCity', [me('postal_code'), me('city')].filter(Boolean).join(' ')]]
     .filter(([, value]) => value);
 });
 async function copy(key, value) {
