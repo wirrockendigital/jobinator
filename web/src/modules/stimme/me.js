@@ -24,10 +24,14 @@ export const ROWS = [
 // fields that share the visibility of their section; the voluntary ones have a section of their own
 export const PERSON = ['name', 'headline', 'street', 'postal_code', 'city', 'phone', 'mobile', 'email', 'links'];
 export const VOLUNTARY = ['birth_date', 'birth_place', 'marital_status', 'married_since', 'children'];
-export const me = reactive({ loaded: false, profile: null, stations: [], projects: [], findings: [], wishes: null, templates: [], attachments: [], evidence: [], applications: [], certNote: null, certError: '', open: null, error: '' });
+export const me = reactive({ loaded: false, profile: null, stations: [], projects: [], findings: [], wishes: null, templates: [], attachments: [], evidence: [], applications: [], certNote: null, certError: '', error: '' });
 export const edit = reactive({ profile: null, errors: {} }); // errors: field → text, those fields are not saved
 // the explanation for missing certificates: the typed copy, the AI's proposal, and whether its fields are open while still empty
 export const cert = reactive({ draft: null, proposal: '', writing: false });
+// the CV page: the open dialog ({ station, jump?, proposal?, file? }), the certificate picker, and the preview pane (open is kept on this device)
+export const cvUi = reactive({ dialog: null, choose: false, open: localStorage.getItem('jb.cvPreview') !== 'off', full: false });
+/** Only for these kinds a missing certificate is a finding (as server/modules/stimme/check.js). */
+export const CERT_KINDS = ['job', 'apprenticeship'];
 
 const clone = (x) => JSON.parse(JSON.stringify(x));
 

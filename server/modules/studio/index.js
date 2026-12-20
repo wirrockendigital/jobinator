@@ -42,6 +42,13 @@ export function finalizeMappe(store, id, applicationId) {
   return store.update('studio_mappen', id, { final: true });
 }
 
+/** The template a document type gets when nothing else chose one: the default, else Sand, else any. The CV preview in "Ich" uses it too. */
+export function defaultTemplate(store, docType) {
+  const all = store.list('studio_templates', { doc_type: docType });
+  const chosen = store.list('settings', { key: `studio.default.${docType}` })[0]?.value;
+  return all.find((t) => t.id === chosen) ?? all.find((t) => t.family === 'Sand') ?? all[0];
+}
+
 /** First JSON object in a model answer. */
 function parseJson(text) {
   try {
@@ -116,8 +123,7 @@ export function routes(app, ctx) {
     if (templateId) return get('studio_templates', templateId);
     const all = store.list('studio_templates', { doc_type: docType });
     const used = current(applicationId, docType)?.template_id;
-    const tpl = all.find((t) => t.id === used) ?? all.find((t) => t.id === jobProfile(applicationId)?.template_id)
-      ?? all.find((t) => t.id === setting(`studio.default.${docType}`)) ?? all.find((t) => t.family === 'Sand') ?? all[0];
+    const tpl = all.find((t) => t.id === used) ?? all.find((t) => t.id === jobProfile(applicationId)?.template_id) ?? defaultTemplate(store, docType);
     if (!tpl) throw httpError(409, `no template for ${docType}`);
     return tpl;
   }

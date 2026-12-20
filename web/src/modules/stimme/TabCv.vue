@@ -1,123 +1,67 @@
 <script setup>
-// Section "Lebenslauf": the check on top, the timeline (a gap sits right below the station that follows it), stations open in place.
-import { ref, computed, watch, nextTick } from 'vue';
+// Section "Lebenslauf": the stations as a list. Each finding stands at its station with "Beheben"; a gap sits between the two stations;
+// a finding without a station is a narrow line on top. A station opens in a dialog (StationDialog); the eye saves at once.
+import { computed, onUnmounted } from 'vue';
 import { api } from '../../api.js';
-import { me } from './me.js';
+import { me, cvUi } from './me.js';
 import { autosave } from './autosave.js';
 import { t, month as fmtMonth, period } from '../../i18n.js';
 import { certLabel } from './certLabel.js';
-import Station from './Station.vue';
-import Entry from './Entry.vue';
-import Proposal from './Proposal.vue';
+import Ic from './Ic.vue';
+import StationDialog from './StationDialog.vue';
+import ChooseCert from './ChooseCert.vue';
 
-const draft = ref(null); // a station being typed, not saved yet (or just saved: then it keeps its editor until closed)
-const fromCert = ref(false);
-const pick = ref('');
-const proposal = ref(null); // a station read from a certificate, not saved yet
-const message = ref('');
-const busy = ref(false);
-const certFiles = computed(() => me.attachments.filter((a) => a.type === 'zeugnis'));
-
+// the dialog group a finding is about
+const GROUP = { end_before_start: 'time', future_start: 'time', future_end: 'time', no_description: 'tasks', cert_unknown: 'cert', cert_missing: 'cert', cert_overdue: 'cert' };
 const rows = computed(() => [
   ...me.findings.filter((f) => f.code === 'gap_now').map((f) => ({ gap: f })),
   ...me.stations.flatMap((s) => [{ station: s }, ...me.findings.filter((f) => f.code === 'gap' && f.station_id === s.id).map((f) => ({ gap: f }))]),
 ]);
-const name = (s) => [s.role, s.company].filter(Boolean).join(', ') || t(`kind_${s.kind}`);
+const general = computed(() => me.findings.filter((f) => f.code === 'person_missing'));
+const hits = (s) => me.findings.filter((f) => f.station_id === s.id && f.code !== 'gap');
 const title = (s) => s.role || s.company || t(`kind_${s.kind}`);
 const sub = (s) => [s.role && s.company, s.place].filter(Boolean).join(', ');
-const hits = (s) => me.findings.filter((f) => f.station_id === s.id && f.code !== 'gap').length;
-const toggle = (s) => { me.open = me.open === s.id ? null : s.id; };
 const hide = (s) => { const hidden = (s.hidden = s.hidden ? 0 : 1); autosave(`hide-${s.id}`, () => api(`/stimme/stations/${s.id}`, { method: 'PATCH', body: { hidden } }), { wait: 0 }); };
-watch(() => me.open, (id) => id && setTimeout(() => document.getElementById(`st-${id}`)?.scrollIntoView({ block: 'center' }), 50), { immediate: true });
-const current = computed(() => me.stations.find((s) => s.id === draft.value?.id) ?? draft.value);
-const add = () => { draft.value = { id: null, kind: 'job', start: '', end: '' }; me.open = null; };
-const created = (id) => { draft.value = { ...draft.value, id }; };
-const gone = () => { draft.value = null; me.open = null; };
-
-// "Beheben" on a finding: open the station, the person, or start the first station
-function fix(f) {
-  if (f.station_id) me.open = f.station_id;
-  else if (f.code === 'person_missing') location.hash = '#/me/person';
-  else if (f.code === 'no_stations') add();
-  else nextTick(() => document.querySelector('.gap')?.scrollIntoView({ block: 'center' }));
-}
-const finding = (f) => `${t(`chk_${f.code}`)}${f.data?.from ? ` (${fmtMonth(f.data.from)}${f.data.to ? ` – ${fmtMonth(f.data.to)}` : ''})` : ''}${f.station_id && f.code !== 'gap' ? ` · ${name(me.stations.find((s) => s.id === f.station_id) ?? {})}` : ''}`;
-
-async function gap(f, kind) {
-  message.value = '';
-  try {
-    const end = f.data.to ?? new Date().toLocaleDateString('sv').slice(0, 7);
-    me.open = (await api('/stimme/stations', { method: 'POST', body: { kind, start: f.data.from, end: f.code === 'gap_now' ? '' : end } })).id;
-  } catch (e) {
-    message.value = e.text;
-  }
-}
-async function propose() {
-  busy.value = true;
-  message.value = '';
-  try {
-    proposal.value = await api('/stimme/stations/from-certificate', { method: 'POST', body: { attachment_id: pick.value } });
-    fromCert.value = false;
-  } catch (e) {
-    message.value = e.text;
-  }
-  busy.value = false;
-}
-async function take() {
-  try {
-    me.open = (await api('/stimme/stations', { method: 'POST', body: proposal.value })).id;
-    proposal.value = null;
-  } catch (e) {
-    message.value = e.text;
-  }
-}
-const proposalText = (p) => [`${period(p)} · ${name(p)}`, p.description].filter(Boolean).join(' – ');
+const open = (s, jump = '') => { cvUi.dialog = { station: s, jump }; };
+const add = (station = {}) => { cvUi.dialog = { station: { id: null, kind: 'job', ...station } }; };
+const fromGap = (f, kind) => add({ kind, start: f.data.from, end: f.code === 'gap_now' ? '' : f.data.to });
+onUnmounted(() => Object.assign(cvUi, { dialog: null, choose: false }));
 </script>
 
 <template>
-  <div v-if="me.findings.length" class="mecheck">
-    <h3>{{ t('me_check') }}</h3>
-    <ul class="checks">
-      <li v-for="(f, i) in me.findings" :key="i" :class="f.level">
-        <span class="grow">{{ finding(f) }}</span>
-        <button type="button" @click="fix(f)">{{ t('me_fix') }}</button>
-      </li>
-    </ul>
-  </div>
-  <p v-else-if="me.stations.length" class="mut">{{ t('me_checkOk') }}</p>
+  <p v-for="f in general" :key="f.code" class="alert">⚠ {{ t(`chk_${f.code}`) }} <a class="fix" href="#/me/person">{{ t('me_fix') }}</a></p>
 
-  <p v-if="!me.stations.length && !draft" class="mut">{{ t('me_noStationsText') }}</p>
-  <Proposal v-if="proposal" :title="t('me_proposal')" :neu="proposalText(proposal)" @take="take" @drop="proposal = null" />
-  <template v-for="(r, i) in rows" :key="r.station?.id ?? `gap-${i}`">
-    <Entry v-if="r.station && r.station.id !== draft?.id" :id="`st-${r.station.id}`" :hidden="!!r.station.hidden" :open="me.open === r.station.id"
-      :when="period(r.station)" :title="title(r.station)" :sub="sub(r.station)" @hide="hide(r.station)" @toggle="toggle(r.station)">
-      <template #tags>
-        <span class="tag" :class="`g-${certLabel(r.station).group}`">{{ certLabel(r.station).text }}</span>
-        <span v-if="hits(r.station)" class="tag w">⚠ {{ hits(r.station) }}</span>
-      </template>
-      <Station :station="r.station" @gone="gone" />
-    </Entry>
-    <div v-else-if="r.gap" class="gap">
-      <p><b>{{ t('me_gap') }}</b> {{ fmtMonth(r.gap.data.from) }}<template v-if="r.gap.data.to"> – {{ fmtMonth(r.gap.data.to) }}</template> · {{ r.gap.data.months }} {{ t('me_months') }}</p>
-      <p class="inline"><button type="button" @click="gap(r.gap, 'training')">{{ t('me_gapTraining') }}</button> <button type="button" @click="gap(r.gap, 'break')">{{ t('me_gapBreak') }}</button></p>
-    </div>
-  </template>
-
-  <article v-if="draft" class="st-new">
-    <h3>{{ draft.id ? t('me_station') : t('me_newStation') }}</h3>
-    <Station key="draft" :station="current" @created="created" @gone="gone" />
-    <p><button type="button" @click="draft = null">{{ t('me_done') }}</button></p>
-  </article>
-  <p v-else class="inline addst">
-    <button type="button" @click="add">{{ t('me_addStationFull') }}</button>
-    <button type="button" @click="fromCert = !fromCert">{{ t('me_addFromCert') }}</button>
-  </p>
-  <div v-if="fromCert" class="note">
-    <p v-if="!certFiles.length" class="mut">{{ t('me_noCertFiles') }}</p>
-    <div v-else class="inline">
-      <label>{{ t('me_certPick') }} <select v-model="pick"><option value="">–</option><option v-for="a in certFiles" :key="a.id" :value="a.id">{{ a.title }}</option></select></label>
-      <button type="button" :disabled="!pick || busy" @click="propose">{{ busy ? t('me_aiWorking') : t('me_look') }}</button>
-    </div>
+  <div v-if="!me.stations.length" class="card empty">
+    <h2>{{ t('me_cvEmptyH') }}</h2>
+    <p>{{ t('me_cvEmptyP') }}</p>
+    <div><button type="button" class="p" @click="add()">{{ t('me_addStationFull') }}</button><button type="button" @click="cvUi.choose = true">{{ t('me_fromCert') }}</button></div>
   </div>
-  <p role="status">{{ message }}</p>
+  <div v-else class="card cvlist">
+    <template v-for="(r, i) in rows" :key="r.station?.id ?? `gap-${i}`">
+      <div v-if="r.station" class="cvrow" :class="{ hid: r.station.hidden }">
+        <button type="button" class="eye" :class="{ off: r.station.hidden }" :aria-pressed="!!r.station.hidden" :title="r.station.hidden ? t('me_show') : t('me_hide')"
+          :aria-label="`${r.station.hidden ? t('me_show') : t('me_hide')}: ${title(r.station)}`" @click="hide(r.station)"><Ic :name="r.station.hidden ? 'off' : 'cv'" /></button>
+        <span class="when">{{ period(r.station) }}</span>
+        <div class="body">
+          <button type="button" class="open" @click="open(r.station)"><b>{{ title(r.station) }}</b><span v-if="sub(r.station)">{{ sub(r.station) }}</span></button>
+          <div class="meta">
+            <span v-if="r.station.hidden" class="tag">{{ t('me_notInDocs') }}</span>
+            <span class="tag" :class="`g-${certLabel(r.station).group}`">{{ certLabel(r.station).text }}</span>
+            <template v-for="f in hits(r.station)" :key="f.code">
+              <span class="hit">⚠ {{ t(`chk_${f.code}`) }}</span><button type="button" class="fix" @click="open(r.station, GROUP[f.code])">{{ t('me_fix') }}</button>
+            </template>
+          </div>
+        </div>
+        <button type="button" class="more" :aria-label="`${t('edit')}: ${title(r.station)}`" @click="open(r.station)">⋯</button>
+      </div>
+      <div v-else class="cvgap">
+        <span><b>{{ t('me_gap') }}</b> {{ fmtMonth(r.gap.data.from) }}<template v-if="r.gap.data.to"> – {{ fmtMonth(r.gap.data.to) }}</template> · {{ r.gap.data.months }} {{ t('me_months') }}</span>
+        <button type="button" class="fix" @click="fromGap(r.gap, 'training')">{{ t('me_gapTraining') }}</button>
+        <button type="button" class="fix" @click="fromGap(r.gap, 'break')">{{ t('me_gapBreak') }}</button>
+      </div>
+    </template>
+  </div>
+
+  <StationDialog v-if="cvUi.dialog" :key="cvUi.dialog.station.id ?? 'new'" v-bind="cvUi.dialog" @close="cvUi.dialog = null" />
+  <ChooseCert v-if="cvUi.choose" @close="cvUi.choose = false" />
 </template>

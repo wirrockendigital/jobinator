@@ -54,7 +54,7 @@ export const PROFILE = {
   Name: 'Erika Musterfrau', NAME: 'ERIKA MUSTERFRAU', Strasse: 'Musterstraße 1', PLZ_Ort: '12345 Musterstadt', Ort: 'Musterstadt',
   Telefon: '0123 4567890', EMail: 'erika.musterfrau@example.org', FACHGEBIET: 'Servicetechnik',
   Kurzprofil: 'Servicetechnikerin mit acht Jahren Erfahrung in Wartung und Instandsetzung von Kälte- und Klimaanlagen.',
-  Zeitraum_1: 'seit 2021', Position_1: 'Servicetechnikerin, Beispiel Kälte GmbH',
+  Zeitraum_1: 'seit 2021', Position_1: 'Servicetechnikerin', Firma_1: 'Beispiel Kälte GmbH',
   Zeitraum_2: '2017 – 2021', Position_2: 'Monteurin', Firma_2: 'Demo Klima KG', Zusatz_2: 'Musterstadt',
   Zeitraum_3: '2014 – 2017', Position_3: 'Ausbildung', Firma_3: 'Muster Anlagenbau AG',
   Zeitraum_4: '2013 – 2014', Position_4: 'Praktikum', Firma_4: 'Beispielwerk',
