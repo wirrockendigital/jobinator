@@ -29,6 +29,30 @@ export async function docxToPdf(bytes) {
   }
 }
 
+/** Every page of a .docx as PNG (the CV preview). Same CLI and font folders as docxToPdf. */
+export async function docxToPngs(bytes, scale = 1.5) {
+  const cli = process.env.WORDCRAFT_CLI || (existsSync(MAC_CLI) ? MAC_CLI : 'wordcraft-cli');
+  const home = mkdtempSync(join(tmpdir(), 'jobinator-png-'));
+  const run = (args) => new Promise((resolve, reject) => execFile(cli, args, { cwd: home, env: { PATH: process.env.PATH, HOME: home }, timeout: 60000 },
+    (err, stdout) => err ? reject(err.code === 'ENOENT' ? fail(503, 'PDF converter not found (install WordCraft or set WORDCRAFT_CLI)') : fail(502, 'PDF converter failed')) : resolve(stdout)));
+  try {
+    mkdirSync(join(home, 'Library'));
+    symlinkSync(FONTS, join(home, 'Library', 'Fonts'));
+    symlinkSync(FONTS, join(home, '.fonts'));
+    writeFileSync(join(home, 'in.docx'), bytes);
+    let pages;
+    try { pages = Math.min(10, JSON.parse(await run(['info', 'in.docx'])).pages); } catch (e) { throw e.statusCode ? e : fail(502, 'PDF converter failed'); }
+    const out = [];
+    for (let n = 1; n <= pages; n++) {
+      await run(['render', 'in.docx', `p${n}.png`, '--page', String(n), '--scale', String(scale)]);
+      out.push(readFileSync(join(home, `p${n}.png`)));
+    }
+    return out;
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+}
+
 /** A scan or phone photo (PNG or JPEG) as a one-page A4 PDF. */
 // shortcut: no HEIC; the browser or the phone has to send JPEG or PNG.
 export async function imageToPdf(bytes, mime) {

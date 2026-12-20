@@ -113,6 +113,31 @@ export function fillText(zip, values) {
   return zip;
 }
 
+const EMPTY = '\u0002', FULL = '\u0003'; // markers while filling, gone before saving
+const INNER_P = /<w:p(?:\s[^>]*[^/])?>(?:(?!<w:p[\s>])[\s\S])*?<\/w:p>/g; // a paragraph with no paragraph inside (text boxes have their own)
+const INNER_TR = /<w:tr(?:\s[^>]*)?>(?:(?!<w:tr[\s>])[\s\S])*?<\/w:tr>/g; // a table row with no table inside
+const allEmpty = (x) => x.includes(EMPTY) && !x.includes(FULL);
+
+/**
+ * Fills every placeholder (values as in fillText). A table row or paragraph whose placeholders all stay empty is left out,
+ * so a preview shows no empty bullets or "Geboren in". The last paragraph of a cell or text box becomes a plain empty one (Word needs it).
+ */
+export function fillCompact(zip, values) {
+  const counts = {};
+  for (const part of textParts(zip)) for (const m of plainText(read(zip, part)).matchAll(NAME)) counts[m[1]] = (counts[m[1]] ?? 0) + 1;
+  const mark = (v) => (v ? FULL + v : EMPTY);
+  fillText(zip, Object.fromEntries(Object.entries(counts).map(([n, c]) => [n, Array.isArray(values[n]) ? Array.from({ length: c }, (_, i) => mark(values[n][i])) : mark(values[n])])));
+  for (const part of textParts(zip)) {
+    // the last row of a table stays (Word needs one); its paragraphs are emptied below
+    const xml = read(zip, part).replace(INNER_TR, (tr, at, all) => (allEmpty(tr) && !all.startsWith('</w:tbl>', at + tr.length) ? '' : tr)).replace(INNER_P, (p, at, all) => {
+      if (!allEmpty(p) || p.includes('<w:sectPr')) return p;
+      return /^<\/w:(?:tc|txbxContent)>/.test(all.slice(at + p.length)) ? '<w:p/>' : '';
+    });
+    write(zip, part, xml.replaceAll(EMPTY, '').replaceAll(FULL, ''));
+  }
+  return zip;
+}
+
 /** Sand templates come with fonts the browser editor and LibreOffice lack: name the free twins instead. */
 export function prepareTemplate(zip) {
   for (const name of Object.keys(zip)) {

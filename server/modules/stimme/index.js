@@ -2,12 +2,14 @@
 // Photo and signature are never given to the AI and never placed anywhere automatically.
 // Their bytes are for the browser session only: API keys (agents, MCP) get 403, also on /api/v1/files (see app.js).
 import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { createTable } from '../../db.js';
 import { getSettings, setSetting, httpError } from '../../records.js';
 import { createSecrets } from '../../secrets.js';
 import { cvRoutes, stations, certNote, references, HIDDEN } from './cv.js';
 import * as docx from '../studio/docx.js';
 import * as pdf from '../studio/pdf.js';
+import { defaultTemplate } from '../studio/index.js';
 
 export const id = 'stimme';
 
@@ -116,6 +118,38 @@ export function placeholders(store) {
   };
 }
 
+const SLOT_BULLETS = [3, 2, 1, 4, 2, 2]; // "Aufgabe" lines of the six jobs in the Sand CV, in order
+const mmYyyy = (m) => `${m.slice(5, 7)}/${m.slice(0, 4)}`;
+const span = (s) => `${mmYyyy(s.start)} – ${s.end ? mmYyyy(s.end) : 'heute'}`;
+const bullets = (s) => `${s.tasks ?? ''}\n${s.achievements ?? ''}`.split(/\n|;/).map((x) => x.trim()).filter(Boolean);
+const at = (...parts) => parts.filter(Boolean).join(', ');
+
+/** The CV's placeholders: the profile (as placeholders()) and the stations in the slots of the Sand CV. Hidden stations stay out. */
+// shortcut: the slots are the Sand CV's names; another template gets what matches its names, the rest stays empty.
+export function cvValues(store, now = new Date()) {
+  const p = placeholders(store);
+  const { links, visibility } = getProfile(store);
+  const shown = stations(store).filter((s) => !s.hidden);
+  const work = shown.filter((s) => ['job', 'self_employed'].includes(s.kind));
+  const jobs = work.slice(0, 6);
+  const edu = shown.find((s) => ['apprenticeship', 'study'].includes(s.kind));
+  const other = shown.find((s) => ['volunteer', 'other'].includes(s.kind));
+  const first = work.map((s) => s.start).sort()[0];
+  const years = first ? Math.floor((now.getFullYear() * 12 + now.getMonth() - (Number(first.slice(0, 4)) * 12 + Number(first.slice(5, 7)) - 1)) / 12) : 0;
+  const shownLinks = visibility.links === 'cv' ? links.map((l) => l.label || l.url) : [];
+  const v = {
+    ...p, NAME: p.Name.toUpperCase(), EMail: p.Email, FACHGEBIET: p.Headline, Jahre: years ? String(years) : '',
+    Aufgabe: SLOT_BULLETS.flatMap((n, i) => Array.from({ length: n }, (_, k) => (jobs[i] ? bullets(jobs[i])[k] ?? '' : ''))),
+    Kompetenz: [...new Set(shown.flatMap((s) => (s.skills ?? '').split(/[,;\n]/).map((x) => x.trim()).filter(Boolean)))].slice(0, 8),
+    Weiterbildung: shown.filter((s) => s.kind === 'training').map((s) => at(s.role, s.company, s.end?.slice(0, 4))),
+    Link_1: shownLinks[0], Link_2: shownLinks[1],
+  };
+  jobs.forEach((s, i) => Object.assign(v, { [`Zeitraum_${i + 1}`]: span(s), [`Position_${i + 1}`]: i ? s.role || s.company : at(s.role, s.company), [`Firma_${i + 1}`]: at(s.role && s.company, s.place) }));
+  if (edu) Object.assign(v, { Zeitraum_Ausbildung: span(edu), Abschluss: edu.role || edu.company, Schule: at(edu.role && edu.company, edu.place) });
+  if (other) Object.assign(v, { Zeitraum_Station: span(other), Station: other.role || other.company, Detail: bullets(other).slice(0, 3), Stationsort: at(other.role && other.company, other.place) });
+  return v;
+}
+
 /** The explanation for missing certificates as PDF (look "Sand"), unsigned. Used by the preview and by studio's folder. */
 export function certNotePdf(store, withReferences) {
   const note = certNote(store);
@@ -205,6 +239,30 @@ export function routes(app, ctx) {
     if (!certNote(store).text.trim()) throw httpError(409, 'no text yet');
     const bytes = await certNotePdf(store, references(ctx.db, store).length > 0);
     return reply.type('application/pdf').header('content-disposition', 'inline; filename="Erklaerung.pdf"').send(bytes);
+  });
+
+  // The CV in the template studio would take, as PNG pages. Rendered once per content (the newest few are kept).
+  const previews = new Map(); // key → Promise of PNG buffers
+  app.get('/cv/preview', { ...human, schema: { tags, summary: 'Render the CV in its template; answers the key and page count for /cv/preview/:key/:page. Humans only (the photo is in it).' } }, async () => {
+    const tpl = defaultTemplate(store, 'lebenslauf');
+    if (!tpl) throw httpError(409, 'no template for lebenslauf');
+    const values = cvValues(store);
+    const photo = defaultPhoto(ctx);
+    const key = createHash('sha256').update(JSON.stringify([tpl.file_id, values])).update(photo?.bytes ?? '').digest('hex').slice(0, 32);
+    if (!previews.has(key)) {
+      const zip = docx.fillCompact(docx.open(files.read(tpl.file_id)), values);
+      docx.setPhoto(zip, photo);
+      const job = pdf.docxToPngs(docx.save(zip));
+      job.catch(() => previews.delete(key));
+      previews.set(key, job);
+      if (previews.size > 6) previews.delete(previews.keys().next().value);
+    }
+    return { key, pages: (await previews.get(key)).length, template: { id: tpl.id, name: tpl.name } };
+  });
+  app.get('/cv/preview/:key/:page', { ...human, schema }, async (request, reply) => {
+    const png = (await previews.get(request.params.key))?.[Number(request.params.page) - 1];
+    if (!png) throw httpError(404, 'not found');
+    return reply.type('image/png').header('cache-control', 'private, max-age=86400').send(png);
   });
 
   const fields = { statement: { type: 'string', minLength: 1, maxLength: 2000 }, source: str(2000), file_id: { type: ['string', 'null'], maxLength: 64 }, hidden: HIDDEN };
