@@ -89,7 +89,7 @@ const SAMPLE_BY_TYPE = {
   },
   lebenslauf: {
     Kurzprofil: 'Acht Jahre Teamleitung im Einkauf, stark in Lieferanten und Abläufen.', Jahre: '8',
-    Zeitraum_1: '2018 – heute', Position_1: 'Teamleiterin Einkauf, Beispiel Handels KG',
+    Zeitraum_1: '2018 – heute', Position_1: 'Teamleiterin Einkauf', Firma_1: 'Beispiel Handels KG, Musterstadt',
     Aufgabe: ['Team von 6 Personen geführt', 'Lieferanten von 140 auf 90 gebündelt', 'Bestellwege verkürzt', 'Rahmenverträge verhandelt', 'Bestellsystem eingeführt'],
     Zeitraum_2: '2012 – 2018', Position_2: 'Einkäuferin', Firma_2: 'Muster & Partner, Musterstadt',
     Zeitraum_Ausbildung: '2009 – 2012', Abschluss: 'Industriekauffrau', Schule: 'Musterschule, Musterstadt',
