@@ -93,13 +93,12 @@ onUnmounted(() => { guard.checks.delete(leaving); removeEventListener('beforeunl
 
 // ---------- where the application stands
 const sentOrLater = computed(() => STATUSES.indexOf(app.value.status) >= STATUSES.indexOf('sent') && app.value.status !== 'discarded');
-// done when the letter and the CV exist and no placeholder is open
+// done when the letter and the CV exist; empty fields only warn
 const documents = computed(() => ['anschreiben', 'lebenslauf'].every((type) => {
-  const doc = studio.value?.documents.find((d) => d.doc_type === type)?.current;
-  return doc && !doc.missing.length;
+  return studio.value?.documents.find((d) => d.doc_type === type)?.current;
 }));
-// the step is done when the newest folder is final and has no open fields
-const mappe = computed(() => { const m = studio.value?.mappen[0]; return Boolean(m?.final && !m.missing.length); }); // the newest folder counts, as on the Studio page
+// the step is done when the newest folder is final
+const mappe = computed(() => Boolean(studio.value?.mappen[0]?.final)); // the newest folder counts, as on the Studio page
 const appointments = computed(() => tasks.value.filter((x) => x.kind === 'appointment'));
 const today = new Date().toLocaleDateString('sv');
 const upcoming = computed(() => appointments.value.some((x) => !x.done && x.due_at?.slice(0, 10) >= today));

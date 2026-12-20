@@ -48,6 +48,16 @@ export function finalizeMappe(store, id, applicationId) {
   return store.update('studio_mappen', id, { final: true });
 }
 
+const QUIET = 'studio.quiet_fields'; // placeholders the person does not want to be warned about (synced)
+const quietFields = (store) => JSON.parse(store.list('settings', { key: QUIET })[0]?.value ?? '[]');
+/** The open placeholders worth a warning. */
+export function loudFields(store, names) {
+  const quiet = new Set(quietFields(store).map((n) => n.toLowerCase()));
+  return names.filter((n) => !quiet.has(n.toLowerCase()));
+}
+/** A folder built before empty fields were left out has "{{…}}" in its PDF. */
+export const staleFolder = (row) => JSON.parse(row.missing ?? '[]').length > 0 && !JSON.parse(row.parts).every((x) => x.compact);
+
 /**
  * The template a type gets when nothing else chose one: the one chosen for this type ("Für Fortgeschrittene"),
  * else the type in the family chosen for all, else Sand's, else any. The CV preview and the explanation use it too.
@@ -166,7 +176,7 @@ export function routes(app, ctx) {
   }
   function view(doc) {
     const zip = docx.open(files.read(doc.file_id));
-    return { ...doc, missing: docx.missing(zip), signed: Boolean(zip['word/media/jobinator-unterschrift.png']) };
+    return { ...doc, missing: loudFields(store, docx.missing(zip)), signed: Boolean(zip['word/media/jobinator-unterschrift.png']) };
   }
 
   function template(applicationId, docType, templateId) {
@@ -245,6 +255,16 @@ export function routes(app, ctx) {
       if (!Buffer.isBuffer(request.body) || !request.body.length) throw httpError(400, 'send the file as the request body');
       return request.body;
     };
+
+    scope.put('/quiet-fields', {
+      ...human,
+      schema: { tags, summary: 'Stop (quiet) or resume warning about empty placeholders. Humans only.', body: object({ names: { type: 'array', items: str(100), maxItems: 200 }, quiet: { type: 'boolean' } }, ['names', 'quiet']) },
+    }, (request) => {
+      const names = new Set(request.body.names.map((n) => n.toLowerCase()));
+      const next = [...quietFields(store).filter((n) => !names.has(n.toLowerCase())), ...(request.body.quiet ? request.body.names : [])];
+      setSetting(store, QUIET, JSON.stringify(next));
+      return { quiet: next };
+    });
 
     // ---------- templates
     scope.get('/templates', {
@@ -371,6 +391,7 @@ export function routes(app, ctx) {
           return { doc_type: t, current: all.length ? view(all.at(-1)) : null, versions: all };
         }),
         mappen: store.list('studio_mappen', { application_id: appId }).map(mappeView).reverse(),
+        quiet: quietFields(store),
       };
     });
 
@@ -559,11 +580,14 @@ export function routes(app, ctx) {
 
     // ---------- the folder (Mappe)
     async function toPdf(doc) {
-      return pdf.docxToPdf(docx.save(docx.blankSignature(docx.open(files.read(doc.file_id)))));
+      const template = store.get('studio_templates', doc.template_id ?? '');
+      const zip = docx.blankSignature(docx.open(files.read(doc.file_id)));
+      docx.compactFilled(zip, template && docx.open(files.read(template.file_id)), values(get('applications', doc.application_id)));
+      return pdf.docxToPdf(docx.save(zip));
     }
 
     function mappeView(m) {
-      return { ...m, parts: JSON.parse(m.parts), missing: JSON.parse(m.missing), too_large: Boolean(m.too_large), final: Boolean(m.final) };
+      return { ...m, parts: JSON.parse(m.parts), missing: loudFields(store, JSON.parse(m.missing)), too_large: Boolean(m.too_large), final: Boolean(m.final) };
     }
     const limitMb = () => Number(setting('studio.mappe_limit_mb') ?? 5);
 
@@ -599,13 +623,13 @@ export function routes(app, ctx) {
 
       const merged = await pdf.merge(parts.map((x) => x.bytes));
       const pages = await pdf.pageCount(merged);
-      const missing = JSON.stringify([...new Set(docs.flatMap((d) => view(d).missing))]);
+      const missing = JSON.stringify([...new Set(docs.flatMap((d) => docx.missing(docx.open(files.read(d.file_id)))))]); // all of them: warnings can be switched on again
       const who = clean(p.Name);
       const name = `Bewerbung${who ? `_${who}` : ''}_${clean(company?.name)}.pdf`;
       const row = store.tx(() => {
         const stored = parts.map((x, i) => {
           const partName = `${String(i + 1).padStart(2, '0')}_${clean(x.label)}${who ? `_${who}` : ''}.pdf`;
-          return { name: partName, file_id: files.put(x.bytes, { name: partName, mime: 'application/pdf', kind: 'mappe-part' }).id };
+          return { name: partName, file_id: files.put(x.bytes, { name: partName, mime: 'application/pdf', kind: 'mappe-part' }).id, compact: true };
         });
         const f = files.put(merged, { name, mime: 'application/pdf', kind: 'mappe' });
         return store.insert('studio_mappen', {
@@ -662,7 +686,7 @@ export function routes(app, ctx) {
 
     scope.post('/mappen/:id/final', { ...human, schema: { tags, summary: 'Freeze the folder: it cannot be changed or deleted afterwards' } }, (request) =>
       store.tx(() => {
-        if (mappe(request.params.id).missing.length) throw httpError(409, 'folder has open fields');
+        if (staleFolder(get('studio_mappen', request.params.id))) throw httpError(409, 'folder has open fields');
         const row = finalizeMappe(store, request.params.id);
         // forward only: never back from sent or later
         if (['new', 'interesting', 'in_progress'].includes(store.get('applications', row.application_id)?.status)) {

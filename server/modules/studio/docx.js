@@ -152,13 +152,15 @@ function dropJoins(p) {
  * then blank lines that only removed content stood between, but one; then a table row left blank, with the fixed-height band right above it
  * (a page's head). Joining words of an empty value go too.
  */
-export function fillCompact(zip, values) {
+export function fillCompact(zip, values, prepare) {
   const counts = {};
   for (const part of textParts(zip)) for (const m of plainText(read(zip, part)).matchAll(NAME)) counts[m[1]] = (counts[m[1]] ?? 0) + 1;
   const mark = (v) => (v ? FULL + v + END : EMPTY);
   fillText(zip, Object.fromEntries(Object.entries(counts).map(([n, c]) => [n, Array.isArray(values[n]) ? Array.from({ length: c }, (_, i) => mark(values[n][i])) : mark(values[n])])));
   for (const part of textParts(zip)) {
-    const xml = read(zip, part)
+    let xml = read(zip, part);
+    if (prepare) xml = xml.replace(INNER_P, prepare);
+    xml = xml
       .replace(INNER_P, (p) => (p.includes(EMPTY) && p.includes(FULL) ? dropJoins(p) : p))
       // the last row of a table stays for now: the table goes as a whole below when it is all empty
       .replace(INNER_TR, (tr, at, all) => (allEmpty(tr) && !pinned(tr) && !/^[\s\u0005]*<\/w:tbl>/.test(all.slice(at + tr.length)) ? GONE : tr))
@@ -179,6 +181,41 @@ export function fillCompact(zip, values) {
     write(zip, part, xml.replace(/[\u0002-\u0006]/g, ''));
   }
   return zip;
+}
+
+/** Puts FULL…END around the ranges of a paragraph's joined text (they may span runs). */
+function keep(p, ranges) {
+  let at = 0;
+  return p.replace(T, (full, text) => {
+    let out = '';
+    for (let i = 0; i < text.length; i++, at++) out += (ranges.some(([s]) => s === at) ? FULL : '') + text[i] + (ranges.some(([, e]) => e === at + 1) ? END : '');
+    return out === text ? full : `<w:t xml:space="preserve">${out}</w:t>`;
+  });
+}
+
+/**
+ * fillCompact() for a document that is already filled (and perhaps edited), for the PDF: leaves out its open placeholders.
+ * A line only goes if it holds nothing but what the template has there; known values count as values, so their joining words go.
+ * In a line somebody wrote in, only the placeholders go.
+ */
+export function compactFilled(zip, template, values) {
+  if (!missing(zip).length) return zip;
+  const known = Object.values(values).flat().filter((v) => String(v ?? '').trim()).map(esc).sort((a, b) => b.length - a.length);
+  const bare = (s) => known.reduce((x, v) => x.replaceAll(v, ''), s.replace(NAME, '').replaceAll(EMPTY, '')).replace(/\s+/g, '');
+  const statics = new Set(['', ...(template ? textParts(template) : []).flatMap((part) => (read(template, part).match(INNER_P) ?? []).map((p) => bare(plainText(p))))]);
+  return fillCompact(zip, {}, (p) => {
+    if (!p.includes(EMPTY)) return p;
+    const text = plainText(p);
+    const ranges = [];
+    if (statics.has(bare(text))) {
+      for (const v of known) {
+        for (let s = text.indexOf(v); s >= 0; s = text.indexOf(v, s + v.length)) {
+          if (!ranges.some(([a, b]) => s < b && s + v.length > a)) ranges.push([s, s + v.length]);
+        }
+      }
+    } else for (const m of text.matchAll(/[^\u0002]+/g)) ranges.push([m.index, m.index + m[0].length]);
+    return keep(p, ranges);
+  });
 }
 
 /** Sand templates come with fonts the browser editor and LibreOffice lack: name the free twins instead. */
