@@ -48,7 +48,7 @@ Vorbild heißt: Aufbau und Ablauf übernehmen, nicht Optik, Texte oder Marken. Q
 - **Speichern** (GitHub Primer, Polaris): je Ansicht genau eine Art, nie gemischt.
   - Panels und Dialoge: unten feste Leiste „Abbrechen | Speichern“, Speichern unten rechts.
   - Lange Seiten mit Feldern: bei Änderungen oben die Leiste „Ungespeicherte Änderungen · Verwerfen · Speichern“; wer die Seite verlässt, wird gefragt.
-  - Der Editor in „Ich“ speichert automatisch und zeigt „Gespeichert“ (wie Reactive Resume); dort gibt es keinen Speichern-Knopf.
+  - Die Seiten in „Ich“ speichern automatisch und zeigen „Gespeichert“ (wie Reactive Resume); dort gibt es keinen Speichern-Knopf. Öffnet eine Ich-Seite einen Dialog (z. B. „Station bearbeiten“), hat der Dialog trotzdem „Abbrechen | Speichern“ (Eric, 20.12.2026).
   - Schalter (an/aus) speichern sofort.
   - Kein frei schwebender Speichern-Knopf zwischen Abschnitten. Der Knopf ist nie ausgegraut (bei Fehlern zeigt er die Fehler) und trägt ein Verb mit Objekt, wo es nicht klar ist.
 - **Fehler** am Feld in Klartext („Die Adresse braucht ein @“), bei mehreren zusätzlich oben eine Liste mit Sprungmarken.
