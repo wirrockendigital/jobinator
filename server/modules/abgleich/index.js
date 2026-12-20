@@ -10,6 +10,7 @@ import path from 'node:path';
 import { createTable, SCHEMA_VERSION } from '../../db.js';
 import { getSettings, httpError } from '../../records.js';
 import { createSecrets, replaceKey } from '../../secrets.js';
+import { BUILT_IN } from '../studio/index.js';
 
 export const id = 'abgleich';
 // Turning it off would hide "disconnect", and the switch itself is synced.
@@ -319,9 +320,9 @@ export function routes(app, ctx) {
   ctx.sync = sync;
 
   // ---- pairing, on the device ----
-  /** Rows a fresh install makes by itself (the "Sand" templates): they do not count as data and give way to the hub's. */
+  /** Rows a fresh install makes by itself (the built-in templates such as "Sand"): they do not count as data and give way to the hub's. */
   const seeded = () => db.prepare(`SELECT t.id, t.file_id FROM studio_templates t JOIN files f ON f.id = t.file_id
-    WHERE t.family = 'Sand' AND t.deleted_at IS NULL AND t.updated_at = t.created_at AND f.deleted_at IS NULL AND f.updated_at = f.created_at`).all();
+    WHERE t.family IN (${BUILT_IN.map(() => '?').join(', ')}) AND t.deleted_at IS NULL AND t.updated_at = t.created_at AND f.deleted_at IS NULL AND f.updated_at = f.created_at`).all(...BUILT_IN);
 
   function isEmpty() {
     const ignore = new Set(seeded().flatMap((t) => [t.id, t.file_id]));
@@ -354,8 +355,8 @@ export function routes(app, ctx) {
         db.prepare('DELETE FROM files WHERE id = ?').run(file_id);
         rmSync(fileOf(file_id), { force: true });
       }
-      // studio.sand_added stays: without it a restart before the first sync would seed the templates again
-      db.prepare("DELETE FROM settings WHERE key IS NULL OR key NOT IN ('app_url', 'studio.sand_added')").run();
+      // studio.builtin stays: without it a restart before the first sync would seed the templates again
+      db.prepare("DELETE FROM settings WHERE key IS NULL OR key NOT IN ('app_url', 'studio.sand_added', 'studio.builtin')").run();
       db.exec('DELETE FROM changes');
       writeState({ url, token: createSecrets(dataDir).seal(Buffer.from(answer.token)).toString('base64'), hub: answer.hub,
         pull: 0, push: 0, last_sync_at: null, last_error: null });

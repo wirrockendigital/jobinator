@@ -31,7 +31,7 @@ async function save() {
 
 <template>
   <PaneForm :busy="busy" :error="error" @save="save" @close="emit('close')">
-    <Picker v-model="form.template_id" :label="t('jpTemplate')" :options="[{ value: '', label: t('jpDefaultTemplate') }, ...templates.map((x) => ({ value: x.id, label: x.name }))]" />
+    <Picker v-model="form.template_id" :label="t('jpTemplate')" :options="[{ value: '', label: t('jpDefaultTemplate') }, ...templates.filter((x) => x.doc_type !== 'erklaerung').map((x) => ({ value: x.id, label: x.name }))]" />
     <small class="mut">{{ t('jpTemplateHint') }}</small>
     <div class="field">
       <span class="lab">{{ t('jpCvFocus') }}</span><small class="mut">{{ t('jpCvHint') }}</small>

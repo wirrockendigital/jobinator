@@ -9,7 +9,7 @@ import OpenDoc from '../../OpenDoc.vue';
 const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 const templates = ref(null);
 const nameField = ref(null);
-const form = reactive({ name: '', doc_type: 'anschreiben' });
+const form = reactive({ name: '', doc_type: 'anschreiben', family: t('tpl_myTemplate') });
 const file = ref(null);
 const message = ref('');
 const load = async () => (templates.value = await api('/studio/templates'));
@@ -43,9 +43,9 @@ const remove = (x) => confirm(`${t('delete')}: ${x.name}?`) && run(() => api(`/s
       <span><b>{{ x.name }}</b> <span class="tag">{{ t(x.doc_type) }}</span> <span v-if="x.family" class="tag">{{ x.family }}</span>
         <details><summary class="mut">{{ x.placeholders.length }} {{ t('placeholders') }}</summary><code>{{ shown(x.placeholders) }}</code></details></span>
       <span class="nowrap">
-        <OpenDoc :file-id="x.file_id" :name="x.name" />
+        <OpenDoc v-if="!x.builtin" :file-id="x.file_id" :name="x.name" />
         <a class="btn" :href="`/api/v1/files/${x.file_id}`" download>{{ t('download') }}</a>
-        <button :aria-label="`${t('delete')}: ${x.name}`" @click="remove(x)">×</button>
+        <button v-if="!x.builtin" :aria-label="`${t('delete')}: ${x.name}`" @click="remove(x)">×</button>
       </span>
     </div>
   </section>
@@ -54,7 +54,10 @@ const remove = (x) => confirm(`${t('delete')}: ${x.name}?`) && run(() => api(`/s
     <p class="mut">{{ t('templateHint') }}</p>
     <div class="inline">
       <label>{{ t('name') }} <input ref="nameField" v-model="form.name" required /></label>
-      <Segmented v-model="form.doc_type" :label="t('docType')" :options="['anschreiben', 'lebenslauf', 'motivation'].map((value) => ({ value, label: t(value) }))" />
+      <label>{{ t('tpl_family') }} <span class="hint">{{ t('tpl_familyHint') }}</span>
+        <input v-model="form.family" required list="tplfamilies" maxlength="100" /></label>
+      <datalist id="tplfamilies"><option v-for="f in new Set((templates ?? []).filter((x) => x.family && !x.builtin).map((x) => x.family))" :key="f" :value="f" /></datalist>
+      <Segmented v-model="form.doc_type" :label="t('docType')" :options="['anschreiben', 'lebenslauf', 'motivation', 'erklaerung'].map((value) => ({ value, label: t(value) }))" />
       <input ref="file" type="file" accept=".docx" required :aria-label="t('file')" />
       <button class="p">{{ t('add') }}</button>
     </div>

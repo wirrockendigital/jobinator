@@ -320,7 +320,7 @@ test('restoring a broken version is refused, pairing keeps the seed marker, the 
 
   net.noSync = true;
   assert.equal((await pair()).body.last_error, 'unreachable');
-  assert.equal(device.store.list('settings', { key: 'studio.sand_added' }).length, 1);
+  assert.equal(device.store.list('settings', { key: 'studio.builtin' }).length, 1);
 
   const off = await hub.call('PUT', '/api/v1/modules/abgleich', { enabled: false });
   assert.equal(off.status, 409);

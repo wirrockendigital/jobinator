@@ -150,10 +150,10 @@ export function cvValues(store, now = new Date()) {
   return v;
 }
 
-/** The explanation for missing certificates as PDF (look "Sand"), unsigned. Used by the preview and by studio's folder. */
-export function certNotePdf(store, withReferences) {
+/** The explanation for missing certificates as PDF, unsigned, in the given template (bytes; none: Sand's). Used by the preview and by studio's folder. */
+export function certNotePdf(store, withReferences, template = null) {
   const note = certNote(store);
-  const zip = docx.prepareTemplate(docx.open(readFileSync(new URL('../../../vorlagen/sand/erklaerung.docx', import.meta.url))));
+  const zip = docx.prepareTemplate(docx.open(template ?? readFileSync(new URL('../../../vorlagen/sand/erklaerung.docx', import.meta.url))));
   const p = placeholders(store);
   // as the preview: the mobile number first
   const values = { ...p, EMail: p.Email, Telefon: p.Mobil || p.Telefon, Titel: note.title, Untertitel: note.subtitle, Erklaerung: note.text, Anlagenzeile: withReferences ? 'Anlage: Referenzen' : '' };
@@ -237,7 +237,8 @@ export function routes(app, ctx) {
 
   app.get('/cert-note/pdf', { ...human, schema: { tags, summary: 'The explanation for missing certificates as PDF. Humans only.' } }, async (request, reply) => {
     if (!certNote(store).text.trim()) throw httpError(409, 'no text yet');
-    const bytes = await certNotePdf(store, references(ctx.db, store).length > 0);
+    const tpl = defaultTemplate(store, 'erklaerung');
+    const bytes = await certNotePdf(store, references(ctx.db, store).length > 0, tpl && files.read(tpl.file_id));
     return reply.type('application/pdf').header('content-disposition', 'inline; filename="Erklaerung.pdf"').send(bytes);
   });
 

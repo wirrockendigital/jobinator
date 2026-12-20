@@ -1,14 +1,14 @@
 // Module studio: templates, documents per application (with versions), attachments library, the PDF folder (Mappe).
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdirSync, readFileSync, rmSync, unwatchFile, watchFile, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, unwatchFile, watchFile, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { zipSync } from 'fflate';
 import { createTable } from '../../db.js';
 import { httpError, setSetting, updateRecord } from '../../records.js';
 import * as docx from './docx.js';
 import * as pdf from './pdf.js';
-import { placeholders, profileForAi, visibleEntry, defaultPhoto, signaturePng, certNotePdf } from '../stimme/index.js';
+import { placeholders, profileForAi, visibleEntry, defaultPhoto, signaturePng, certNotePdf, cvValues } from '../stimme/index.js';
 import { certNote } from '../stimme/cv.js';
 import { macApps } from '../../wordcraft.js';
 
@@ -16,10 +16,16 @@ export const id = 'studio';
 
 const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 const DOC_TYPES = ['anschreiben', 'lebenslauf', 'motivation'];
-const LABEL = { anschreiben: 'Anschreiben', lebenslauf: 'Lebenslauf', motivation: 'Motivationsschreiben' };
-const KINDS = ['zeugnis', 'zertifikat', 'referenz', 'arbeitsprobe'];
+const TEMPLATE_TYPES = [...DOC_TYPES, 'erklaerung']; // the explanation for missing certificates has a template, but no document of its own
 const CERT_NOTE = 'Erklärung zu Arbeitszeugnissen';
-const SAND = [['anschreiben', 'anschreiben'], ['lebenslauf', 'lebenslauf'], ['motivation', 'motivationsschreiben']];
+const LABEL = { anschreiben: 'Anschreiben', lebenslauf: 'Lebenslauf', motivation: 'Motivationsschreiben', erklaerung: CERT_NOTE };
+const KINDS = ['zeugnis', 'zertifikat', 'referenz', 'arbeitsprobe'];
+const FILE_OF = { anschreiben: 'anschreiben', lebenslauf: 'lebenslauf', motivation: 'motivationsschreiben', erklaerung: 'erklaerung' };
+const VORLAGEN = new URL('../../../vorlagen/', import.meta.url);
+/** Built-in families: one folder each under vorlagen/ (sand → "Sand"). They are never changed, only copied. */
+export const BUILT_IN = readdirSync(VORLAGEN, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name[0].toUpperCase() + d.name.slice(1));
+export const isBuiltIn = (family) => BUILT_IN.some((f) => f.toLowerCase() === String(family ?? '').trim().toLowerCase());
+const sha = (bytes) => createHash('sha256').update(bytes).digest('hex');
 const LIMIT = 50 * 1024 * 1024;
 const OPTIONS = { attachments: [], photo: true, cert_overview: true, cert_sort: 'relevance', cover_sheet: false };
 
@@ -42,12 +48,51 @@ export function finalizeMappe(store, id, applicationId) {
   return store.update('studio_mappen', id, { final: true });
 }
 
-/** The template a document type gets when nothing else chose one: the default, else Sand, else any. The CV preview in "Ich" uses it too. */
+/**
+ * The template a type gets when nothing else chose one: the one chosen for this type ("Für Fortgeschrittene"),
+ * else the type in the family chosen for all, else Sand's, else any. The CV preview and the explanation use it too.
+ */
 export function defaultTemplate(store, docType) {
   const all = store.list('studio_templates', { doc_type: docType });
-  const chosen = store.list('settings', { key: `studio.default.${docType}` })[0]?.value;
-  return all.find((t) => t.id === chosen) ?? all.find((t) => t.family === 'Sand') ?? all[0];
+  const setting = (key) => store.list('settings', { key })[0]?.value;
+  const family = setting('studio.family') || 'Sand';
+  return all.find((t) => t.id === setting(`studio.default.${docType}`)) ?? all.find((t) => t.family === family) ?? all.find((t) => t.family === 'Sand') ?? all[0];
 }
+
+// The gallery's example content: an invented person and job, never the person's own data.
+const SAMPLE = {
+  Name: 'Erika Beispiel', NAME: 'ERIKA BEISPIEL', Headline: 'Teamleiterin Einkauf', FACHGEBIET: 'Einkauf und Lieferanten', Strasse: 'Beispielweg 3', PLZ: '12345', Ort: 'Musterstadt',
+  PLZ_Ort: '12345 Musterstadt', Adresse: 'Beispielweg 3, 12345 Musterstadt', Telefon: '01234 567890', EMail: 'erika@example.org', Email: 'erika@example.org',
+  Datum: '20.12.2026', Anrede: 'Sehr geehrte Damen und Herren,', Grussformel: 'Mit freundlichen Grüßen', Stelle: 'Teamleiterin Einkauf', Firma: 'Musterwerk GmbH',
+  Firma_Anschrift: 'Werkstraße 1, 12345 Musterstadt', Anlagen: 'Lebenslauf, Zeugnisse',
+};
+const SAMPLE_BY_TYPE = {
+  anschreiben: {
+    Einstieg: 'Sie suchen jemanden, der Ihren Einkauf leitet und neu ordnet. Genau das habe ich die letzten acht Jahre getan.',
+    Erfahrung: 'Bei der Beispiel Handels KG habe ich ein Team von sechs Personen geführt, die Lieferanten gebündelt und die Bestellwege verkürzt.',
+    Passung_zur_Stelle: 'An Musterwerk reizt mich, dass Sie selbst fertigen.',
+    Beispiel: 'So habe ich die Zahl der Lieferanten von 140 auf 90 gesenkt, ohne dass eine Lieferung ausfiel.',
+    Motivation: 'Ich möchte Einkauf und Fertigung enger verbinden.',
+  },
+  lebenslauf: {
+    Kurzprofil: 'Acht Jahre Teamleitung im Einkauf, stark in Lieferanten und Abläufen.', Jahre: '8',
+    Zeitraum_1: '2018 – heute', Position_1: 'Teamleiterin Einkauf, Beispiel Handels KG',
+    Aufgabe: ['Team von 6 Personen geführt', 'Lieferanten von 140 auf 90 gebündelt', 'Bestellwege verkürzt', 'Rahmenverträge verhandelt', 'Bestellsystem eingeführt'],
+    Zeitraum_2: '2012 – 2018', Position_2: 'Einkäuferin', Firma_2: 'Muster & Partner, Musterstadt',
+    Zeitraum_Ausbildung: '2009 – 2012', Abschluss: 'Industriekauffrau', Schule: 'Musterschule, Musterstadt',
+    Kompetenz: ['Verhandeln', 'Lieferantenpflege', 'Teamführung', 'ERP-Einführung'], Sprache: ['Deutsch, Muttersprache', 'Englisch, fließend'],
+  },
+  motivation: {
+    Einleitung: 'Einkauf ist für mich mehr als Bestellen: Er entscheidet, wie gut eine Fertigung läuft.',
+    Kompetenz: 'Ich führe Teams, verhandle mit Lieferanten und ordne Abläufe.', Warum: 'Musterwerk fertigt selbst, da zählt ein guter Einkauf doppelt.',
+    Umgesetzt: 'Bei der Beispiel Handels KG habe ich die Bestellwege um die Hälfte verkürzt.', Vorgehen_Probleme: 'Ich frage zuerst die Menschen, die täglich bestellen.',
+    Plan: 'In den ersten Monaten lerne ich Ihre Fertigung kennen.', Ziel: 'Einkauf und Fertigung sollen enger zusammenarbeiten.',
+  },
+  erklaerung: {
+    Titel: CERT_NOTE, Untertitel: 'und Referenzen',
+    Erklaerung: 'Sehr geehrte Damen und Herren,\nfür meine Zeit bei der Beispiel Handels KG liegt mir noch kein Arbeitszeugnis vor. Es ist angefragt und folgt.\nMit freundlichen Grüßen',
+  },
+};
 
 /** First JSON object in a model answer. */
 function parseJson(text) {
@@ -64,15 +109,20 @@ export function routes(app, ctx) {
   const human = { config: { sessionOnly: true } };
   const setting = (key) => store.list('settings', { key })[0]?.value;
 
-  // First start: the "Sand" family, with free fonts named and empty links removed.
-  if (!setting('studio.sand_added')) {
+  // The built-in families (vorlagen/<family>/<type>.docx), each file once, with free fonts named and empty links removed.
+  // shortcut: two synced devices updated before their next sync both add a new built-in file; the first of a family and type wins everywhere.
+  const added = new Set(JSON.parse(setting('studio.builtin') ?? (setting('studio.sand_added') ? '["Sand/anschreiben","Sand/lebenslauf","Sand/motivation"]' : '[]')));
+  const toAdd = BUILT_IN.flatMap((family) => TEMPLATE_TYPES.map((type) => [family, type, new URL(`${family.toLowerCase()}/${FILE_OF[type]}.docx`, VORLAGEN)]))
+    .filter(([family, type, url]) => !added.has(`${family}/${type}`) && existsSync(url));
+  if (toAdd.length || !setting('studio.builtin')) {
     store.tx(() => {
-      for (const [docType, file] of SAND) {
-        const bytes = docx.save(docx.prepareTemplate(docx.open(readFileSync(new URL(`../../../vorlagen/sand/${file}.docx`, import.meta.url)))));
-        const f = files.put(bytes, { name: `Sand ${LABEL[docType]}.docx`, mime: DOCX, kind: 'template' });
-        store.insert('studio_templates', { file_id: f.id, name: `Sand ${LABEL[docType]}`, family: 'Sand', doc_type: docType });
+      for (const [family, type, url] of toAdd) {
+        const bytes = docx.save(docx.prepareTemplate(docx.open(readFileSync(url))));
+        const f = files.put(bytes, { name: `${family} ${LABEL[type]}.docx`, mime: DOCX, kind: 'template' });
+        store.insert('studio_templates', { file_id: f.id, name: `${family} ${LABEL[type]}`, family, doc_type: type });
+        added.add(`${family}/${type}`);
       }
-      setSetting(store, 'studio.sand_added', '1');
+      setSetting(store, 'studio.builtin', JSON.stringify([...added]));
     });
   }
 
@@ -128,6 +178,44 @@ export function routes(app, ctx) {
     return tpl;
   }
 
+  // ---------- families: built-in ones are copied, own ones renamed, duplicated and deleted
+  const familyRows = (family) => store.list('studio_templates').filter((t) => t.family === family);
+  const familyName = (name) => {
+    const clean = String(name).trim();
+    if (!clean) throw httpError(400, 'name is empty');
+    if (isBuiltIn(clean) || store.list('studio_templates').some((t) => t.family?.toLowerCase() === clean.toLowerCase())) throw httpError(409, 'name_taken');
+    return clean;
+  };
+  const ownFamily = (family) => {
+    const rows = familyRows(family);
+    if (!rows.length) throw httpError(404, 'not found');
+    if (isBuiltIn(family)) throw httpError(409, 'built-in templates stay as they are');
+    return rows;
+  };
+  // Who uses a family: applications (documents made from it), job profiles, the choice for all and the single choices.
+  function uses(family) {
+    const ids = new Set(familyRows(family).map((t) => t.id));
+    const docs = store.list('studio_documents').filter((d) => ids.has(d.template_id));
+    let profiles = [];
+    try { profiles = store.list('radar_profiles').filter((p) => ids.has(p.template_id)); } catch { /* radar is off */ }
+    const overrides = TEMPLATE_TYPES.filter((type) => ids.has(setting(`studio.default.${type}`)));
+    return { ids, docs, profiles, overrides, chosen: setting('studio.family') === family };
+  }
+  // The thumbnails and the big preview: the template's pages with the example content, rendered once per file content.
+  const samples = new Map(); // type and sha of the file → Promise of PNG pages
+  function examplePages(tpl) {
+    const bytes = files.read(tpl.file_id);
+    const key = `${tpl.doc_type}:${sha(bytes)}`; // the example content depends on the type
+    if (!samples.has(key)) {
+      const zip = docx.fillCompact(docx.blankSignature(docx.open(bytes)), { ...SAMPLE, ...SAMPLE_BY_TYPE[tpl.doc_type] });
+      const job = pdf.docxToPngs(docx.save(zip));
+      job.catch(() => samples.delete(key)); // no converter now: try again next time
+      samples.set(key, job);
+      if (samples.size > 64) samples.delete(samples.keys().next().value);
+    }
+    return samples.get(key);
+  }
+
   /** Values for the placeholders: defaults, then the profile, then this application. */
   function values(application) {
     const job = application.job_id ? store.get('jobs', application.job_id) : null;
@@ -160,37 +248,116 @@ export function routes(app, ctx) {
     };
 
     // ---------- templates
-    scope.get('/templates', { schema: { tags, summary: 'Word templates with the placeholders they contain' } }, () =>
-      store.list('studio_templates').map((t) => ({ ...t, is_default: setting(`studio.default.${t.doc_type}`) === t.id, placeholders: docx.placeholders(docx.open(files.read(t.file_id))) })));
+    scope.get('/templates', {
+      schema: { tags, summary: 'Word templates with the placeholders they contain. is_default: what a new document of its type gets; override: chosen for its type alone; rev: changes with the file' },
+    }, () => {
+      const defaults = Object.fromEntries(TEMPLATE_TYPES.map((type) => [type, defaultTemplate(store, type)?.id]));
+      return store.list('studio_templates').map((t) => {
+        const bytes = files.read(t.file_id);
+        return { ...t, builtin: isBuiltIn(t.family), is_default: defaults[t.doc_type] === t.id, override: setting(`studio.default.${t.doc_type}`) === t.id,
+          rev: sha(bytes).slice(0, 12), placeholders: docx.placeholders(docx.open(bytes)) };
+      });
+    });
 
-    scope.put('/templates/:id/default', { schema: { tags, summary: 'Make this the default template of its document type' } }, (request, reply) => {
+    scope.put('/templates/:id/default', { schema: { tags, summary: 'Use this template for its document type, whatever family is chosen for all' } }, (request, reply) => {
       const tpl = get('studio_templates', request.params.id);
-      setSetting(store, `studio.default.${tpl.doc_type}`, tpl.id);
+      const key = `studio.default.${tpl.doc_type}`;
+      store.tx(() => {
+        setSetting(store, key, '');
+        // the family's own one again: no exception is left
+        if (defaultTemplate(store, tpl.doc_type)?.id !== tpl.id) setSetting(store, key, tpl.id);
+      });
       return reply.code(204).send();
+    });
+
+    scope.put('/templates/family', {
+      schema: { tags, summary: 'Use one family for all document types (types it lacks take Sand). Single choices per type are reset.', body: object({ family: str(100) }, ['family']) },
+    }, (request) => {
+      const { family } = request.body;
+      if (!familyRows(family).length) throw httpError(404, 'not found');
+      store.tx(() => {
+        setSetting(store, 'studio.family', family);
+        for (const type of TEMPLATE_TYPES) if (setting(`studio.default.${type}`)) setSetting(store, `studio.default.${type}`, '');
+      });
+      return { family };
+    });
+
+    scope.post('/templates/families', {
+      schema: { tags, summary: 'Copy a family (built-in or own) under a new name: every type it has. The copy is not chosen.', body: object({ from: str(100), name: { type: 'string', minLength: 1, maxLength: 100 } }, ['from', 'name']) },
+    }, (request, reply) => {
+      const rows = familyRows(request.body.from);
+      if (!rows.length) throw httpError(404, 'not found');
+      const name = familyName(request.body.name);
+      return reply.code(201).send(store.tx(() => TEMPLATE_TYPES.map((type) => rows.find((t) => t.doc_type === type)).filter(Boolean).map((t) => {
+        const f = files.put(files.read(t.file_id), { name: `${name} ${LABEL[t.doc_type]}.docx`, mime: DOCX, kind: 'template' });
+        return store.insert('studio_templates', { file_id: f.id, name: `${name} ${LABEL[t.doc_type]}`, family: name, doc_type: t.doc_type });
+      })));
+    });
+
+    scope.patch('/templates/families/:family', { schema: { tags, summary: 'Rename an own family', body: object({ name: { type: 'string', minLength: 1, maxLength: 100 } }, ['name']) } }, (request) => {
+      const { family } = request.params;
+      const rows = ownFamily(family);
+      const name = familyName(request.body.name);
+      store.tx(() => {
+        for (const t of rows) store.update('studio_templates', t.id, { family: name, ...(t.name === `${family} ${LABEL[t.doc_type]}` && { name: `${name} ${LABEL[t.doc_type]}` }) });
+        if (setting('studio.family') === family) setSetting(store, 'studio.family', name);
+      });
+      return { family: name };
+    });
+
+    scope.get('/templates/families/:family/uses', { schema: { tags, summary: 'What uses an own family: applications, job profiles, whether it is chosen for all, single choices' } }, (request) => {
+      ownFamily(request.params.family);
+      const u = uses(request.params.family);
+      return { applications: new Set(u.docs.map((d) => d.application_id)).size, profiles: u.profiles.length, chosen: u.chosen, overrides: u.overrides.length };
+    });
+
+    scope.delete('/templates/families/:family', { schema: { tags, summary: 'Delete an own family. Whatever used it takes the default again (Sand when it was chosen for all).' } }, (request, reply) => {
+      const rows = ownFamily(request.params.family);
+      const u = uses(request.params.family);
+      store.tx(() => {
+        for (const d of u.docs) store.update('studio_documents', d.id, { template_id: null });
+        for (const p of u.profiles) store.update('radar_profiles', p.id, { template_id: null });
+        for (const type of u.overrides) setSetting(store, `studio.default.${type}`, '');
+        if (u.chosen) setSetting(store, 'studio.family', '');
+        for (const t of rows) store.remove('studio_templates', t.id);
+      });
+      return reply.code(204).send();
+    });
+
+    scope.get('/templates/:id/sample', { schema: { tags, summary: 'Render the template with invented example content; answers the page count for /templates/:id/sample/:page' } }, async (request) =>
+      ({ pages: (await examplePages(get('studio_templates', request.params.id))).length }));
+    scope.get('/templates/:id/sample/:page', { schema: { tags, summary: 'One page of the example (PNG)' } }, async (request, reply) => {
+      const png = (await examplePages(get('studio_templates', request.params.id)))[Number(request.params.page) - 1];
+      if (!png) throw httpError(404, 'not found');
+      return reply.type('image/png').header('cache-control', 'private, max-age=86400').send(png);
     });
 
     // The template filled with the person's own data (no application), as PDF.
     scope.get('/templates/:id/preview', { ...human, schema: { tags, summary: 'Preview of a template with the profile data (PDF). Humans only.' } }, async (request, reply) => {
-      const zip = docx.open(files.read(get('studio_templates', request.params.id).file_id));
+      const tpl = get('studio_templates', request.params.id);
+      if (tpl.doc_type === 'erklaerung') return reply.type('application/pdf').send(await certNotePdf(store, false, files.read(tpl.file_id)));
+      const zip = docx.open(files.read(tpl.file_id));
       const profile = placeholders(store);
-      docx.fillText(zip, { ...profile, NAME: profile.Name.toUpperCase(), EMail: profile.Email, FACHGEBIET: profile.Headline, Anrede: profile.Anrede || 'Sehr geehrte Damen und Herren,' });
+      if (tpl.doc_type === 'lebenslauf') docx.fillCompact(zip, cvValues(store)); // as the CV preview in "Ich"
+      else docx.fillText(zip, { ...profile, NAME: profile.Name.toUpperCase(), EMail: profile.Email, FACHGEBIET: profile.Headline, Anrede: profile.Anrede || 'Sehr geehrte Damen und Herren,' });
       docx.setPhoto(zip, defaultPhoto(ctx));
       return reply.type('application/pdf').send(await pdf.docxToPdf(docx.save(docx.blankSignature(zip))));
     });
 
     scope.post('/templates', {
       bodyLimit: LIMIT,
-      schema: { tags, summary: 'Upload a .docx with {{Placeholders}} as a template (raw file as body)', querystring: object({ name: { type: 'string', minLength: 1, maxLength: 200 }, doc_type: { type: 'string', enum: DOC_TYPES }, family: str(100) }, ['name', 'doc_type']) },
+      schema: { tags, summary: 'Upload a .docx with {{Placeholders}} as a template (raw file as body), into an own family', querystring: object({ name: { type: 'string', minLength: 1, maxLength: 200 }, doc_type: { type: 'string', enum: TEMPLATE_TYPES }, family: str(100) }, ['name', 'doc_type']) },
     }, (request, reply) => {
       const bytes = raw(request);
       docx.check(bytes, true);
       const { name, doc_type, family = null } = request.query;
+      if (isBuiltIn(family)) throw httpError(409, 'name_taken');
       const f = files.put(bytes, { name: `${name}.docx`, mime: DOCX, kind: 'template' });
-      return reply.code(201).send(store.insert('studio_templates', { file_id: f.id, name, family, doc_type }));
+      return reply.code(201).send(store.insert('studio_templates', { file_id: f.id, name, family: family?.trim() || null, doc_type }));
     });
 
     scope.delete('/templates/:id', { schema: { tags } }, (request, reply) => {
-      get('studio_templates', request.params.id);
+      if (isBuiltIn(get('studio_templates', request.params.id).family)) throw httpError(409, 'built-in templates stay as they are');
       store.remove('studio_templates', request.params.id);
       return reply.code(204).send();
     });
@@ -314,6 +481,7 @@ export function routes(app, ctx) {
       schema: { tags, summary: 'Save this document as an own template', body: object({ name: { type: 'string', minLength: 1, maxLength: 200 }, family: str(100) }, ['name']) },
     }, (request, reply) => {
       const doc = get('studio_documents', request.params.id);
+      if (isBuiltIn(request.body.family)) throw httpError(409, 'name_taken');
       const bytes = files.read(doc.file_id);
       docx.check(bytes, true);
       const f = files.put(bytes, { name: `${request.body.name}.docx`, mime: DOCX, kind: 'template' });
@@ -415,7 +583,8 @@ export function routes(app, ctx) {
       const parts = [];
       for (const doc of docs) parts.push({ label: LABEL[doc.doc_type], bytes: await toPdf(doc) });
       const chosen = attachmentsOf(o);
-      if (withCertNote(o)) parts.push({ label: CERT_NOTE, bytes: await certNotePdf(store, chosen.some((a) => a.type === 'referenz')) });
+      const note = defaultTemplate(store, 'erklaerung');
+      if (withCertNote(o)) parts.push({ label: CERT_NOTE, bytes: await certNotePdf(store, chosen.some((a) => a.type === 'referenz'), note && files.read(note.file_id)) });
       const certs = chosen.filter((a) => a.type === 'zertifikat');
       if (o.cert_sort === 'date') certs.sort((a, b) => String(b.date ?? '').localeCompare(String(a.date ?? '')));
       for (const a of chosen) {
@@ -512,11 +681,11 @@ export function routes(app, ctx) {
     // ---------- editing in an app on this Mac (only when the server runs in the Mac app): the file goes to a work
     // folder, the app opens it, and every save there is taken over like a save in the editor.
     // shortcut: watches live in memory; after a server restart a file still open in the app is no longer taken over.
-    const sha = (bytes) => createHash('sha256').update(bytes).digest('hex');
     const editable = (fileId) => {
       const meta = files.meta(fileId);
       if (!meta) throw httpError(404, 'not found');
       if (!/\.docx$/i.test(meta.name) || !['template', 'document'].includes(meta.kind)) throw httpError(409, 'only templates and documents');
+      if (store.list('studio_templates', { file_id: fileId }).some((t) => isBuiltIn(t.family))) throw httpError(409, 'built-in templates stay as they are');
       return meta;
     };
     const showIn = (app, file) => new Promise((resolve, reject) => execFile('open', ['-a', app, file], (err) => (err ? reject(httpError(502, 'app_failed')) : resolve())));
@@ -590,7 +759,7 @@ export function routes(app, ctx) {
       return reply.code(204).send();
     });
 
-    scope.get('/settings', { schema: { tags } }, () => ({ mappe_limit_mb: limitMb() }));
+    scope.get('/settings', { schema: { tags, summary: 'Size limit of the folder; family: the template family chosen for all documents' } }, () => ({ mappe_limit_mb: limitMb(), family: setting('studio.family') || 'Sand' }));
     scope.put('/settings', { schema: { tags, body: object({ mappe_limit_mb: { type: 'number', minimum: 0.5, maximum: 100 } }, ['mappe_limit_mb']) } }, (request) => {
       setSetting(store, 'studio.mappe_limit_mb', String(request.body.mappe_limit_mb));
       return { mappe_limit_mb: limitMb() };

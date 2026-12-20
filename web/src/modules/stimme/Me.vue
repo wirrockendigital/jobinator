@@ -63,6 +63,7 @@ onUnmounted(() => {
       <h1>{{ page ? t(`me_sec_${page}`) : t('nav_me') }}</h1>
       <div v-if="ready" class="mestate">
         <button v-if="!page && !empty" type="button" class="wideonly" @click="importer.open()">{{ t('me_import') }}</button>
+        <a v-if="page === 'stil'" class="btn wideonly" href="#/templates">{{ t('uploadTemplate') }}</a>
         <template v-if="page === 'lebenslauf'">
           <button v-if="me.stations.length" type="button" @click="cvUi.choose = true">{{ t('me_fromCert') }}</button>
           <button type="button" class="cvshow" :class="{ shut: cvUi.open }" @click="showPreview">{{ t('me_preview') }}</button>
@@ -122,7 +123,7 @@ onUnmounted(() => {
         <div class="meside"><SandPage v-if="sand" /><CvPreview v-else inline /></div>
       </div>
       <CvPreview v-else-if="page === 'vorschau'" inline />
-      <div v-else class="mepane"><component :is="PAGES[page]" /></div>
+      <div v-else :class="{ mepane: page !== 'stil' }"><component :is="PAGES[page]" /></div>
       <StaleHint :stamp="saver.done" />
     </template>
   </div>
