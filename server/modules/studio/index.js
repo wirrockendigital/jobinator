@@ -1,5 +1,8 @@
 // Module studio: templates, documents per application (with versions), attachments library, the PDF folder (Mappe).
-import { readFileSync } from 'node:fs';
+import { execFile } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { mkdirSync, readFileSync, rmSync, unwatchFile, watchFile, writeFileSync } from 'node:fs';
+import path from 'node:path';
 import { zipSync } from 'fflate';
 import { createTable } from '../../db.js';
 import { httpError, setSetting, updateRecord } from '../../records.js';
@@ -7,6 +10,7 @@ import * as docx from './docx.js';
 import * as pdf from './pdf.js';
 import { placeholders, profileForAi, visibleEntry, defaultPhoto, signaturePng, certNotePdf } from '../stimme/index.js';
 import { certNote } from '../stimme/cv.js';
+import { macApps } from '../../wordcraft.js';
 
 export const id = 'studio';
 
@@ -227,13 +231,16 @@ export function routes(app, ctx) {
 
     scope.post('/applications/:id/documents/:docType/versions', {
       bodyLimit: LIMIT,
-      schema: { tags, summary: 'Store an edited .docx (raw body) as the newest version', params: object({ id: str(64), docType: { type: 'string', enum: DOC_TYPES } }) },
+      schema: {
+        tags, summary: 'Store an edited .docx (raw body) as the newest version. source=editor: later saves of the editor replace this version',
+        params: object({ id: str(64), docType: { type: 'string', enum: DOC_TYPES } }), querystring: object({ source: { type: 'string', enum: ['upload', 'editor'] } }),
+      },
     }, (request, reply) => {
       const appId = get('applications', request.params.id).id;
       const bytes = raw(request);
       docx.check(bytes);
       const before = current(appId, request.params.docType);
-      return reply.code(201).send(addVersion(appId, request.params.docType, bytes, { template_id: before?.template_id ?? null, source: 'upload' }));
+      return reply.code(201).send(addVersion(appId, request.params.docType, bytes, { template_id: before?.template_id ?? null, source: request.query.source ?? 'upload' }));
     });
 
     scope.post('/applications/:id/draft', {
@@ -493,6 +500,87 @@ export function routes(app, ctx) {
     scope.delete('/mappen/:id', { ...human, schema: { tags } }, (request, reply) => {
       if (mappe(request.params.id).final) throw httpError(409, 'this folder is final');
       store.remove('studio_mappen', request.params.id);
+      return reply.code(204).send();
+    });
+
+    // ---------- editing in an app on this Mac (only when the server runs in the Mac app): the file goes to a work
+    // folder, the app opens it, and every save there is taken over like a save in the editor.
+    // shortcut: watches live in memory; after a server restart a file still open in the app is no longer taken over.
+    const sha = (bytes) => createHash('sha256').update(bytes).digest('hex');
+    const editable = (fileId) => {
+      const meta = files.meta(fileId);
+      if (!meta) throw httpError(404, 'not found');
+      if (!/\.docx$/i.test(meta.name) || !['template', 'document'].includes(meta.kind)) throw httpError(409, 'only templates and documents');
+      return meta;
+    };
+    const showIn = (app, file) => new Promise((resolve, reject) => execFile('open', ['-a', app, file], (err) => (err ? reject(httpError(502, 'app_failed')) : resolve())));
+    const opened = new Map(); // file id -> { app, file, sha, taken_at, error, timer }
+    const openView = ({ app, taken_at, error }) => ({ app, taken_at, error });
+    // A document gets a new version, a template is replaced: the same as a save in the editor.
+    function takeOver(fileId, o) {
+      let bytes;
+      try { bytes = readFileSync(o.file); } catch { return; } // the app is just replacing it
+      if (!bytes.length || sha(bytes) === o.sha) return;
+      try {
+        const doc = store.list('studio_documents', { file_id: fileId })[0];
+        if (doc) {
+          docx.check(bytes);
+          const newest = current(doc.application_id, doc.doc_type);
+          // the first save makes a version, the next ones of this session replace it (as in the editor)
+          if (o.version && newest.file_id === o.version) files.replace(o.version, bytes);
+          else o.version = addVersion(doc.application_id, doc.doc_type, bytes, { template_id: newest?.template_id ?? null, source: 'editor' }).file_id;
+        } else {
+          docx.check(bytes, true);
+          files.replace(fileId, bytes);
+        }
+        Object.assign(o, { sha: sha(bytes), taken_at: new Date().toISOString(), error: null });
+      } catch (error) {
+        o.error = error.message; // half written or not a .docx: the next save tries again
+      }
+    }
+    const close = (fileId) => {
+      const o = opened.get(fileId);
+      if (!o) return;
+      clearTimeout(o.timer);
+      unwatchFile(o.file);
+      takeOver(fileId, o); // a save in the last second
+      rmSync(path.dirname(o.file), { recursive: true, force: true });
+      opened.delete(fileId);
+    };
+    scope.addHook('onClose', () => { for (const fileId of opened.keys()) close(fileId); });
+
+    scope.post('/open/:fileId', { ...human, schema: { tags, summary: 'Open a template or document in an app on this Mac and take over every save there', body: object({ app: str(100) }, ['app']) } }, async (request) => {
+      if (!ctx.desktop) throw httpError(409, 'only in the Mac app');
+      if (!macApps().includes(request.body.app)) throw httpError(409, 'app not found');
+      const { fileId } = request.params;
+      const meta = editable(fileId);
+      let o = opened.get(fileId);
+      if (!o) {
+        const bytes = files.read(fileId);
+        const file = path.join(ctx.dataDir, 'open', fileId, meta.name.replace(/[/\\:]/g, '-'));
+        mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
+        writeFileSync(file, bytes, { mode: 0o600 });
+        o = { app: request.body.app, file, sha: sha(bytes), taken_at: null, error: null, timer: null, version: null };
+        opened.set(fileId, o);
+        // polled, not fs.watch: apps save by writing a new file and renaming it over the old one
+        watchFile(file, { interval: 1000 }, () => {
+          clearTimeout(o.timer);
+          o.timer = setTimeout(() => takeOver(fileId, o), 1500);
+        });
+      }
+      o.app = request.body.app;
+      await showIn(o.app, o.file);
+      return openView(o);
+    });
+    const openOf = (fileId) => opened.get(fileId) ?? (() => { throw httpError(404, 'not open'); })();
+    scope.get('/open/:fileId', { ...human, schema: { tags, summary: 'Whether a file is open in a Mac app, and when its last save was taken over' } }, (request) => openView(openOf(request.params.fileId)));
+    scope.post('/open/:fileId/show', { ...human, schema: { tags, summary: 'Bring the open file to the front in its app' } }, async (request) => {
+      const o = openOf(request.params.fileId);
+      await showIn(o.app, o.file);
+      return openView(o);
+    });
+    scope.delete('/open/:fileId', { ...human, schema: { tags, summary: 'Done: take over a last save, stop watching and remove the work copy' } }, (request, reply) => {
+      close(request.params.fileId);
       return reply.code(204).send();
     });
 

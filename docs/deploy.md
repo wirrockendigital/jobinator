@@ -16,13 +16,13 @@ docker exec jobinator npm run -s backup
 
 Only run one Jobinator at a time on the same data folder.
 
-The image contains the Sand templates, the fonts and `wordcraft-cli` (WordCraft 0.21.0 for Linux, arm64 or amd64, checked by SHA256) for the PDF folders. The browser editor comes along only if `vendor/wordcraft` exists when the image is built: run `scripts/build-wordcraft.sh` first. Without it the app shows that the editor is not built; everything else works.
+The image contains the Sand templates, the fonts and `wordcraft-cli` (WordCraft 0.21.0 for Linux, arm64 or amd64, checked by SHA256) for the PDF folders. The browser editor (WordCraft) is not in the image: Settings → Editing documents downloads the official release into `<data>/addons/wordcraft` and checks it against the published checksum. The container needs internet access to github.com for that; without it, editing works by download and upload.
 
 ## On a NAS behind Traefik (later)
 
 `deploy/nas/compose.yaml` is the stack for Dockhand (name `02-apps-jobinator`).
 
-1. Build the image where `vendor/wordcraft` exists (see above) for the NAS's platform, e.g. `docker buildx build --platform linux/amd64 -t jobinator:latest .`, and load it on the NAS (or push it to your registry).
+1. Build the image for the NAS's platform, e.g. `docker buildx build --platform linux/amd64 -t jobinator:latest .`, and load it on the NAS (or push it to your registry).
 2. DNS: an A or CNAME record for your domain pointing at the Traefik host.
 3. Read from the running Traefik: the Docker network it watches, the HTTPS entrypoint and the certificate resolver. Set `TRAEFIK_NETWORK`, `TRAEFIK_ENTRYPOINT`, `TRAEFIK_CERTRESOLVER` and `JOBINATOR_DOMAIN` in the stack environment. Do not change Traefik itself.
 4. Deploy the stack, read the setup code from `setup-code` in the configured data folder, sign in, then set the app address in Settings to `https://<your domain>` (this turns on secure cookies).

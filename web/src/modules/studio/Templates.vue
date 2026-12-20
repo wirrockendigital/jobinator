@@ -4,6 +4,7 @@ import { api } from '../../api.js';
 import { t } from '../../i18n.js';
 import Segmented from '../../Segmented.vue';
 import ListState from '../../ListState.vue';
+import OpenDoc from '../../OpenDoc.vue';
 
 const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 const templates = ref(null);
@@ -42,7 +43,7 @@ const remove = (x) => confirm(`${t('delete')}: ${x.name}?`) && run(() => api(`/s
       <span><b>{{ x.name }}</b> <span class="tag">{{ t(x.doc_type) }}</span> <span v-if="x.family" class="tag">{{ x.family }}</span>
         <details><summary class="mut">{{ x.placeholders.length }} {{ t('placeholders') }}</summary><code>{{ shown(x.placeholders) }}</code></details></span>
       <span class="nowrap">
-        <a class="btn" :href="`#/studio/edit/${x.file_id}`">{{ t('openWordCraft') }}</a>
+        <OpenDoc :file-id="x.file_id" :name="x.name" />
         <a class="btn" :href="`/api/v1/files/${x.file_id}`" download>{{ t('download') }}</a>
         <button :aria-label="`${t('delete')}: ${x.name}`" @click="remove(x)">×</button>
       </span>

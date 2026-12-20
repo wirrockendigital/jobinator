@@ -28,7 +28,8 @@ export async function buildApp({ dataDir = defaultDataDir(), setupCode = process
   const store = createStore(db);
   const auth = createAuth({ db, store, now, desktopToken });
   const files = createFiles(db, store, dataDir);
-  const ctx = { db, store, modules, files, dataDir, now, ai: ai ?? createAi({ store, dataDir }), mail, browser,
+  // desktop: the server runs in the Mac app, on the user's own Mac, so it may open a Mac app there
+  const ctx = { db, store, modules, files, dataDir, now, ai: ai ?? createAi({ store, dataDir }), mail, browser, desktop: Boolean(desktopToken) && process.platform === 'darwin',
     fetch: fetch ?? safeFetch,
     // Modules never call each other; they announce events here (see the contract in modules/radar/index.js).
     bus: new EventEmitter(),
@@ -81,7 +82,7 @@ export async function buildApp({ dataDir = defaultDataDir(), setupCode = process
     // a route may set a stricter policy of its own (the shared cheat sheet page)
     if (!reply.hasHeader('content-security-policy')) reply.header('content-security-policy', "default-src 'self'; img-src 'self' data:; frame-ancestors 'none'");
     // The editor alone runs WebAssembly and is framed, by this app only.
-    if (request.routeOptions.url?.startsWith('/wordcraft/')) reply.header('x-frame-options', 'SAMEORIGIN').header('content-security-policy', wordcraftPolicy);
+    if (request.routeOptions.url?.startsWith('/wordcraft/')) reply.header('x-frame-options', 'SAMEORIGIN').header('content-security-policy', wordcraftPolicy());
     if (request.routeOptions.url?.startsWith('/api/')) reply.header('cache-control', 'no-store');
   });
 
@@ -91,7 +92,7 @@ export async function buildApp({ dataDir = defaultDataDir(), setupCode = process
   aiRoutes(app, ctx);
   searchRoutes(app, ctx);
   fileContentRoutes(app, ctx);
-  const wordcraftPolicy = await wordcraftRoutes(app, { dataDir, dir: wordcraftDir });
+  const wordcraftPolicy = await wordcraftRoutes(app, { dataDir, dir: wordcraftDir, desktop: ctx.desktop });
   for (const m of modules) {
     await app.register(async (child) => m.routes(child, ctx), { prefix: `/api/v1/${m.id}` });
   }

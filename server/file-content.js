@@ -7,8 +7,11 @@ const LIMIT = 50 * 1024 * 1024;
 
 export function fileContentRoutes(app, { db, files }) {
   // Documents of the studio module keep every version: never overwritten here, the answer says where to post.
-  const versioned = (fileId) => db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'studio_documents'").get()
-    && db.prepare('SELECT application_id, doc_type FROM studio_documents WHERE file_id = ? AND deleted_at IS NULL').get(fileId);
+  // Only the newest version, when the editor made it, takes the further saves of the same editing session (fresh:
+  // its first save makes a version of its own): autosave would make a version a minute.
+  const versioned = (fileId, fresh) => db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'studio_documents'").get()
+    && db.prepare(`SELECT application_id, doc_type FROM studio_documents d WHERE file_id = ? AND deleted_at IS NULL
+      AND (? OR NOT (source IS 'editor' AND version IS (SELECT max(version) FROM studio_documents e WHERE e.application_id = d.application_id AND e.doc_type = d.doc_type AND e.deleted_at IS NULL)))`).get(fileId, fresh ? 1 : 0);
 
   app.register(async (scope) => {
     scope.removeAllContentTypeParsers(); // every body is bytes, whatever it calls itself
@@ -24,7 +27,7 @@ export function fileContentRoutes(app, { db, files }) {
       if (!meta) throw httpError(404, 'not found');
       if (!Buffer.isBuffer(request.body) || !request.body.length) throw httpError(400, 'empty body');
       if (MAPPE_KINDS.has(meta.kind) || ['photo', 'signature', 'mail'].includes(meta.kind)) throw httpError(409, 'this file is managed by its module');
-      const document = versioned(id);
+      const document = versioned(id, request.query.fresh === '1');
       if (document) return reply.code(409).send({ error: 'versioned', ...document });
       if (/\.docx$/i.test(meta.name)) check(request.body, meta.kind === 'template');
       return files.replace(id, request.body);

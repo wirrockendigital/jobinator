@@ -6,6 +6,7 @@ const toSend = () => document.getElementById('senden')?.scrollIntoView({ behavio
 import { vReveal } from '../../reveal.js';
 import Segmented from '../../Segmented.vue';
 import Picker from '../../Picker.vue';
+import OpenDoc from '../../OpenDoc.vue';
 
 // embedded: one step of the application's path (with its checklist and the way on); else the page #/mappe/<id>
 const props = defineProps({ arg: String, embedded: Boolean });
@@ -18,7 +19,6 @@ const certText = ref(''); // the explanation for missing certificates from "Ich"
 const chosen = reactive({}); // doc_type -> template id
 const message = ref('');
 const busy = ref('');
-const editor = ref(false); // the editor is built into this server
 const sign = reactive({ page: 1, corner: 'br', x: 0.6, y: 0.82, width: 0.25 });
 const CORNERS = { tl: [0.1, 0.08], tr: [0.6, 0.08], bl: [0.1, 0.82], br: [0.6, 0.82] };
 const CORNER_NAMES = { tl: 'topLeft', tr: 'topRight', bl: 'bottomLeft', br: 'bottomRight' };
@@ -39,7 +39,6 @@ async function load() {
 }
 onMounted(() => {
   load().catch((e) => (message.value = e.text));
-  api('/wordcraft/status').then((x) => (editor.value = x.installed), () => {});
 });
 
 async function run(label, action) {
@@ -134,8 +133,7 @@ const stamp = (m) => `${fmt(m.created_at)} ${m.created_at.slice(11, 16)} · ${pl
             <span v-if="d.current.signed" class="tag">{{ t('signed') }}</span>
             <span v-if="d.current.missing.length" class="tag w">{{ d.current.missing.length }} {{ t('missing') }}</span>
           </template>
-          <a v-if="d.current && editor" class="btn main" :href="`#/studio/edit/${d.current.file_id}`" :data-focus="d.doc_type === 'anschreiben' ? 'unterlagen' : undefined">{{ t('edit_') }}</a>
-          <a v-else-if="d.current" class="btn main" :href="`/api/v1/files/${d.current.file_id}`" download>{{ t('download') }}</a>
+          <OpenDoc v-if="d.current" class="main" :file-id="d.current.file_id" :name="t(d.doc_type)" :data-focus="d.doc_type === 'anschreiben' ? 'unterlagen' : undefined" />
           <button v-else-if="d.doc_type === 'lebenslauf'" class="main" :disabled="!!busy" @click="fill(d)">{{ busy === `fill ${d.doc_type}` ? '…' : t('fill') }}</button>
           <button v-else class="main" :disabled="!!busy" :data-focus="d.doc_type === 'anschreiben' ? 'unterlagen' : undefined" @click="draft(d)">{{ busy === `draft ${d.doc_type}` ? t('drafting') : t('draft') }}</button>
         </div>

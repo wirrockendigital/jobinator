@@ -11,6 +11,7 @@ import Ai from './views/Ai.vue';
 import Features from './views/Features.vue';
 import Security from './views/Security.vue';
 import Keys from './views/Keys.vue';
+import Docs from './views/Docs.vue';
 import SettingsNav from './SettingsNav.vue';
 import { modulesOn } from './settings.js';
 import Editor from './views/Editor.vue';
@@ -49,7 +50,7 @@ addEventListener('hashchange', (event) => {
   // a view with unsaved work may refuse to be left: put its address back
   if (!guard.ok()) return history.replaceState(null, '', new URL(event.oldURL).hash || location.pathname);
   const from = new URL(event.oldURL).hash;
-  if (location.hash.startsWith('#/studio/edit/')) sessionStorage.setItem('editorBack', /^#\/(application|mappe)\//.test(from) ? from : '');
+  if (location.hash.startsWith('#/studio/edit/') && !from.startsWith('#/studio/edit/')) sessionStorage.setItem('editorBack', from);
   hash.value = location.hash;
   document.querySelector('#more:popover-open')?.hidePopover();
 });
@@ -79,13 +80,13 @@ watch(lang, (l) => (document.documentElement.lang = l));
 const views = computed(() => {
   const own = moduleViews.filter((v) => enabled.value?.includes(v.module));
   // settings leads its area: the gear opens it, not a module's page
-  const core = [General, Ai, Features, Security, Keys].map((component, i) => ({ id: ['general', 'ai', 'features', 'security', 'keys'][i], area: 'settings', component }));
+  const core = [General, Ai, Docs, Features, Security, Keys].map((component, i) => ({ id: ['general', 'ai', 'docs', 'features', 'security', 'keys'][i], area: 'settings', component }));
   return [...own.filter((v) => v.area !== 'settings'), { id: 'settings', area: 'settings', component: Settings }, ...core, ...own.filter((v) => v.area === 'settings')];
 });
 const current = computed(() => {
   const [id, arg] = route.value;
   if (id === 'application') return { id, area: 'applications', component: Application, arg, step: route.value[2] };
-  if (id === 'studio' && arg === 'edit') return { id: 'editor', area: 'editor', component: Editor, arg: route.value[2] };
+  if (id === 'studio' && arg === 'edit') return { id: 'editor', area: 'editor', component: Editor, arg: route.value[2], step: route.value[3] };
   const view = views.value.find((v) => v.id === id);
   return view ? { ...view, arg, step: route.value[2] } : views.value[0];
 });
@@ -133,7 +134,7 @@ const capture = computed(() => {
     </aside>
     <main :class="{ wide: WIDE.includes(current.id) }">
       <TopBar v-if="current.id !== 'editor' && !bare" :capture="capture" />
-      <component :is="current.component" :key="current.id + (current.arg ?? '')" :arg="current.arg" :step="current.step" :studio-enabled="enabled.includes('studio')" :postfach-enabled="enabled.includes('postfach')" :links-enabled="enabled.includes('links')" :gespraeche-enabled="enabled.includes('gespraeche')" :scout-enabled="enabled.includes('scout')" :recherche-enabled="enabled.includes('recherche')" @changed="load" />
+      <component :is="current.component" :key="current.id + (current.arg ?? '') + (current.id === 'editor' ? current.step ?? '' : '')" :arg="current.arg" :step="current.step" :studio-enabled="enabled.includes('studio')" :postfach-enabled="enabled.includes('postfach')" :links-enabled="enabled.includes('links')" :gespraeche-enabled="enabled.includes('gespraeche')" :scout-enabled="enabled.includes('scout')" :recherche-enabled="enabled.includes('recherche')" @changed="load" />
     </main>
     <SidePane v-if="!bare" />
     <NewApplication />

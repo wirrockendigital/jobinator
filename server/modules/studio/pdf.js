@@ -12,8 +12,16 @@ const fail = (statusCode, message) => Object.assign(new Error(message), { status
 const MAC_CLI = '/Applications/WordCraft.app/Contents/MacOS/wordcraft-cli';
 const FONTS = fileURLToPath(new URL('../../../fonts', import.meta.url));
 
-export async function docxToPdf(bytes) {
+/** The converter: WORDCRAFT_CLI (the Mac app sets it to its own copy), else WordCraft.app, else wordcraft-cli on PATH (Docker). */
+export function pdfCli() {
   const cli = process.env.WORDCRAFT_CLI || (existsSync(MAC_CLI) ? MAC_CLI : 'wordcraft-cli');
+  const version = () => new Promise((resolve, reject) => execFile(cli, ['--version'], { timeout: 10000 },
+    (err, out) => (err ? reject(err) : resolve(out.trim().split(' ').at(-1)))));
+  return { cli, builtIn: cli !== MAC_CLI, version };
+}
+
+export async function docxToPdf(bytes) {
+  const { cli } = pdfCli();
   // The CLI reads fonts only from the system font folders, so it gets a HOME whose font folders are ours.
   const home = mkdtempSync(join(tmpdir(), 'jobinator-pdf-'));
   try {
