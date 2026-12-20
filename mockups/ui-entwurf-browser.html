@@ -1,0 +1,518 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Jobinator – Entwurf: Browser mit „Passt zu mir?“</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<style>
+:root{--page:#ececee;--bg:#f6f6f7;--card:#fff;--fg:#1d1f23;--mut:#62666d;--line:#e6e6e9;--soft:#f0f0f2;--acc:#b53a0e;--onacc:#fff;--accs:#fde9e1;--warn:#7a5900;--warns:#fff3c9;--ok:#1e7a45;--oks:#e2f4e8;--err:#b3261e;--errs:#fde7e5;--scrim:rgba(20,20,24,.38);--shadow:rgba(0,0,0,.14);--line2:#b9bcc3}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--page:#0e0e10;--bg:#141416;--card:#1d1e21;--fg:#eee;--mut:#9a9da3;--line:#2e3035;--soft:#26282c;--acc:#ff8150;--onacc:#141416;--accs:#3b1c10;--warn:#fdc420;--warns:#352b0b;--ok:#5ad08a;--oks:#143522;--err:#ff8a80;--errs:#3a1614;--scrim:rgba(5,5,6,.62);--shadow:rgba(0,0,0,.5);--line2:#4a4d55}}
+:root[data-theme=dark]{--page:#0e0e10;--bg:#141416;--card:#1d1e21;--fg:#eee;--mut:#9a9da3;--line:#2e3035;--soft:#26282c;--acc:#ff8150;--onacc:#141416;--accs:#3b1c10;--warn:#fdc420;--warns:#352b0b;--ok:#5ad08a;--oks:#143522;--err:#ff8a80;--errs:#3a1614;--scrim:rgba(5,5,6,.62);--shadow:rgba(0,0,0,.5);--line2:#4a4d55}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--page);color:var(--fg);font:14px/1.45 Figtree,-apple-system,"Segoe UI",sans-serif}
+h1,h2,h3,h4,p,ul{margin:0}
+button,input,select,textarea{font:inherit;color:inherit}
+button{background:none;border:0;padding:0;cursor:pointer;text-align:left}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.ic{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.ic.s{width:16px;height:16px}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+
+/* Leiste für den Entwurf */
+.bar0{background:var(--card);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:20}
+.b0{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;padding:10px 20px}
+.b0>b{font-size:14px}
+.grp{display:flex;flex-wrap:wrap;border:1px solid var(--line2);border-radius:8px;overflow:hidden}
+.grp button{font-size:13px;background:var(--bg);color:var(--fg);padding:6px 10px;border-right:1px solid var(--line2)}
+.grp button:last-child{border-right:0}
+.grp button.on{background:var(--fg);color:var(--bg);font-weight:700}
+.cap{max-width:1100px;padding:12px 20px 0;color:var(--mut)}
+.cap b{color:var(--fg)}
+.stage{padding:14px 20px 40px;overflow-x:auto}
+
+/* App-Rahmen (wie ui-entwurf-lebenslauf.html) */
+.app{width:1440px;height:880px;display:flex;background:var(--bg);position:relative;overflow:hidden;box-shadow:0 8px 30px var(--shadow)}
+@media (max-width:1500px){.app{zoom:.86}}
+.side{width:84px;flex:none;background:var(--card);border-right:1px solid var(--line);display:flex;flex-direction:column;padding:14px 0;gap:4px}
+.logo{width:40px;height:40px;border-radius:11px;background:var(--fg);color:var(--bg);font-weight:800;font-size:16px;display:grid;place-items:center;margin:0 auto 14px}
+.side a{display:flex;flex-direction:column;align-items:center;gap:3px;margin:0 8px;padding:9px 0 7px;border-radius:10px;color:var(--mut);font-size:11px;position:relative}
+.side a.bottom{margin-top:auto}
+.badge{position:absolute;top:4px;right:14px;min-width:17px;height:17px;border-radius:9px;background:var(--soft);color:var(--mut);font-size:10.5px;font-weight:600;display:grid;place-items:center;padding:0 4px;border:1px solid var(--line)}
+.col{flex:1;min-width:0;display:flex;flex-direction:column}
+
+/* Leiste oben (TopBar.vue) */
+.tb{display:flex;gap:8px;justify-content:flex-end;align-items:center;padding:14px 20px 12px}
+.tb .find{width:320px;height:36px;border:1px solid var(--line);background:var(--card);border-radius:8px;padding:0 10px;display:flex;align-items:center;color:var(--mut)}
+.btn{font-size:13.5px;font-weight:500;color:var(--fg);background:var(--card);border:1px solid var(--line2);border-radius:8px;padding:0 14px;height:36px;display:inline-flex;align-items:center;justify-content:center;gap:7px;white-space:nowrap;text-decoration:none}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:var(--onacc);font-weight:700}
+.btn.dim{background:transparent;border-color:var(--line);color:var(--mut);font-weight:400}
+.btn.sm{height:30px;padding:0 10px;font-size:12.5px}
+.ib{width:36px;height:36px;border-radius:8px;display:grid;place-items:center;color:var(--mut);flex:none}
+.ib:hover{background:var(--soft);color:var(--fg)}
+.ib.on{background:var(--accs);color:var(--acc)}
+.ib[disabled]{opacity:.45;cursor:default}
+.tb .ib{border:1px solid var(--line)}
+.tb .ib.on{border-color:transparent}
+.link{color:var(--fg);text-decoration:underline;text-decoration-color:var(--mut);text-underline-offset:3px;font-weight:600}
+
+/* Kopfzeile des Browsers */
+.chrome{display:flex;align-items:center;gap:6px;padding:8px 20px;background:var(--card);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.addr{flex:1;min-width:0;display:flex;align-items:center;gap:8px;height:36px;padding:0 6px 0 12px;background:var(--bg);border:1px solid var(--line2);border-radius:8px;margin:0 6px 0 2px}
+.addr input{flex:1;min-width:0;border:0;background:none;outline:0;height:34px}
+.addr:focus-within{outline:2px solid var(--acc);outline-offset:1px}
+.addr .ib{width:28px;height:28px}
+.found{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;color:var(--ok);background:var(--oks);border-radius:99px;padding:3px 10px;white-space:nowrap;margin-right:4px}
+.found.no{color:var(--mut);background:var(--soft)}
+.found i{width:7px;height:7px;border-radius:50%;background:currentColor}
+.acts{display:flex;gap:8px;align-items:center}
+.state{display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 12px;border-radius:8px;background:var(--oks);color:var(--ok);font-weight:600;white-space:nowrap}
+.state{text-decoration:none}
+.state u{color:var(--fg);text-underline-offset:3px}
+.acts .btn[aria-pressed=true],.abar .btn[aria-pressed=true]{border:2px solid var(--fg);background:var(--soft);font-weight:700}
+/* Vorschläge */
+.vs{display:inline-block;font-size:10.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--mut);border:1px dashed var(--mut);border-radius:5px;padding:0 5px;line-height:16px;white-space:nowrap;vertical-align:1px}
+.chip{background:var(--soft);border:1px solid var(--line);border-radius:99px;padding:2px 10px;white-space:nowrap;font-size:13px}
+.side-t{margin-left:4px;border:1px solid var(--line)}
+.side-t.pressed{background:var(--soft);color:var(--fg);border-color:var(--line2)}
+/* Abschnitte der Leiste */
+.pane .pb,.sheet .pb{padding:0 20px 20px}
+.psec{border-top:1px solid var(--line);padding:16px 0}
+.psec:first-child{border-top:0}
+.psec>h3{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--mut);margin-bottom:10px;display:flex;gap:8px;align-items:center}
+.psec h4{font-size:14px;margin:14px 0 6px}
+.phead h2{font-size:17px;line-height:1.3;margin-bottom:2px}
+.phead>p{color:var(--mut)}
+.chips2{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+.pst{display:flex;gap:8px;align-items:center}
+.newt{font-size:12.5px;font-weight:700;border:1px solid var(--line2);border-radius:6px;padding:1px 8px}
+.state.sm{height:30px;font-size:13px;padding:0 10px}
+.lookup{margin-top:12px}
+.lookup .row{gap:6px}
+#sec-fit{scroll-margin-top:0}
+.abar.four{grid-template-columns:auto 1fr 1fr 1fr}
+.abar.tk .state{grid-column:auto}
+.abar .state{white-space:normal;text-align:center;line-height:1.15;padding:0 6px}
+.pb>.field:first-child{margin-top:16px}
+.abar .info{flex-direction:column;gap:1px;font-size:11px;padding:0 8px;min-width:52px}
+.webnote{display:flex;gap:12px;align-items:flex-start;padding:10px 20px;border-bottom:1px solid var(--line);background:var(--card);font-size:13px}
+.webnote p{flex:1;max-width:900px}
+.webnote .ic{color:var(--mut);margin-top:1px}
+
+/* Hauptbereich: Seite + Seitenleiste */
+.work{flex:1;min-height:0;display:flex;position:relative}
+.view{flex:1;min-width:0;overflow:auto;background:#eceef2;color-scheme:light;position:relative}
+.shotlbl{position:sticky;top:0;z-index:1;display:flex;justify-content:space-between;gap:10px;background:var(--card);color:var(--mut);font-size:12px;padding:4px 12px;border-bottom:1px solid var(--line);color-scheme:normal}
+.view.web .site{cursor:pointer;box-shadow:0 0 0 1px #c9ccd3}
+
+/* Die fremde Webseite: bleibt in ihrem eigenen Aussehen, auch im Dunkelmodus */
+.site{background:#fff;color:#22262e;max-width:900px;margin:0 auto;min-height:100%;font:15px/1.55 Georgia,"Times New Roman",serif}
+.site .sh{display:flex;align-items:center;gap:24px;background:#12355b;color:#fff;padding:14px 32px;font:600 13px/1 -apple-system,"Segoe UI",sans-serif}
+.site .sh b{font-size:16px;letter-spacing:.12em;margin-right:auto}
+.site .hero{padding:28px 32px 18px;border-bottom:1px solid #e3e5ea}
+.site .kicker{font:600 12px/1 -apple-system,"Segoe UI",sans-serif;letter-spacing:.08em;text-transform:uppercase;color:#4d6a8a;margin-bottom:10px}
+.site h1{font-size:28px;line-height:1.2;margin-bottom:10px;color:#12355b}
+.site .meta{font:14px/1.6 -apple-system,"Segoe UI",sans-serif;color:#4b505a}
+.site .body{padding:8px 32px 32px}
+.site h2{font:700 16px/1.3 -apple-system,"Segoe UI",sans-serif;color:#12355b;margin:20px 0 8px}
+.site ul{padding-left:20px}
+.site li{margin:3px 0;padding:1px 4px;border-radius:4px}
+.site .cta{display:inline-block;margin-top:20px;background:#12355b;color:#fff;font:600 14px/1 -apple-system,sans-serif;padding:12px 20px;border-radius:4px}
+.site .ph{height:150px;background:linear-gradient(135deg,#d9e2ec,#b9c8d8);margin:18px 0;border-radius:4px}
+.site a.jl{display:block;color:#12355b;text-decoration:underline;font:600 15px/1.4 -apple-system,sans-serif;margin:8px 0;cursor:pointer}
+/* Markierung der Anforderungen (Vorschlag) */
+.site li.mk-ok{background:#dcf1e3}
+.site li.mk-no{background:#fff0bf}
+.site li .mt{font:700 11px/1 -apple-system,sans-serif;border-radius:4px;padding:2px 6px;margin-left:6px;white-space:nowrap;vertical-align:1px}
+.site li.mk-ok .mt{color:#14532d;border:1px solid #14532d}
+.site li.mk-no .mt{color:#6b4e00;border:1px solid #6b4e00}
+.site mark.ko{background:#fde0dd;color:#8c1d16;font-weight:700;padding:0 3px;border-radius:3px}
+
+/* Leerer Zustand, Fehler */
+.blankv{background:var(--bg);color-scheme:normal}
+.inner{max-width:720px;margin:40px auto;padding:0 20px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px}
+.empty{padding:28px 28px 24px}
+.empty h2{font-size:18px;margin-bottom:6px}
+.empty p{color:var(--mut);margin-bottom:4px}
+.lst{margin-top:16px}
+.lst h3{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--mut);margin:0 0 6px 2px}
+.lrow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 16px;width:100%;padding:11px 16px;border-top:1px solid var(--line)}
+.lrow:first-child{border-top:0}
+.lrow:hover{background:var(--soft)}
+.lrow .mut{font-size:13px}
+.lrow .r{text-align:right;font-size:13px;color:var(--mut);grid-row:1/3;grid-column:2;align-self:center}
+.lrow .r b{display:block;font-weight:600}
+.okt{color:var(--ok)}.wt{color:var(--warn)}.et{color:var(--err)}
+.mut{color:var(--mut)}
+.errc{padding:24px 28px}
+.errc h2{font-size:18px;margin-bottom:6px;color:var(--err)}
+.errc p{color:var(--mut);margin-bottom:16px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+
+/* Seitenleiste */
+.pane{width:420px;flex:none;display:flex;flex-direction:column;background:var(--card);border-left:1px solid var(--line);position:relative;min-width:0}
+.grip{position:absolute;left:-6px;top:0;bottom:0;width:12px;cursor:col-resize;touch-action:none;z-index:2;display:flex;align-items:center;justify-content:center}
+.grip::after{content:"⋮";width:12px;height:46px;border-radius:6px;background:var(--card);border:1px solid var(--line2);color:var(--mut);display:grid;place-items:center;font-size:14px}
+.grip:hover::after{background:var(--soft);color:var(--fg)}
+.ph{display:flex;align-items:center;gap:10px;padding:12px 14px 10px 20px;border-bottom:1px solid var(--line)}
+.ph>div{flex:1;min-width:0}
+.ph b{display:block;font-size:15px}
+.ph span{color:var(--mut);font-size:13px}
+.x{width:30px;height:30px;border-radius:8px;display:grid;place-items:center;font-size:20px;color:var(--mut);flex:none;text-align:center}
+.x:hover{background:var(--soft)}
+.pb{flex:1;overflow:auto;padding:16px 20px 20px}
+.pf{display:flex;gap:10px;justify-content:flex-end;padding:12px 16px;border-top:1px solid var(--line)}
+.score{display:flex;align-items:baseline;gap:8px}
+.score .n{font-size:40px;font-weight:800;line-height:1}
+.score .v{font-weight:700;font-size:15px;margin-left:6px}
+.meter{height:8px;border-radius:4px;background:var(--soft);margin:10px 0 10px;overflow:hidden;border:1px solid var(--line)}
+.meter i{display:block;height:100%;background:currentColor}
+.ticks{list-style:none;padding:0}
+.ticks li{display:flex;gap:8px;padding:3px 0}
+.ticks li>b{flex:none;width:16px;text-align:center}
+.field{margin-bottom:14px}
+.field>label{display:block;font-size:13px;font-weight:600;margin-bottom:5px}
+.hint{color:var(--mut);font-size:12.5px;margin:-2px 0 6px}
+.opt{font-weight:400;color:var(--mut)}
+.in{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--line2);border-radius:8px;padding:7px 12px;width:100%;max-width:480px;display:block}
+select.in{width:260px}
+textarea.in{height:74px;resize:vertical}
+textarea.in.big{height:160px}
+.seg{display:flex;gap:4px;flex-wrap:wrap}
+.seg span{border:1px solid var(--line2);border-radius:8px;padding:5px 10px}
+.seg span.on{border:2px solid var(--fg);padding:4px 9px;font-weight:600;background:var(--soft)}
+.swrow{display:flex;gap:10px;align-items:flex-start;cursor:pointer;width:100%}
+.sw{width:34px;height:20px;border-radius:10px;background:var(--soft);border:1px solid var(--line2);position:relative;flex:none;margin-top:1px}
+.sw::after{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:var(--mut)}
+.sw.on{background:var(--ok);border-color:var(--ok)}
+.sw.on::after{left:16px;background:var(--card)}
+.ki{display:flex;gap:8px;color:var(--mut);font-size:12.5px;border-top:1px solid var(--line);padding-top:12px;margin-top:4px}
+.ki .ic{margin-top:1px}
+.busy{display:flex;gap:10px;align-items:center;font-weight:600;margin-bottom:6px}
+.spin{width:18px;height:18px;border-radius:50%;border:2px solid var(--line2);border-top-color:var(--fg);animation:sp 1s linear infinite;flex:none}
+@keyframes sp{to{transform:rotate(360deg)}}
+.skel i{display:block;height:10px;border-radius:5px;background:var(--soft);margin:12px 0}
+.skel i:nth-child(1){height:34px;width:40%}.skel i:nth-child(3n){width:70%}
+.kobox{border:2px solid var(--err);background:var(--errs);border-radius:10px;padding:12px 14px}
+.kobox b{color:var(--err)}
+.toast{position:absolute;left:50%;bottom:20px;transform:translateX(-50%);z-index:6;display:flex;gap:14px;align-items:center;background:var(--fg);color:var(--bg);border-radius:10px;padding:10px 12px 10px 16px;box-shadow:0 10px 30px var(--shadow);max-width:calc(100% - 32px)}
+.toast .link{color:var(--bg);text-decoration-color:var(--bg)}
+.toast .x{color:var(--bg);width:26px;height:26px;font-size:18px}
+
+/* Handy */
+.phone{width:390px;height:844px;border:1px solid var(--line2);border-radius:40px;overflow:hidden;background:var(--bg);display:flex;flex-direction:column;position:relative;box-shadow:0 10px 30px var(--shadow)}
+.phone .tb{padding:40px 12px 8px;gap:6px}
+.phone .tb .btn{flex:1;height:44px}
+.phone .tb .ib{width:44px;height:44px}
+.phone .chrome{padding:6px 8px;gap:2px}
+.phone .chrome .ib{width:40px;height:40px}
+.phone .addr{margin:0 2px;height:40px}
+.phone .addr input{font-size:16px;text-overflow:ellipsis}
+.phone .facts{padding:6px 12px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+.phone .dup,.phone .webnote{padding:7px 12px;font-size:12.5px}
+.phone .site{font-size:14px}
+.phone .site .sh{padding:12px 16px;gap:12px}
+.phone .site .sh span{display:none}
+.phone .site .hero,.phone .site .body{padding-left:16px;padding-right:16px}
+.phone .site h1{font-size:22px}
+.phone .inner{margin:16px auto;padding:0 12px}
+.phone .empty,.phone .errc{padding:18px 16px}
+.abar{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;padding:8px 10px;background:var(--card);border-top:1px solid var(--line);flex:none}
+.abar .btn{height:44px;padding:0 6px;white-space:normal;line-height:1.15;text-align:center}
+.abar .state{grid-column:span 2;height:44px;justify-content:center;font-size:13px}
+.p-bar{display:grid;grid-template-columns:repeat(5,1fr);border-top:1px solid var(--line);background:var(--card);padding:6px 4px 22px;flex:none}
+.p-bar a{display:flex;flex-direction:column;align-items:center;gap:3px;font-size:11px;color:var(--mut);padding:4px 0}
+.veil{position:absolute;inset:0;background:var(--scrim);z-index:5}
+.sheet{position:absolute;left:0;right:0;bottom:0;top:56px;background:var(--card);display:flex;flex-direction:column;border-radius:16px 16px 0 0;box-shadow:0 -8px 30px var(--shadow);z-index:6;overflow:hidden}
+.sheet::before{content:"";width:40px;height:5px;border-radius:3px;background:var(--line2);margin:8px auto 0;flex:none}
+.sheet .pb{padding:14px 16px 28px}
+.sheet .pf{padding-bottom:28px}
+.phone .toast{bottom:150px;width:calc(100% - 24px);justify-content:space-between}
+.phone select.in{width:100%}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="i-home" viewBox="0 0 24 24"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/></symbol>
+<symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></symbol>
+<symbol id="i-file" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M16 13H8M16 17H8"/></symbol>
+<symbol id="i-mail" viewBox="0 0 24 24"><path d="M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"/><path d="M22 6l-10 7L2 6"/></symbol>
+<symbol id="i-user" viewBox="0 0 24 24"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></symbol>
+<symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></symbol>
+<symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/></symbol>
+<symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></symbol>
+<symbol id="i-back" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></symbol>
+<symbol id="i-fwd" viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></symbol>
+<symbol id="i-reload" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5"/></symbol>
+<symbol id="i-mark" viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4-6 4z"/></symbol>
+<symbol id="i-markon" viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4-6 4z" fill="currentColor"/></symbol>
+<symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/></symbol>
+<symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></symbol>
+<symbol id="i-side" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M14 4v16"/></symbol>
+<symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></symbol>
+</defs></svg>
+
+<header class="bar0"><div class="b0"><b>Entwurf: Browser in Jobinator</b>
+<div class="grp" role="group" aria-label="Zustand" id="zg"></div>
+<div class="grp" role="group" aria-label="Gerät"><button data-dev="desk">Computer</button><button data-dev="phone">Handy</button></div>
+<div class="grp" role="group" aria-label="Thema"><button data-th="">Auto</button><button data-th="light">Hell</button><button data-th="dark">Dunkel</button></div>
+<div class="grp" role="group" aria-label="Vorschläge"><button data-v="1">Vorschläge zeigen</button><button data-v="0">ausblenden</button></div>
+</div></header>
+<p class="cap" id="cap"></p>
+<div class="stage"><div id="frame"></div></div>
+
+<script>
+const ic = (n, c = '') => `<svg class="ic ${c}" aria-hidden="true"><use href="#i-${n}"/></svg>`;
+const VS = '<span class="vs" title="Vorschlag: einzeln freigeben oder streichen">Vorschlag</span>';
+
+// ---------- erfundene Daten (Person: Alex Beispiel)
+const JOB = {
+  url: 'https://karriere.nordlicht-logistik.example/stellen/teamleitung-disposition',
+  firm: 'Nordlicht Logistik GmbH', title: 'Teamleiter*in Disposition (m/w/d)',
+  place: 'Musterstadt', remote: '2 Tage Homeoffice', salary: '52.000 – 60.000 € im Jahr', kind: 'Vollzeit',
+  tasks: ['Du führst ein Team von 7 Disponent*innen.', 'Du planst Touren im Nah- und Fernverkehr für rund 60 Fahrzeuge.', 'Du verhandelst mit Kunden und Subunternehmern über Preise und Termine.', 'Du übernimmst im Wechsel <span data-ko>Rufbereitschaft</span> an einzelnen Wochenenden.'],
+  reqs: [['Ausbildung als Kaufmann/Kauffrau für Spedition und Logistikdienstleistung oder vergleichbar', 1], ['Mehrere Jahre Erfahrung in der Disposition', 1], ['Erste Erfahrung als Führungskraft', 1], ['Sicher im Umgang mit SAP TM oder einem ähnlichen Programm', 1], ['Englisch verhandlungssicher', 0], ['Kenntnisse im Gefahrgutrecht (ADR)', 0]],
+  offer: ['30 Tage Urlaub', 'Jobrad und Zuschuss zum Deutschlandticket', 'Weiterbildung, zum Beispiel zur Gefahrgutbeauftragten'],
+};
+const FIT = {
+  dispo: { name: 'Disposition & Logistik', score: 78, sum: 'Disposition und Führung bringst du mit. Lücken gibt es bei Englisch und Gefahrgut.',
+    good: ['6 Jahre Disposition bei Hafenblick Spedition', 'Team mit 5 Personen geführt', 'SAP TM nutzt du täglich', 'Gehalt liegt über deinem Minimum von 50.000 €', 'Musterstadt ist 18 km von dir entfernt'],
+    miss: ['Englisch verhandlungssicher: Du hast „gut (B1)“ angegeben.', 'Gefahrgut (ADR) steht nicht in deinem Lebenslauf. Die Firma bietet dazu eine Weiterbildung an.'] },
+  lager: { name: 'Teamleitung Lager', score: 54, sum: 'Führung passt. Die Stelle ist aber eher Büro und Planung als Lager.',
+    good: ['Team mit 5 Personen geführt', 'Musterstadt ist 18 km von dir entfernt'],
+    miss: ['Lagerarbeit kommt in der Anzeige kaum vor.', 'Englisch verhandlungssicher: Du hast „gut (B1)“ angegeben.'] },
+};
+const RECENT = [
+  ['Teamleiter*in Disposition (m/w/d)', 'Nordlicht Logistik GmbH · karriere.nordlicht-logistik.example', 'heute, 14:30', ''],
+  ['Disponent*in Nahverkehr', 'Hafenblick Spedition KG · hafenblick-spedition.example', 'gestern', '<b class="okt">übernommen</b>'],
+  ['Schichtleitung Lager', 'Beispiel Warenhaus AG · jobs.beispiel-warenhaus.example', '11.12.2026', '<b class="okt">beworben am 12.12.2026</b>'],
+  ['Sachbearbeitung Zoll', 'Musterhafen Logistik GmbH · musterhafen-logistik.example', '09.12.2026', ''],
+];
+
+// ---------- Zustände
+const Z = {
+  a: ['a · Leer', { s: 'a' }, 'Noch keine Seite offen. Die Adresszeile ist bereit, darunter die zuletzt angesehenen Stellen. Ein Klick auf eine Zeile öffnet sie (→ b).'],
+  b: ['b · Stelle erkannt', { s: 'b', fit: 'none' }, 'Normalfall: Die Seite enthält eine Stellenanzeige, die Leiste rechts ist von selbst offen. Sie hat alles zur Stelle in Abschnitten. Noch nicht geprüft: In der Leiste steht „Passt zu mir? prüfen“. Das Symbol rechts in der Kopfzeile klappt die Leiste zu, der Griff am linken Rand ändert die Breite.'],
+  c1: ['c · wird geprüft', { s: 'b', fit: 'busy' }, 'Direkt nach „Passt zu mir?“ (oben oder in der Leiste): Die Leiste springt zum Abschnitt „Passung“ und sagt, was gerade passiert.'],
+  c2: ['c · Ergebnis', { s: 'b', fit: 'done', scroll: 1 }, 'Ergebnis der KI: Punkte mit Wort, das genutzte Jobprofil (ändern prüft neu), „Das passt“ und „Das fehlt“, Ausschlüsse. Darunter die Vorschläge: Anforderungen markieren, Firma, doppelte Anzeige, Notiz.'],
+  c3: ['c · Ausschluss', { s: 'b', fit: 'ko', scroll: 1 }, 'Gleiche Anzeige, aber im Jobprofil steht „Rufbereitschaft“ unter „Stellen ausblenden, wenn darin vorkommt“. Dann gibt es 0 Punkte, die KI bewertet nicht weiter (so arbeitet radar/index.js schon heute).'],
+  d1: ['d · übernommen', { s: 'b', fit: 'done', taken: 'taken' }, 'Die Stelle ist schon in Jobinator. In der Kopfzeile steht statt „Stelle übernehmen“ „Schon übernommen · öffnen“, oben in der Leiste derselbe Stand. „Bewerben“ bleibt.'],
+  d2: ['d · beworben', { s: 'b', fit: 'done', taken: 'sent' }, 'Die Bewerbung ist verschickt. Statt beider Knöpfe steht „Beworben am 12.12.2026 · öffnen“, in der Kopfzeile und oben in der Leiste. Es gibt hier keinen Hauptknopf mehr.'],
+  e: ['e · Fehler', { s: 'e', p: null }, 'Die Seite antwortet nicht. Aktionen und Leiste fehlen, weil es nichts zu prüfen gibt. Zwei Wege weiter: nochmal laden oder die Stelle selbst eintragen.'],
+  f: ['f · keine Stelle', { s: 'f', p: 'form' }, 'Auf der Seite ist keine Stellenanzeige zu erkennen. Die Aktionen sind gedämpft, die Leiste ist zu. „Stelle übernehmen“ öffnet in derselben Leiste das Formular zum Selbst-Ausfüllen (hier schon offen). Die Links „Offene Stellen“ führen zu b.'],
+  g: ['g · Web-Version', { s: 'b', fit: 'none', web: 1 }, 'Jobinator im normalen Browser statt in der Mac-App: Ein ruhiger Hinweis erklärt, warum die Seite als Bild kommt. Klicks und Tippen gehen an den Browser auf dem Server. Aktionen und Leiste sind dieselben.'],
+  h: ['h · Handy', { s: 'b', fit: 'none', dev: 'phone', p: null }, 'Handy (390 px): Die Aktionen stehen in einer Leiste unten über der Navigation. Links darin öffnet „Infos“ die Leiste als Blatt von unten, „Passt zu mir?“ öffnet dasselbe Blatt bei der Passung. Alle Zustände lassen sich mit „Handy“ oben ansehen; dort ist das Blatt in c und d offen.'],
+};
+let S = {};
+const root = document.documentElement, frame = document.getElementById('frame');
+let dev = 'desk', theme = '', vor = 1, zone = 'b', width = 440;
+
+function go(key) {
+  zone = key;
+  const z = Z[key][1];
+  if (z.dev) dev = z.dev;
+  S = { prof: 'dispo', mk: 1, p: z.s === 'b' ? 'info' : null, ...z };
+  // Handy: die Leiste ist ein Blatt von unten; im Entwurf in c und d offen, sonst zu
+  if (dev === 'phone' && !/^[cd]/.test(key) && S.p === 'info') S.p = null;
+  render();
+}
+
+// ---------- Bausteine
+const NAV = `<nav class="side" aria-label="Hauptmenü"><div class="logo">j3</div><a>${ic('home')}Heute</a><a>${ic('search')}Stellen</a><a>${ic('file')}Bewerbungen</a><a>${ic('mail')}Postfach<b class="badge">1</b></a><a>${ic('user')}Ich</a><a class="bottom">${ic('gear')}Einstellungen</a></nav>`;
+const PBAR = `<nav class="p-bar" aria-label="Hauptmenü"><a>${ic('home')}Heute</a><a>${ic('search')}Stellen</a><a>${ic('file')}Bewerbungen</a><a>${ic('user')}Ich</a><a>${ic('more')}Mehr</a></nav>`;
+const globe = `<button class="ib on" aria-current="page" aria-label="Browser" title="Browser: Stellenanzeigen öffnen und prüfen">${ic('globe')}</button>`;
+const topbar = (phone) => phone
+  ? `<div class="tb"><button class="ib" aria-label="Bewerbungen suchen">${ic('search')}</button><button class="btn">＋ Neue Bewerbung</button>${globe}</div>`
+  : `<div class="tb"><span class="find">Suchen (/)</span><a class="btn">Stelle erfassen</a><button class="btn">＋ Neue Bewerbung</button>${globe}</div>`;
+
+const URLS = { a: '', b: JOB.url, e: 'https://jobs.sonnenhof-transporte.example/stelle/4711', f: 'https://www.nordlicht-logistik.example/ueber-uns' };
+const statusText = () => S.taken === 'sent' ? 'Beworben am 12.12.2026' : S.taken === 'draft' ? 'Bewerbung angelegt' : S.taken === 'taken' ? 'Schon übernommen' : '';
+function chrome(phone) {
+  const has = S.s !== 'a';
+  const mark = vor && ['b', 'f'].includes(S.s) ? `${phone ? '' : VS}<button class="ib" data-act="mark" aria-pressed="${!!S.marked}" aria-label="${S.marked ? 'Von „Später ansehen“ entfernen' : 'Später ansehen'}" title="Später ansehen">${ic(S.marked ? 'markon' : 'mark', 's')}</button>` : '';
+  const addr = `<label class="addr"><span class="vh">Adresse</span><input value="${URLS[S.s]}" placeholder="Adresse einer Stellenanzeige eingeben oder einfügen" data-addr>${mark}${S.s === 'a' ? '<button class="btn sm" data-go="b">Öffnen</button>' : ''}</label>`;
+  const nav = phone ? `<button class="ib" aria-label="Zurück"${has ? '' : ' disabled'}>${ic('back')}</button>${addr}<button class="ib" aria-label="Neu laden">${ic('reload')}</button>`
+    : `<button class="ib" aria-label="Zurück"${has ? '' : ' disabled'}>${ic('back')}</button><button class="ib" aria-label="Vor" disabled>${ic('fwd')}</button><button class="ib" aria-label="Neu laden"${has ? '' : ' disabled'}>${ic('reload')}</button>${addr}`;
+  const badge = S.s === 'b' ? '<span class="found"><i></i>Stellenanzeige erkannt</span>' : S.s === 'f' ? '<span class="found no"><i></i>Keine Stellenanzeige erkannt</span>' : '';
+  const side = S.s === 'b' ? `<button class="ib side-t${S.p === 'info' ? ' pressed' : ''}" data-act="side" aria-pressed="${S.p === 'info'}" aria-label="Infos zur Stelle ${S.p === 'info' ? 'zuklappen' : 'aufklappen'}" title="Infos zur Stelle ${S.p === 'info' ? 'zuklappen' : 'aufklappen'}">${ic('side')}</button>` : '';
+  return `<div class="chrome">${nav}${phone ? '' : badge + actions(false) + side}</div>`;
+}
+function actions(phone) {
+  if (!['b', 'f'].includes(S.s)) return '';
+  const dim = S.s === 'f' ? ' dim' : '';
+  const fit = `<button class="btn${dim}" data-act="fit">Passt zu mir?</button>`;
+  const take = `<button class="btn${dim}" data-act="take" aria-label="Stelle übernehmen">${phone ? 'Übernehmen' : 'Stelle übernehmen'}</button>`;
+  const apply = `<button class="btn${dim || ' pri'}" data-act="apply" aria-label="Bewerben: Stelle und Bewerbung anlegen">Bewerben</button>`;
+  const link = `<a class="state" href="#" data-act="openit">✓ ${statusText()} · <u>öffnen</u></a>`;
+  const inner = ['sent', 'draft'].includes(S.taken) ? fit + link : S.taken === 'taken' ? fit + link + apply : fit + take + apply;
+  if (!phone) return `<div class="acts">${inner}</div>`;
+  const info = S.s === 'b' ? `<button class="btn info" data-act="sheet" aria-label="Infos zur Stelle öffnen">${ic('side', 's')}<span>Infos</span></button>` : '';
+  return `<div class="abar${info ? ' four' : ''}${S.taken === 'taken' ? ' tk' : ''}" role="group" aria-label="Aktionen zu dieser Seite">${info}${inner}</div>`;
+}
+const webnote = (phone) => S.web ? `<div class="webnote">${ic('info', 's')}<p>Im normalen Browser lässt sich eine fremde Seite nicht direkt in Jobinator zeigen. Darum öffnet Jobinator sie auf deinem Server und zeigt dir ein Bild davon. Klicks und Tippen werden weitergereicht.${phone ? '' : ' Schneller geht es mit dem Lesezeichen „→ Jobinator“ in deinem Browser.'}</p>${phone ? '' : '<a class="link" href="#">Lesezeichen einrichten</a>'}</div>` : '';
+
+// die fremde Seite
+function site() {
+  const mk = S.mk && S.fit === 'done' && vor;
+  const ko = S.fit === 'ko';
+  const task = (t) => `<li>${t.replace(/<span data-ko>(.*?)<\/span>/, ko ? '<mark class="ko">$1</mark>' : '$1')}</li>`;
+  const req = ([t, ok]) => mk && !ko ? `<li class="${ok ? 'mk-ok' : 'mk-no'}">${t}<span class="mt">${ok ? '✓ kannst du' : 'fehlt'}</span></li>` : `<li>${t}</li>`;
+  return `<article class="site"><div class="sh"><b>NORDLICHT</b><span>Unternehmen</span><span>Karriere</span><span>Kontakt</span></div>
+  <div class="hero"><div class="kicker">Karriere · Musterstadt</div><h1>${JOB.title}</h1><div class="meta">${JOB.firm} · ${JOB.place} · ${JOB.kind} · ${JOB.remote} pro Woche<br>${JOB.salary} · Start ab 01.03.2027</div></div>
+  <div class="body"><p style="margin-top:16px">Wir bringen seit 1987 Waren aus dem Hafen Musterstadt an ihr Ziel in ganz Norddeutschland. Für unsere Disposition suchen wir eine Teamleitung, die Ruhe bewahrt, wenn es eng wird.</p>
+  <h2>Deine Aufgaben</h2><ul>${JOB.tasks.map(task).join('')}</ul>
+  <h2>Das bringst du mit</h2><ul>${JOB.reqs.map(req).join('')}</ul>
+  <h2>Das bieten wir</h2><ul>${JOB.offer.map((t) => `<li>${t}</li>`).join('')}</ul>
+  <h2>Kontakt</h2><p>Deine Ansprechpartnerin: Sam Muster, Personal<br>bewerbung@nordlicht-logistik.example</p>
+  <span class="cta">Jetzt online bewerben</span></div></article>`;
+}
+const siteNoJob = () => `<article class="site"><div class="sh"><b>NORDLICHT</b><span>Unternehmen</span><span>Karriere</span><span>Kontakt</span></div>
+  <div class="hero"><div class="kicker">Unternehmen</div><h1>Über uns</h1><div class="meta">Seit 1987 in Musterstadt · 240 Beschäftigte · 60 eigene Fahrzeuge</div></div>
+  <div class="body"><div class="ph"></div><p>Nordlicht Logistik ist ein Familienunternehmen. Wir verbinden den Hafen Musterstadt mit Kunden in ganz Norddeutschland, im Nah- und im Fernverkehr.</p>
+  <h2>Offene Stellen</h2><a class="jl" data-go="b">Teamleiter*in Disposition (m/w/d) →</a><a class="jl" data-go="b">Berufskraftfahrer*in CE im Nahverkehr →</a></div></article>`;
+
+function page(phone) {
+  if (S.s === 'a') {
+    const later = vor ? `<div class="lst"><h3>Später ansehen ${VS}</h3><div class="card"><button class="lrow" data-go="b"><b>Leitung Fuhrpark</b><span class="mut">Sonnenhof Transporte GmbH · sonnenhof-transporte.example</span><span class="r">gemerkt am 18.12.</span></button></div></div>` : '';
+    return `<div class="view blankv"><div class="inner"><div class="card empty"><h2>Stellenanzeige öffnen</h2><p>Gib oben die Adresse einer Anzeige ein. Jobinator erkennt die Stelle, prüft auf Wunsch, ob sie zu dir passt, und legt sie mit einem Klick an.</p></div>
+    <div class="lst"><h3>Zuletzt angesehen</h3><div class="card">${RECENT.map(([t, f, d, st]) => `<button class="lrow" data-go="b"><b>${t}</b><span class="mut">${f}</span><span class="r">${st}${d}</span></button>`).join('')}</div></div>${later}</div></div>`;
+  }
+  if (S.s === 'e') return `<div class="view blankv"><div class="inner"><div class="card errc" role="alert"><h2>⚠ Diese Seite ist nicht erreichbar</h2><p>sonnenhof-transporte.example antwortet nicht. Vielleicht ist die Anzeige schon offline, oder die Seite hat gerade Probleme. Deine Daten in Jobinator sind davon nicht betroffen.</p><div class="row"><button class="btn" data-go="b">Nochmal laden</button><button class="link" data-act="formerr">Stelle selbst eintragen</button></div></div></div></div>`;
+  const lbl = S.web ? `<div class="shotlbl"><span>Bild der Seite · Klicks und Tippen werden weitergereicht</span><span>aktualisiert gerade eben</span></div>` : '';
+  return `<div class="view${S.web ? ' web' : ''}" aria-label="Webseite">${lbl}${S.s === 'f' ? siteNoJob() : site()}</div>`;
+}
+
+// ---------- Seitenleiste: alles zur Stelle, in Abschnitten
+function fitSection() {
+  const f = FIT[S.prof];
+  if (!S.fit || S.fit === 'none') return `<p class="mut">Die KI vergleicht die Anzeige mit deinem Jobprofil und Lebenslauf und sagt dir, was passt und was fehlt.</p><p style="margin-top:10px"><button class="btn" data-act="check">Passt zu mir? prüfen</button></p>`;
+  if (S.fit === 'busy') return `<div role="status"><div class="busy"><span class="spin"></span>Wird geprüft …</div><p class="mut">Die KI liest die Anzeige und vergleicht sie mit deinem Jobprofil „${f.name}“ und deinem Lebenslauf. Das dauert meist unter einer Minute.</p></div><div class="skel" aria-hidden="true"><i></i><i></i><i></i><i></i></div>`;
+  const ko = S.fit === 'ko';
+  const score = ko ? 0 : f.score;
+  const [word, cls] = ko ? ['passt nicht', 'et'] : score >= 70 ? ['passt gut', 'okt'] : score >= 40 ? ['passt teilweise', 'wt'] : ['passt kaum', 'et'];
+  const opts = Object.entries(FIT).map(([k, p]) => `<option value="${k}"${k === S.prof ? ' selected' : ''}>${p.name}</option>`).join('');
+  return `<div class="score"><span class="n">${score}</span><span class="mut">von 100</span><span class="v ${cls}">${word}</span></div>
+    <div class="meter ${cls}" aria-hidden="true"><i style="width:${Math.max(score, 1)}%"></i></div>
+    <p>${ko ? 'Die Anzeige enthält etwas, das du bei diesem Jobprofil ausschließt. Die KI hat deshalb nicht weiter bewertet.' : f.sum}</p>
+    <div class="field" style="margin:14px 0 0"><label for="prof">Verglichen mit deinem Jobprofil</label><div class="hint">Die KI nimmt das Jobprofil, das am besten passt. Wählst du ein anderes, prüft sie neu.</div><select class="in" id="prof" data-prof>${opts}</select></div>
+    ${ko ? `<h4>Ausgeschlossen</h4><div class="kobox"><b>Enthält „Rufbereitschaft“.</b> Das steht bei diesem Jobprofil unter „Stellen ausblenden, wenn darin vorkommt“. <a class="link" href="#">Jobprofil ändern</a></div>`
+    : `<h4>Das passt</h4><ul class="ticks">${f.good.map((t) => `<li><b class="okt">✓</b><span>${t}</span></li>`).join('')}</ul>
+    <h4>Das fehlt</h4><ul class="ticks">${f.miss.map((t) => `<li><b class="wt">–</b><span>${t}</span></li>`).join('')}</ul>
+    <h4>Ausschlüsse</h4><p class="mut">Nichts aus „Stellen ausblenden, wenn darin vorkommt“ steht in der Anzeige.</p>`}
+    ${ko ? `<p class="ki">${ic('info', 's')}<span>Geprüft am 20.12.2026 um 14:32 anhand deiner Ausschlüsse, ohne KI.</span></p>`
+    : `<p class="ki">${ic('spark', 's')}<span>Bewertet von der KI am 20.12.2026 um 14:32, anhand deines Jobprofils und Lebenslaufs. Sie kann sich irren: Prüf die Punkte selbst. · <button class="link" data-act="recheck">Neu prüfen</button></span></p>`}`;
+}
+function infoPane() {
+  const st = statusText();
+  const head = `<section class="psec phead"><h2>${JOB.title}</h2><p>${JOB.firm} · ${JOB.place}</p>
+    <div class="chips2"><span class="chip">${JOB.salary}</span><span class="chip">Hybrid · ${JOB.remote}</span><span class="chip">${JOB.kind}</span></div>
+    <p class="pst">${st ? `<a class="state sm" href="#" data-act="openit">✓ ${st} · <u>öffnen</u></a>` : '<span class="newt">Neu</span><span class="mut">noch nicht in Jobinator</span>'}</p></section>`;
+  const sec = (id, title, body, vs) => `<section class="psec" id="${id}"><h3>${title}${vs ? ' ' + VS : ''}</h3>${body}</section>`;
+  const done = ['done', 'ko'].includes(S.fit);
+  return ['Infos zur Stelle', '', head
+    + sec('sec-fit', 'Passung', fitSection())
+    + (vor ? sec('sec-mk', 'Anforderungen markieren', `<button class="swrow" data-act="mk" role="switch" aria-checked="${!!S.mk}"><span class="sw${S.mk ? ' on' : ''}"></span><span>In der Anzeige markieren<br><span class="mut">Was du kannst, wird grün hinterlegt, was fehlt, gelb. ${done ? '' : 'Geht nach der Prüfung.'}</span></span></button>`, 1)
+      + sec('sec-firm', 'Firma', `<p><b>${JOB.firm}</b><br><span class="mut">Spedition in Musterstadt, seit 1987, rund 240 Beschäftigte. In Jobinator: noch keine Bewerbung dort.</span></p>
+        <p style="margin-top:10px"><button class="btn sm" data-act="firm" aria-expanded="${!!S.firm}">Firma ansehen</button></p>
+        ${S.firm ? `<div class="lookup"><p class="hint">Die KI schaut auf der Seite nach und zeigt dir, was sie findet. Was du übernimmst, landet bei der Firma in Jobinator. Hier stehen nur Seiten, die du in den Einstellungen eingeschaltet hast.</p><div class="row"><button class="btn sm">Bewertungen auf kununu</button><button class="btn sm">Im Handelsregister nachsehen</button><button class="btn sm">Jahresabschluss suchen</button></div></div>` : ''}`, 1)
+      + sec('sec-dup', 'Doppelte Anzeige gefunden', `<p>Gleiche Anzeige auch bei StepStone (gefunden am 16.12.2026) und auf der Firmenseite. Übernehmen legt sie nicht doppelt an.</p><p style="margin-top:6px"><a class="link" href="#">Beide ansehen</a></p>`, 1)
+      + sec('sec-note', 'Notiz zur Stelle', `<div class="field" style="margin:0"><label for="note">Notiz <span class="opt">(freiwillig)</span></label><div class="hint">Wird mit der Stelle gespeichert, sobald du sie übernimmst oder dich bewirbst.</div><textarea class="in" id="note">Sam Muster fragen, wie oft die Rufbereitschaft dran ist.</textarea></div>`, 1) : '')];
+}
+function formPane() {
+  const apply = S.form === 'apply';
+  const firm = S.s === 'e' ? 'Sonnenhof Transporte GmbH' : 'Nordlicht Logistik GmbH';
+  return [apply ? 'Stelle eintragen und bewerben' : 'Stelle selbst eintragen', S.s === 'e' ? 'Die Seite war nicht erreichbar.' : 'Auf dieser Seite ist keine Anzeige zu erkennen.',
+    `<div class="field"><label for="ft">Titel der Stelle</label><input class="in" id="ft"></div>
+     <div class="field"><label for="ff">Firma</label><div class="hint">Aus der Seite übernommen. Prüf, ob es stimmt.</div><input class="in" id="ff" value="${firm}"></div>
+     <div class="field"><label for="fo">Ort <span class="opt">(freiwillig)</span></label><input class="in" id="fo" style="width:220px" value="Musterstadt"></div>
+     <div class="field"><label>Wo arbeitest du? <span class="opt">(freiwillig)</span></label><div class="seg"><span class="on">keine Angabe</span><span>vor Ort</span><span>hybrid</span><span>remote</span></div></div>
+     <div class="field"><label for="fd">Text der Anzeige <span class="opt">(freiwillig)</span></label><div class="hint">Markier den Text auf der Seite und füg ihn hier ein. Dann kann die KI die Stelle prüfen.</div><textarea class="in big" id="fd"></textarea></div>
+     <p class="mut" style="font-size:12.5px">Ein Bild der Seite wird mit gespeichert.</p>`,
+    `<button class="btn" data-act="close">Abbrechen</button><button class="btn pri" data-act="${apply ? 'formapply' : 'formsave'}">${apply ? 'Bewerbung anlegen' : 'Stelle speichern'}</button>`];
+}
+function pane(phone) {
+  if (!S.p) return '';
+  const [title, sub, body, foot] = S.p === 'info' ? infoPane() : formPane();
+  const head = `<div class="ph"><div><b>${title}</b>${sub ? `<span>${sub}</span>` : ''}</div><button class="x" data-act="close" aria-label="${S.p === 'info' ? 'Leiste zuklappen' : 'Schließen'}">×</button></div><div class="pb">${body}</div>${foot ? `<div class="pf">${foot}</div>` : ''}`;
+  if (phone) return `<div class="veil" data-act="close"></div><div class="sheet" role="dialog" aria-label="${title}">${head}</div>`;
+  return `<aside class="pane" style="width:${width}px" aria-label="${title}"><div class="grip" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Breite der Leiste ändern"></div>${head}</aside>`;
+}
+const toast = () => S.toast ? `<div class="toast" role="status"><span>${S.toast[0]}</span><a class="link" href="#" data-act="openit">${S.toast[1]}</a><button class="x" data-act="untoast" aria-label="Meldung schließen">×</button></div>` : '';
+
+// ---------- Zeichnen
+function render() {
+  theme ? (root.dataset.theme = theme) : delete root.dataset.theme;
+  document.querySelectorAll('[data-dev]').forEach((b) => b.classList.toggle('on', b.dataset.dev === dev));
+  document.querySelectorAll('[data-th]').forEach((b) => b.classList.toggle('on', b.dataset.th === theme));
+  document.querySelectorAll('[data-v]').forEach((b) => b.classList.toggle('on', +b.dataset.v === vor));
+  document.querySelectorAll('[data-z]').forEach((b) => b.classList.toggle('on', b.dataset.z === zone));
+  document.getElementById('cap').innerHTML = `<b>${Z[zone][0]}:</b> ${Z[zone][2]}`;
+  history.replaceState(null, '', '#' + new URLSearchParams({ z: zone, dev, th: theme, v: vor }));
+  const phone = dev === 'phone';
+  if (phone) {
+    frame.innerHTML = `<div class="phone"><h1 class="vh">Browser</h1>${topbar(1)}${chrome(1)}${webnote(1)}${page(1)}${actions(1)}${PBAR}${pane(1)}${toast()}</div>`;
+  } else {
+    frame.innerHTML = `<div class="app">${NAV}<div class="col"><h1 class="vh">Browser</h1>${topbar(0)}${chrome(0)}${webnote(0)}<div class="work">${page(0)}${pane(0)}${toast()}</div></div></div>`;
+    const p = frame.querySelector('.pane'), grip = frame.querySelector('.grip');
+    if (grip) {
+      const set = (w) => { width = Math.min(760, Math.max(340, w)); p.style.width = width + 'px'; };
+      grip.onpointerdown = (e) => { grip.setPointerCapture(e.pointerId); e.preventDefault(); };
+      grip.onpointermove = (e) => {
+        if (!grip.hasPointerCapture(e.pointerId)) return;
+        const r = frame.querySelector('.app').getBoundingClientRect(), z = r.width / 1440;
+        set((r.right - e.clientX) / z);
+      };
+      grip.onkeydown = (e) => { const d = { ArrowLeft: 40, ArrowRight: -40 }[e.key]; if (d) set(width + d); };
+    }
+  }
+  if (S.scroll) { S.scroll = 0; frame.querySelector('#sec-fit')?.scrollIntoView({ block: 'start' }); scrollTo(0, 0); }
+}
+
+// ---------- Klicks
+document.getElementById('zg').innerHTML = Object.entries(Z).map(([k, [t]]) => `<button data-z="${k}">${t}</button>`).join('');
+const check = () => { S.fit = 'busy'; setTimeout(() => { if (S.fit === 'busy') { S.fit = 'done'; S.scroll = 1; render(); } }, 1400); };
+document.addEventListener('click', (e) => {
+  const t = e.target.closest('[data-z],[data-dev],[data-th],[data-v],[data-go],[data-act]');
+  if (!t) return;
+  e.preventDefault();
+  const d = t.dataset;
+  if (d.z) return go(d.z);
+  if (d.dev) { dev = d.dev; return go(zone); }
+  if ('th' in d) { theme = d.th; return render(); }
+  if (d.v) { vor = +d.v; return render(); }
+  if (d.go) { const keep = dev; go(d.go); dev = keep; if (keep === 'phone') S.p = null; return render(); }
+  const a = d.act;
+  if (a === 'fit') {
+    if (S.s === 'f') { S.p = 'form'; S.form = 'take'; } // keine Anzeige: erst selbst eintragen
+    else { S.p = 'info'; S.scroll = 1; if (!S.fit || S.fit === 'none') check(); }
+  }
+  else if (a === 'check' || a === 'recheck') { S.scroll = 1; check(); }
+  else if (a === 'side') S.p = S.p === 'info' ? null : 'info';
+  else if (a === 'sheet') S.p = 'info';
+  else if (a === 'take') { if (S.s === 'f') { S.p = 'form'; S.form = 'take'; } else { S.taken = 'taken'; S.toast = ['✓ Stelle übernommen. Du findest sie unter „Stellen“.', 'Öffnen']; } }
+  else if (a === 'apply') { if (S.s === 'f') { S.p = 'form'; S.form = 'apply'; } else { S.taken = 'draft'; S.toast = ['✓ Stelle und Bewerbung angelegt. In der App geht es jetzt direkt weiter zur Bewerbung.', 'Zur Bewerbung']; } }
+  else if (a === 'formerr') { S.p = 'form'; S.form = 'take'; }
+  else if (a === 'formsave') { S.p = null; S.toast = ['✓ Stelle gespeichert. Du findest sie unter „Stellen“.', 'Öffnen']; }
+  else if (a === 'formapply') { S.p = null; S.toast = ['✓ Stelle und Bewerbung angelegt. In der App geht es jetzt direkt weiter zur Bewerbung.', 'Zur Bewerbung']; }
+  else if (a === 'firm') S.firm = !S.firm;
+  else if (a === 'close') S.p = null;
+  else if (a === 'mk') S.mk = !S.mk;
+  else if (a === 'mark') { S.marked = !S.marked; S.toast = S.marked ? ['Auf deiner Liste „Später ansehen“.', 'Liste öffnen'] : null; }
+  else if (a === 'untoast' || a === 'openit') S.toast = null;
+  render();
+});
+document.addEventListener('change', (e) => {
+  if (!e.target.matches('[data-prof]')) return;
+  S.prof = e.target.value; S.scroll = 1; check(); render();
+});
+document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches('[data-addr]')) { const keep = dev; go(e.target.value.trim() ? 'b' : 'a'); dev = keep; render(); } });
+
+const q = new URLSearchParams(location.hash.slice(1));
+dev = q.get('dev') || 'desk'; theme = q.get('th') || ''; vor = q.get('v') === '0' ? 0 : 1;
+go(Z[q.get('z')] ? q.get('z') : 'b');
+</script>
+</body>
+</html>
