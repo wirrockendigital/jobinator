@@ -2,6 +2,7 @@
 import { httpError } from './records.js';
 import { MAPPE_KINDS } from './files.js';
 import { check } from './modules/studio/docx.js';
+import { isBuiltIn } from './modules/studio/index.js';
 
 const LIMIT = 50 * 1024 * 1024;
 
@@ -27,6 +28,9 @@ export function fileContentRoutes(app, { db, files }) {
       if (!meta) throw httpError(404, 'not found');
       if (!Buffer.isBuffer(request.body) || !request.body.length) throw httpError(400, 'empty body');
       if (MAPPE_KINDS.has(meta.kind) || ['photo', 'signature', 'mail'].includes(meta.kind)) throw httpError(409, 'this file is managed by its module');
+      if (meta.kind === 'template' && db.prepare('SELECT family FROM studio_templates WHERE file_id = ? AND deleted_at IS NULL').all(id).some((t) => isBuiltIn(t.family))) {
+        throw httpError(409, 'built-in templates stay as they are');
+      }
       const document = versioned(id, request.query.fresh === '1');
       if (document) return reply.code(409).send({ error: 'versioned', ...document });
       if (/\.docx$/i.test(meta.name)) check(request.body, meta.kind === 'template');

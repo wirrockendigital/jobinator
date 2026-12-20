@@ -34,7 +34,7 @@ async function load() {
   const preferred = profiles.find((p) => p.id === app.value.job_profile_id)?.template_id; // the job profile's template is the first choice for a document without a version
   for (const d of state.value.documents) {
     const own = templates.value.find((x) => x.id === preferred && x.doc_type === d.doc_type)?.id;
-    chosen[d.doc_type] ??= d.current?.template_id ?? own ?? templates.value.find((x) => x.doc_type === d.doc_type)?.id;
+    chosen[d.doc_type] ??= d.current?.template_id ?? own ?? templates.value.find((x) => x.doc_type === d.doc_type && x.is_default)?.id;
   }
 }
 onMounted(() => {

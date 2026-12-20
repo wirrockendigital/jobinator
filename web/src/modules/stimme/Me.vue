@@ -57,6 +57,7 @@ onUnmounted(() => {
       <h1>{{ page ? t(`me_sec_${page}`) : t('nav_me') }}</h1>
       <div v-if="ready" class="mestate">
         <button v-if="!page && !empty" type="button" class="wideonly" @click="importer.open()">{{ t('me_import') }}</button>
+        <a v-if="page === 'stil'" class="btn wideonly" href="#/templates">{{ t('uploadTemplate') }}</a>
         <div v-if="page || !empty || saver.state !== 'saved'" class="mestate" role="status">
           <template v-if="saver.state === 'error'">
             <span class="fail">⚠ {{ t('me_notSaved') }} – {{ saver.reason }}</span>
@@ -110,7 +111,7 @@ onUnmounted(() => {
         <div class="meside"><SandPage v-if="sand" /><Preview v-else /></div>
       </div>
       <Preview v-else-if="page === 'vorschau'" />
-      <div v-else class="mepane"><component :is="PAGES[page]" /></div>
+      <div v-else :class="{ mepane: page !== 'stil' }"><component :is="PAGES[page]" /></div>
       <StaleHint :stamp="saver.done" />
     </template>
   </div>

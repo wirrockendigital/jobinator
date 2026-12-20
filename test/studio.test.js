@@ -35,7 +35,7 @@ test('placeholders are filled across split runs, lists fill in order, missing on
 test('Sand templates: added once on first start, free fonts named, empty links gone', async (t) => {
   const { call, raw } = await setup(t);
   const templates = (await call('GET', '/api/v1/studio/templates')).body;
-  assert.deepEqual(templates.map((x) => [x.family, x.doc_type]), [['Sand', 'anschreiben'], ['Sand', 'lebenslauf'], ['Sand', 'motivation']]);
+  assert.deepEqual(templates.map((x) => [x.family, x.doc_type, x.builtin]), [['Sand', 'anschreiben', true], ['Sand', 'lebenslauf', true], ['Sand', 'motivation', true], ['Sand', 'erklaerung', true]]);
   const letter = templates[0];
   for (const name of ['Name', 'Stelle', 'Anlagen', 'Unterschrift', 'Einstieg']) assert.ok(letter.placeholders.includes(name), name);
   const bytes = await Promise.all(templates.map(async (x) => (await raw('GET', `/api/v1/files/${x.file_id}`)).bytes));
@@ -83,7 +83,7 @@ test('documents: fill from template, photo swap, missing flagged, versions and r
   const upload = await raw('POST', '/api/v1/studio/templates?name=Eigene&doc_type=anschreiben', (await raw('GET', `/api/v1/files/${letter.file_id}`)).bytes, { 'content-type': DOCX });
   assert.equal(upload.status, 201);
   assert.equal((await raw('POST', '/api/v1/studio/templates?name=Kaputt&doc_type=anschreiben', Buffer.from('kein docx'), { 'content-type': DOCX })).status, 400);
-  assert.equal((await call('GET', '/api/v1/studio/templates')).body.length, 5);
+  assert.equal((await call('GET', '/api/v1/studio/templates')).body.length, 6);
 });
 
 test('signature: refused for API keys, inserted for a browser session, only where {{Unterschrift}} is', async (t) => {
@@ -278,10 +278,10 @@ test('default template: set per document type, flagged in the list, used for new
   const list = (await call('GET', '/api/v1/studio/templates')).body;
   const sand = list.find((x) => x.doc_type === 'anschreiben');
   const own = (await raw('POST', '/api/v1/studio/templates?name=Eigene&doc_type=anschreiben', (await raw('GET', `/api/v1/files/${sand.file_id}`)).bytes, { 'content-type': DOCX })).json();
-  assert.equal((await call('GET', '/api/v1/studio/templates')).body.some((x) => x.is_default), false);
+  const letters = async () => (await call('GET', '/api/v1/studio/templates')).body.filter((x) => x.doc_type === 'anschreiben' && x.is_default).map((x) => [x.name, x.override]);
+  assert.deepEqual(await letters(), [['Sand Anschreiben', false]], 'Sand until something else is chosen');
   assert.equal((await call('PUT', `/api/v1/studio/templates/${own.id}/default`)).status, 204);
-  const after = (await call('GET', '/api/v1/studio/templates')).body;
-  assert.deepEqual(after.filter((x) => x.is_default).map((x) => x.name), ['Eigene']);
+  assert.deepEqual(await letters(), [['Eigene', true]]);
   assert.equal((await call('POST', `${base}/documents`, { doc_type: 'anschreiben' })).body.template_id, own.id);
   assert.equal((await call('PUT', '/api/v1/studio/templates/nope/default')).status, 404);
   assert.equal((await call('GET', '/api/v1/studio/templates/nope/preview')).status, 404);
@@ -381,4 +381,102 @@ test('certificate note: an empty profile leaves no placeholder and no Anlage lin
   const page = await pdfText(res.rawPayload);
   assert.ok(page.includes('Kurzer Text.') && !page.includes('{{'));
   assert.doesNotMatch(page, /anlage/i);
+});
+
+test('families: one for all, a single type apart, missing types take Sand; built-in ones stay unchanged', async (t) => {
+  const { call, raw, base } = await setup(t);
+  const list = async () => (await call('GET', '/api/v1/studio/templates')).body;
+  const defaults = async () => Object.fromEntries((await list()).filter((x) => x.is_default).map((x) => [x.doc_type, x.family]));
+  const sand = await list();
+  const letter = sand.find((x) => x.doc_type === 'anschreiben');
+
+  // built-in: not to be edited, deleted or named
+  assert.equal((await raw('PUT', `/api/v1/files/${letter.file_id}/content`, (await raw('GET', `/api/v1/files/${letter.file_id}`)).bytes)).status, 409);
+  assert.equal((await call('DELETE', `/api/v1/studio/templates/${letter.id}`)).status, 409);
+  assert.equal((await call('POST', '/api/v1/studio/templates/families', { from: 'Sand', name: 'sand' })).status, 409);
+
+  // a copy has every type, is its own and is not chosen
+  const copy = await call('POST', '/api/v1/studio/templates/families', { from: 'Sand', name: 'Sand – meine Version' });
+  assert.equal(copy.status, 201);
+  assert.deepEqual(copy.body.map((x) => x.doc_type), ['anschreiben', 'lebenslauf', 'motivation', 'erklaerung']);
+  assert.notEqual(copy.body[0].file_id, letter.file_id);
+  assert.equal((await call('POST', '/api/v1/studio/templates/families', { from: 'Sand', name: 'Sand – meine Version' })).status, 409, 'name taken');
+  assert.deepEqual(await defaults(), { anschreiben: 'Sand', lebenslauf: 'Sand', motivation: 'Sand', erklaerung: 'Sand' });
+  assert.equal((await raw('PUT', `/api/v1/files/${copy.body[0].file_id}/content`, (await raw('GET', `/api/v1/files/${letter.file_id}`)).bytes)).status, 200, 'a copy can be edited');
+
+  // an own family with only a letter: chosen for all, the rest takes Sand
+  const own = (await raw('POST', '/api/v1/studio/templates?name=Nur%20Brief&doc_type=anschreiben&family=Meine%20Vorlage', (await raw('GET', `/api/v1/files/${letter.file_id}`)).bytes, { 'content-type': DOCX })).json();
+  assert.equal((await call('PUT', '/api/v1/studio/templates/family', { family: 'Meine Vorlage' })).status, 200);
+  assert.deepEqual(await defaults(), { anschreiben: 'Meine Vorlage', lebenslauf: 'Sand', motivation: 'Sand', erklaerung: 'Sand' });
+  assert.equal((await call('GET', '/api/v1/studio/settings')).body.family, 'Meine Vorlage');
+  assert.equal((await call('POST', `${base}/documents`, { doc_type: 'anschreiben' })).body.template_id, own.id);
+
+  // a single type apart; choosing the family's own one again leaves no exception; choosing a family resets all
+  const copyCv = copy.body.find((x) => x.doc_type === 'lebenslauf');
+  await call('PUT', `/api/v1/studio/templates/${copyCv.id}/default`);
+  assert.deepEqual(await defaults(), { anschreiben: 'Meine Vorlage', lebenslauf: 'Sand – meine Version', motivation: 'Sand', erklaerung: 'Sand' });
+  await call('PUT', `/api/v1/studio/templates/${own.id}/default`);
+  assert.equal((await list()).some((x) => x.override && x.doc_type === 'anschreiben'), false);
+  await call('PUT', '/api/v1/studio/templates/family', { family: 'Sand – meine Version' });
+  assert.deepEqual(await defaults(), { anschreiben: 'Sand – meine Version', lebenslauf: 'Sand – meine Version', motivation: 'Sand – meine Version', erklaerung: 'Sand – meine Version' });
+  assert.equal((await list()).some((x) => x.override), false);
+  assert.equal((await call('PUT', '/api/v1/studio/templates/family', { family: 'Gibt es nicht' })).status, 404);
+
+  // rename follows the choice
+  assert.equal((await call('PATCH', '/api/v1/studio/templates/families/Sand', { name: 'Neu' })).status, 409);
+  assert.equal((await call('PATCH', `/api/v1/studio/templates/families/${encodeURIComponent('Sand – meine Version')}`, { name: 'Meine Linie' })).status, 200);
+  assert.equal((await call('GET', '/api/v1/studio/settings')).body.family, 'Meine Linie');
+  assert.ok((await list()).some((x) => x.name === 'Meine Linie Lebenslauf'));
+});
+
+test('deleting an own family: uses are counted, every reference lets go, the default takes over', async (t) => {
+  const { call, base, application } = await setup(t);
+  const copy = (await call('POST', '/api/v1/studio/templates/families', { from: 'Sand', name: 'Probe' })).body;
+  const letter = copy.find((x) => x.doc_type === 'anschreiben');
+  await call('PUT', '/api/v1/studio/templates/family', { family: 'Probe' });
+  await call('PUT', `/api/v1/studio/templates/${(await call('GET', '/api/v1/studio/templates')).body.find((x) => x.family === 'Sand' && x.doc_type === 'lebenslauf').id}/default`);
+  await call('PUT', `/api/v1/studio/templates/${copy.find((x) => x.doc_type === 'motivation').id}/default`); // the family's own: no exception
+  const doc = (await call('POST', `${base}/documents`, { doc_type: 'anschreiben' })).body;
+  assert.equal(doc.template_id, letter.id);
+
+  const uses = await call('GET', '/api/v1/studio/templates/families/Probe/uses');
+  assert.deepEqual(uses.body, { applications: 1, profiles: 0, chosen: true, overrides: 0 });
+  assert.equal((await call('GET', '/api/v1/studio/templates/families/Sand/uses')).status, 409);
+  assert.equal((await call('DELETE', '/api/v1/studio/templates/families/Sand')).status, 409);
+
+  assert.equal((await call('DELETE', '/api/v1/studio/templates/families/Probe')).status, 204);
+  const left = (await call('GET', '/api/v1/studio/templates')).body;
+  assert.equal(left.some((x) => x.family === 'Probe'), false);
+  assert.equal((await call('GET', '/api/v1/studio/settings')).body.family, 'Sand');
+  assert.equal((await call('GET', base)).body.documents.find((d) => d.doc_type === 'anschreiben').current.template_id, null);
+  const next = (await call('POST', `/api/v1/studio/applications/${application.id}/documents`, { doc_type: 'anschreiben' })).body;
+  assert.equal(next.template_id, left.find((x) => x.family === 'Sand' && x.doc_type === 'anschreiben').id);
+  assert.equal((await call('DELETE', '/api/v1/studio/templates/families/Probe')).status, 404);
+});
+
+test('the explanation comes from the chosen family; examples are rendered with invented content', async (t) => {
+  const { call, raw, base } = await setup(t);
+  const copy = (await call('POST', '/api/v1/studio/templates/families', { from: 'Sand', name: 'Probe' })).body;
+  const note = copy.find((x) => x.doc_type === 'erklaerung');
+  const zip = docx.open((await raw('GET', `/api/v1/files/${note.file_id}`)).bytes);
+  docx.fillText(zip, { Untertitel: 'PROBEFAMILIE' });
+  assert.equal((await raw('PUT', `/api/v1/files/${note.file_id}/content`, docx.save(zip))).status, 200);
+  await call('PUT', '/api/v1/stimme/cert-note', { text: 'Ich habe im Familienbetrieb gearbeitet.' });
+  const flat = (s) => s.replace(/\s/g, '').toUpperCase(); // the subtitle is letter-spaced
+  const text = async () => flat(await pdfText((await raw('GET', '/api/v1/stimme/cert-note/pdf')).bytes));
+  assert.ok(!(await text()).includes('PROBEFAMILIE'), 'Sand while Probe is not chosen');
+  await call('PUT', '/api/v1/studio/templates/family', { family: 'Probe' });
+  assert.ok((await text()).includes('PROBEFAMILIE'));
+  await call('PUT', `${base}/options`, { cert_note: true });
+  await call('POST', `${base}/documents`, { doc_type: 'anschreiben' });
+  const mappe = (await call('POST', `${base}/mappe`)).body;
+  const part = mappe.parts.find((p) => p.name.includes('Erklaerung'));
+  assert.ok(flat(await pdfText((await raw('GET', `/api/v1/files/${part.file_id}`)).bytes)).includes('PROBEFAMILIE'), 'the folder too');
+
+  const example = await call('GET', `/api/v1/studio/templates/${note.id}/sample`);
+  assert.equal(example.status, 200, JSON.stringify(example.body));
+  assert.ok(example.body.pages >= 1);
+  const png = await raw('GET', `/api/v1/studio/templates/${note.id}/sample/1`);
+  assert.equal(png.bytes.subarray(1, 4).toString(), 'PNG');
+  assert.equal((await raw('GET', `/api/v1/studio/templates/${note.id}/sample/99`)).status, 404);
 });
