@@ -37,7 +37,7 @@ run('npm', ['run', 'build']); // web/dist
 const stage = mkdtempSync(path.join(tmpdir(), 'jobinator-stage-'));
 try {
   // What the server reads at run time. The editor is not part of it: the app downloads it when the user wants it.
-  for (const entry of ['server', 'web/dist', 'vorlagen/sand', 'fonts', 'package.json', 'package-lock.json', 'LICENSE']) {
+  for (const entry of ['server', 'web/dist', 'vorlagen', 'fonts', 'package.json', 'package-lock.json', 'LICENSE']) {
     cpSync(path.join(root, entry), path.join(stage, entry), { recursive: true });
   }
   await wordcraftCli(path.join(stage, 'wordcraft-cli'));

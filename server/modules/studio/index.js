@@ -22,8 +22,9 @@ const LABEL = { anschreiben: 'Anschreiben', lebenslauf: 'Lebenslauf', motivation
 const KINDS = ['zeugnis', 'zertifikat', 'referenz', 'arbeitsprobe'];
 const FILE_OF = { anschreiben: 'anschreiben', lebenslauf: 'lebenslauf', motivation: 'motivationsschreiben', erklaerung: 'erklaerung' };
 const VORLAGEN = new URL('../../../vorlagen/', import.meta.url);
-/** Built-in families: one folder each under vorlagen/ (sand → "Sand"). They are never changed, only copied. */
-export const BUILT_IN = readdirSync(VORLAGEN, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name[0].toUpperCase() + d.name.slice(1));
+/** Built-in families: one folder each under vorlagen/ (sand → "Sand"), Sand first. They are never changed, only copied. */
+export const BUILT_IN = readdirSync(VORLAGEN, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name[0].toUpperCase() + d.name.slice(1))
+  .sort((a, b) => (b === 'Sand') - (a === 'Sand') || a.localeCompare(b));
 export const isBuiltIn = (family) => BUILT_IN.some((f) => f.toLowerCase() === String(family ?? '').trim().toLowerCase());
 const sha = (bytes) => createHash('sha256').update(bytes).digest('hex');
 const LIMIT = 50 * 1024 * 1024;

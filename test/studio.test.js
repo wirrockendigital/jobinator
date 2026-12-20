@@ -2,7 +2,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { unzipSync, strFromU8 } from 'fflate';
 import { PDFDocument } from 'pdf-lib';
-import { signedIn } from './helpers.js';
+import { DatabaseSync } from 'node:sqlite';
+import { join } from 'node:path';
+import { signedIn, start } from './helpers.js';
 import * as docx from '../server/modules/studio/docx.js';
 import { clean } from '../server/modules/studio/index.js';
 import { certificates, pageCount, pdfText } from '../server/modules/studio/pdf.js';
@@ -32,18 +34,40 @@ test('placeholders are filled across split runs, lists fill in order, missing on
   assert.equal(text, 'Hallo Erika &amp; Co, Wartung und Montage und {{Aufgabe}}; {{Fehlt}}');
 });
 
-test('Sand templates: added once on first start, free fonts named, empty links gone', async (t) => {
+test('built-in templates: Sand, Klar and Linie added once, same placeholders per type, free fonts named, empty links gone', async (t) => {
   const { call, raw } = await setup(t);
   const templates = (await call('GET', '/api/v1/studio/templates')).body;
-  assert.deepEqual(templates.map((x) => [x.family, x.doc_type, x.builtin]), [['Sand', 'anschreiben', true], ['Sand', 'lebenslauf', true], ['Sand', 'motivation', true], ['Sand', 'erklaerung', true]]);
+  const types = ['anschreiben', 'lebenslauf', 'motivation', 'erklaerung'];
+  assert.deepEqual(templates.map((x) => [x.family, x.doc_type, x.builtin]), ['Sand', 'Klar', 'Linie'].flatMap((f) => types.map((type) => [f, type, true])));
   const letter = templates[0];
   for (const name of ['Name', 'Stelle', 'Anlagen', 'Unterschrift', 'Einstieg']) assert.ok(letter.placeholders.includes(name), name);
+  for (const x of templates) assert.deepEqual([...x.placeholders].sort(), [...templates.find((s) => s.family === 'Sand' && s.doc_type === x.doc_type).placeholders].sort(), `${x.family} ${x.doc_type}`);
   const bytes = await Promise.all(templates.map(async (x) => (await raw('GET', `/api/v1/files/${x.file_id}`)).bytes));
   const all = bytes.flatMap((b) => Object.entries(unzipSync(new Uint8Array(b)))).filter(([n]) => n.endsWith('.xml')).map(([, b]) => strFromU8(b)).join('');
   assert.ok(!all.includes('"Georgia"') && !all.includes('"Helvetica Light"'));
   assert.ok(all.includes('"Gelasio"') && all.includes('"Roboto Light"'));
   assert.ok(!/<w:hyperlink\b[^>]*>(?:(?!<\/w:hyperlink>).)*<w:t><\/w:t><\/w:r><\/w:hyperlink>/.test(all), 'no empty hyperlinks');
-  assert.ok(xmlOf(bytes[1]).includes('{{Foto}}'), 'photo frame kept');
+  templates.forEach((x, i) => { if (x.doc_type === 'lebenslauf') assert.ok(xmlOf(bytes[i]).includes('{{Foto}}'), `${x.family}: photo frame kept`); });
+});
+
+test('built-in templates: a new family reaches an existing installation once', async (t) => {
+  const { dataDir, app, call } = await setup(t);
+  const before = (await call('GET', '/api/v1/studio/templates')).body.length;
+  await app.close();
+  // as an installation from before Klar and Linie: only Sand known and present
+  const db = new DatabaseSync(join(dataDir, 'jobinator.sqlite'));
+  db.prepare("DELETE FROM studio_templates WHERE family IN ('Klar', 'Linie')").run();
+  db.prepare("UPDATE settings SET value = ? WHERE key = 'studio.builtin'").run(JSON.stringify(['Sand/anschreiben', 'Sand/lebenslauf', 'Sand/motivation', 'Sand/erklaerung']));
+  db.close();
+  const families = async () => {
+    const { app: again } = await start(t, dataDir);
+    await again.close();
+    const check = new DatabaseSync(join(dataDir, 'jobinator.sqlite'));
+    try { return check.prepare('SELECT family, COUNT(*) AS n FROM studio_templates GROUP BY family ORDER BY family').all().map((r) => [r.family, r.n]); } finally { check.close(); }
+  };
+  assert.deepEqual(await families(), [['Klar', 4], ['Linie', 4], ['Sand', 4]]);
+  assert.deepEqual(await families(), [['Klar', 4], ['Linie', 4], ['Sand', 4]], 'no copy on the next start');
+  assert.equal(before, 12);
 });
 
 test('documents: fill from template, photo swap, missing flagged, versions and restore, own templates', async (t) => {
@@ -83,7 +107,7 @@ test('documents: fill from template, photo swap, missing flagged, versions and r
   const upload = await raw('POST', '/api/v1/studio/templates?name=Eigene&doc_type=anschreiben', (await raw('GET', `/api/v1/files/${letter.file_id}`)).bytes, { 'content-type': DOCX });
   assert.equal(upload.status, 201);
   assert.equal((await raw('POST', '/api/v1/studio/templates?name=Kaputt&doc_type=anschreiben', Buffer.from('kein docx'), { 'content-type': DOCX })).status, 400);
-  assert.equal((await call('GET', '/api/v1/studio/templates')).body.length, 6);
+  assert.equal((await call('GET', '/api/v1/studio/templates')).body.length, 14, '12 built in, 2 own');
 });
 
 test('signature: refused for API keys, inserted for a browser session, only where {{Unterschrift}} is', async (t) => {
