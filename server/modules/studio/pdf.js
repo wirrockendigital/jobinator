@@ -20,46 +20,40 @@ export function pdfCli() {
   return { cli, builtIn: cli !== MAC_CLI, version };
 }
 
-export async function docxToPdf(bytes) {
+/** Runs work(run, home) in a temporary folder holding the .docx as in.docx; run(args) calls the CLI there. */
+async function withDocx(bytes, timeout, work) {
   const { cli } = pdfCli();
   // The CLI reads fonts only from the system font folders, so it gets a HOME whose font folders are ours.
   const home = mkdtempSync(join(tmpdir(), 'jobinator-pdf-'));
-  try {
-    mkdirSync(join(home, 'Library'));
-    symlinkSync(FONTS, join(home, 'Library', 'Fonts'));
-    symlinkSync(FONTS, join(home, '.fonts'));
-    writeFileSync(join(home, 'in.docx'), bytes);
-    await new Promise((resolve, reject) => execFile(cli, ['convert', 'in.docx', 'out.pdf'], { cwd: home, env: { PATH: process.env.PATH, HOME: home }, timeout: 120000 },
-      (err) => err ? reject(err.code === 'ENOENT' ? fail(503, 'PDF converter not found (install WordCraft or set WORDCRAFT_CLI)') : fail(502, 'PDF converter failed')) : resolve()));
-    return readFileSync(join(home, 'out.pdf'));
-  } finally {
-    rmSync(home, { recursive: true, force: true });
-  }
-}
-
-/** Every page of a .docx as PNG (the CV preview). Same CLI and font folders as docxToPdf. */
-export async function docxToPngs(bytes, scale = 1.5) {
-  const cli = process.env.WORDCRAFT_CLI || (existsSync(MAC_CLI) ? MAC_CLI : 'wordcraft-cli');
-  const home = mkdtempSync(join(tmpdir(), 'jobinator-png-'));
-  const run = (args) => new Promise((resolve, reject) => execFile(cli, args, { cwd: home, env: { PATH: process.env.PATH, HOME: home }, timeout: 60000 },
+  const run = (args) => new Promise((resolve, reject) => execFile(cli, args, { cwd: home, env: { PATH: process.env.PATH, HOME: home }, timeout },
     (err, stdout) => err ? reject(err.code === 'ENOENT' ? fail(503, 'PDF converter not found (install WordCraft or set WORDCRAFT_CLI)') : fail(502, 'PDF converter failed')) : resolve(stdout)));
   try {
     mkdirSync(join(home, 'Library'));
     symlinkSync(FONTS, join(home, 'Library', 'Fonts'));
     symlinkSync(FONTS, join(home, '.fonts'));
     writeFileSync(join(home, 'in.docx'), bytes);
-    let pages;
-    try { pages = Math.min(10, JSON.parse(await run(['info', 'in.docx'])).pages); } catch (e) { throw e.statusCode ? e : fail(502, 'PDF converter failed'); }
-    const out = [];
-    for (let n = 1; n <= pages; n++) {
-      await run(['render', 'in.docx', `p${n}.png`, '--page', String(n), '--scale', String(scale)]);
-      out.push(readFileSync(join(home, `p${n}.png`)));
-    }
-    return out;
+    return await work(run, home);
   } finally {
     rmSync(home, { recursive: true, force: true });
   }
 }
+
+export const docxToPdf = (bytes) => withDocx(bytes, 120000, async (run, home) => {
+  await run(['convert', 'in.docx', 'out.pdf']);
+  return readFileSync(join(home, 'out.pdf'));
+});
+
+/** Every page of a .docx as PNG (the CV preview). */
+export const docxToPngs = (bytes, scale = 1.5) => withDocx(bytes, 60000, async (run, home) => {
+  let pages;
+  try { pages = Math.min(10, JSON.parse(await run(['info', 'in.docx'])).pages); } catch (e) { throw e.statusCode ? e : fail(502, 'PDF converter failed'); }
+  const out = [];
+  for (let n = 1; n <= pages; n++) {
+    await run(['render', 'in.docx', `p${n}.png`, '--page', String(n), '--scale', String(scale)]);
+    out.push(readFileSync(join(home, `p${n}.png`)));
+  }
+  return out;
+});
 
 /** A scan or phone photo (PNG or JPEG) as a one-page A4 PDF. */
 // shortcut: no HEIC; the browser or the phone has to send JPEG or PNG.

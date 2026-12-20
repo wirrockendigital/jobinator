@@ -8,7 +8,7 @@ import { createTable } from '../../db.js';
 import { httpError, setSetting, updateRecord } from '../../records.js';
 import * as docx from './docx.js';
 import * as pdf from './pdf.js';
-import { placeholders, profileForAi, visibleEntry, defaultPhoto, signaturePng, certNotePdf, cvValues } from '../stimme/index.js';
+import { placeholders, profileForAi, visibleEntry, defaultPhoto, signaturePng, certNotePdf, cvValues, fillCv } from '../stimme/index.js';
 import { certNote } from '../stimme/cv.js';
 import { macApps } from '../../wordcraft.js';
 
@@ -204,10 +204,9 @@ export function routes(app, ctx) {
   // The thumbnails and the big preview: the template's pages with the example content, rendered once per file content.
   const samples = new Map(); // type and sha of the file → Promise of PNG pages
   function examplePages(tpl) {
-    const bytes = files.read(tpl.file_id);
-    const key = `${tpl.doc_type}:${sha(bytes)}`; // the example content depends on the type
+    const key = `${tpl.doc_type}:${files.meta(tpl.file_id)?.sha256 ?? sha(files.read(tpl.file_id))}`; // the example content depends on the type
     if (!samples.has(key)) {
-      const zip = docx.fillCompact(docx.blankSignature(docx.open(bytes)), { ...SAMPLE, ...SAMPLE_BY_TYPE[tpl.doc_type] });
+      const zip = docx.fillCompact(docx.blankSignature(docx.open(files.read(tpl.file_id))), { ...SAMPLE, ...SAMPLE_BY_TYPE[tpl.doc_type] });
       const job = pdf.docxToPngs(docx.save(zip));
       job.catch(() => samples.delete(key)); // no converter now: try again next time
       samples.set(key, job);
@@ -338,7 +337,7 @@ export function routes(app, ctx) {
       if (tpl.doc_type === 'erklaerung') return reply.type('application/pdf').send(await certNotePdf(store, false, files.read(tpl.file_id)));
       const zip = docx.open(files.read(tpl.file_id));
       const profile = placeholders(store);
-      if (tpl.doc_type === 'lebenslauf') docx.fillCompact(zip, cvValues(store)); // as the CV preview in "Ich"
+      if (tpl.doc_type === 'lebenslauf') fillCv(zip, cvValues(store)); // as the CV preview in "Ich"
       else docx.fillText(zip, { ...profile, NAME: profile.Name.toUpperCase(), EMail: profile.Email, FACHGEBIET: profile.Headline, Anrede: profile.Anrede || 'Sehr geehrte Damen und Herren,' });
       docx.setPhoto(zip, defaultPhoto(ctx));
       return reply.type('application/pdf').send(await pdf.docxToPdf(docx.save(docx.blankSignature(zip))));

@@ -192,6 +192,13 @@ function chosenPhoto(store, list) {
   return list.find((f) => f.id === id) ?? list[0];
 }
 
+/** Fills an opened CV template with cvValues(), without gaps. */
+export function fillCv(zip, values) {
+  // a Sand CV added before it had {{Firma_1}}: the first job keeps its company in its title line
+  const old = !docx.placeholders(zip).includes('Firma_1');
+  return docx.fillCompact(zip, old ? { ...values, Position_1: at(values.Position_1, values.Firma_1) } : values);
+}
+
 export function defaultPhoto({ store, files }) {
   const photo = chosenPhoto(store, files.list('photo'));
   return photo ? { mime: photo.mime, bytes: files.read(photo.id) } : null;
@@ -249,12 +256,11 @@ export function routes(app, ctx) {
     if (!tpl) throw httpError(409, 'no template for lebenslauf');
     const values = cvValues(store);
     const photo = defaultPhoto(ctx);
-    const key = createHash('sha256').update(JSON.stringify([tpl.file_id, values])).update(photo?.bytes ?? '').digest('hex').slice(0, 32);
+    // the content, not the id: an own template keeps its id when it is edited
+    const key = createHash('sha256').update(JSON.stringify([files.meta(tpl.file_id)?.sha256, values])).update(photo?.bytes ?? '').digest('hex').slice(0, 32);
     if (!previews.has(key)) {
       const zip = docx.open(files.read(tpl.file_id));
-      // a Sand CV added before it had {{Firma_1}}: the first job keeps its company in its title line
-      if (!docx.placeholders(zip).includes('Firma_1')) values.Position_1 = at(values.Position_1, values.Firma_1);
-      docx.fillCompact(zip, values);
+      fillCv(zip, values);
       docx.setPhoto(zip, photo);
       const job = pdf.docxToPngs(docx.save(zip));
       job.catch(() => previews.delete(key));

@@ -8,8 +8,9 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { brotliCompressSync } from 'node:zlib';
 import { DatabaseSync } from 'node:sqlite';
-import { signedIn } from './helpers.js';
+import { signedIn, start } from './helpers.js';
 import { open, save } from '../server/modules/studio/docx.js';
+import { macApps } from '../server/wordcraft.js';
 
 const SCRIPT = "\nimport init from './x.js';\n";
 const STYLE = 'body { margin: 0 }';
@@ -55,8 +56,8 @@ test('wasm type, compression, caching and a CSP relaxed for the editor only', as
 });
 
 // A release on a mocked network: SHA256SUMS.txt and wordcraft-web-<version>.zip.
-function release(t, { version = '9.9.9', sum } = {}) {
-  const zip = Buffer.from(zipSync({ [`wordcraft-web-${version}/index.html`]: strToU8(`<script type="module">${SCRIPT}</script>`), [`wordcraft-web-${version}/x_bg.wasm`]: strToU8('\0asm') }));
+function release(t, { version = '9.9.9', sum, extra = {} } = {}) {
+  const zip = Buffer.from(zipSync({ [`wordcraft-web-${version}/index.html`]: strToU8(`<script type="module">${SCRIPT}</script>`), [`wordcraft-web-${version}/x_bg.wasm`]: strToU8('\0asm'), ...extra }));
   const sums = `${sum ?? createHash('sha256').update(zip).digest('hex')}  wordcraft-web-${version}.zip\n`;
   const urls = [];
   t.mock.method(console, 'error', () => {});
@@ -104,6 +105,51 @@ test('a download that does not match the checksum is deleted and installs nothin
   assert.deepEqual(readdirSync(path.join(dataDir, 'addons')), ['wordcraft']);
   assert.deepEqual(readdirSync(path.join(dataDir, 'addons', 'wordcraft')), []);
   assert.equal((await call('POST', '/api/v1/editor/wordcraft', { version: '../x' })).status, 400);
+});
+
+test('a zip entry that leaves the folder is refused and nothing is written outside', async (t) => {
+  const { call, dataDir } = await signedIn(t);
+  release(t, { extra: { 'wordcraft-web-9.9.9/../../evil.txt': strToU8('x') } });
+  await call('POST', '/api/v1/editor/wordcraft', { version: '9.9.9' });
+  const state = await installed(call);
+  assert.deepEqual([state.installed, state.job.error], [false, 'failed']);
+  assert.ok(!readdirSync(dataDir, { recursive: true }).some((f) => f.endsWith('evil.txt')));
+});
+
+test('an agent key cannot install, remove or choose the editor, nor open a file in a Mac app', async (t) => {
+  const { call } = await signedIn(t);
+  const { key } = (await call('POST', '/api/v1/keys', { name: 'agent' })).body;
+  const auth = { authorization: `Bearer ${key}` };
+  for (const [method, url, body] of [
+    ['POST', '/api/v1/editor/wordcraft', {}], ['DELETE', '/api/v1/editor/wordcraft'], ['PUT', '/api/v1/editor', { default: 'download' }],
+    ['POST', '/api/v1/studio/open/x', { app: 'WordCraft' }], ['POST', '/api/v1/studio/open/x/show'], ['DELETE', '/api/v1/studio/open/x'],
+  ]) assert.equal((await call(method, url, body, auth)).status, 403, `${method} ${url}`);
+  assert.equal((await call('GET', '/api/v1/editor', undefined, auth)).status, 200, 'the key itself works');
+});
+
+const apps = macApps();
+test('a save in the Mac app is taken over, a broken one is not', { skip: process.platform !== 'darwin' || !apps.length }, async (t) => {
+  // a stand-in for `open`: nothing is started
+  const bin = mkdtempSync(path.join(tmpdir(), 'open-'));
+  writeFileSync(path.join(bin, 'open'), '#!/bin/sh\n', { mode: 0o755 });
+  const { PATH } = process.env;
+  Object.assign(process.env, { PATH: `${bin}:${PATH}`, JOBINATOR_DESKTOP_TOKEN: 'fiktiver-desktop-token-0123456789abcdef' });
+  t.after(() => { process.env.PATH = PATH; delete process.env.JOBINATOR_DESKTOP_TOKEN; rmSync(bin, { recursive: true, force: true }); });
+  const { app, dataDir } = await start(t);
+  const login = await app.inject(`/api/v1/auth/desktop?token=${process.env.JOBINATOR_DESKTOP_TOKEN}`); // the Mac app signs in like this
+  const cookies = { jobinator_session: login.cookies[0].value };
+  const call = async (method, url, payload) => ({ status: (await app.inject({ method, url, payload, cookies })).statusCode });
+  const docx = readFileSync(new URL('../vorlagen/sand/anschreiben.docx', import.meta.url));
+  const changed = readFileSync(new URL('../vorlagen/sand/motivationsschreiben.docx', import.meta.url));
+  const headers = { 'content-type': 'application/octet-stream' };
+  const { id } = (await app.inject({ method: 'POST', url: '/api/v1/files?name=A.docx&kind=template', payload: docx, headers, cookies })).json();
+
+  for (const [saved, expected] of [[Buffer.from('half written'), docx], [changed, changed]]) {
+    assert.equal((await call('POST', `/api/v1/studio/open/${id}`, { app: apps[0] })).status, 200);
+    writeFileSync(path.join(dataDir, 'open', id, 'A.docx'), saved);
+    assert.equal((await call('DELETE', `/api/v1/studio/open/${id}`)).status, 204); // takes over the last save
+    assert.deepEqual(readFileSync(path.join(dataDir, 'files', id)), expected);
+  }
 });
 
 test('the default way is kept for this installation only, and a Mac app needs the Mac app', async (t) => {
