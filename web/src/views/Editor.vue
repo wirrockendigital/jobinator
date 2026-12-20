@@ -70,7 +70,7 @@ async function load() {
   if (!file.ok) throw new Error(file.statusText);
   content = await file.arrayBuffer();
   await addFonts().catch(() => {}); // without them the editor uses its own fonts
-  src.value = '/wordcraft/index.html?host=parent';
+  src.value = `/wordcraft/index.html?host=parent${editor.value.wordcraft.german ? '&dict=de-DE' : ''}`;
 }
 
 function download(file, bytes) {

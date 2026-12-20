@@ -30,7 +30,10 @@ COPY --chown=node:node --from=web /app/web/dist web/dist
 COPY --chown=node:node vorlagen/sand/ vorlagen/sand/
 COPY --chown=node:node fonts/ fonts/
 COPY --from=wordcraft-cli /wordcraft-cli /usr/local/bin/wordcraft-cli
-ENV NODE_ENV=production JOBINATOR_DATA=/data HOST=0.0.0.0 PORT=8743 HOME=/data/home
+# The editor with German spelling, if scripts/build-wordcraft.sh put it into vendor/ (the brackets make it optional;
+# package.json is only there so the COPY has a source when it is missing).
+COPY --chown=node:node package.json vendo[r]/wordcraft-web-de.zi[p] vendo[r]/wordcraft-web-de.zip.sha25[6] vendor/
+ENV NODE_ENV=production JOBINATOR_DATA=/data HOST=0.0.0.0 PORT=8743 HOME=/data/home WORDCRAFT_WEB_ZIP=/app/vendor/wordcraft-web-de.zip
 RUN mkdir -p /data && chown node:node /data
 USER node
 EXPOSE 8743

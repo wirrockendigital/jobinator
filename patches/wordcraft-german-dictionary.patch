@@ -1,10 +1,10 @@
 diff --git a/Cargo.toml b/Cargo.toml
-index 0e5f798..eaeb615 100644
+index 05a1883..9f00e1d 100644
 --- a/Cargo.toml
 +++ b/Cargo.toml
-@@ -200,3 +200,6 @@ egui_demo_lib = { git = "https://github.com/storytold/egui.git", rev = "dab3e05b
- egui_inspection = { git = "https://github.com/storytold/egui.git", rev = "dab3e05b3ee4636814834c5d846e12ebcf133dc6" }
- winit = { git = "https://github.com/storytold/winit.git", rev = "60d49bec0ab21a0f085dd0f89587771d42fdeda4" }
+@@ -198,3 +198,6 @@ egui_demo_lib = { git = "https://github.com/storytold/egui.git", rev = "c4550042
+ egui_inspection = { git = "https://github.com/storytold/egui.git", rev = "c4550042e06a4bb43b2c453464b21e247e295dff" }
+ winit = { git = "https://github.com/storytold/winit.git", rev = "3fd7ae64762f82a73b78bd24f453f82c4291067d" }
  
 +
 +[patch."https://github.com/storytold/craft-libs"]
@@ -31,10 +31,10 @@ index 5cf1a2f..fb36984 100644
  [dev-dependencies]
  # The in-memory settings files the host-author trial runs over.
 diff --git a/apps/wordcraft-web/src/web.rs b/apps/wordcraft-web/src/web.rs
-index 3cefcad..b544390 100644
+index e7a3f04..087904e 100644
 --- a/apps/wordcraft-web/src/web.rs
 +++ b/apps/wordcraft-web/src/web.rs
-@@ -63,6 +63,9 @@ pub fn start() {
+@@ -61,6 +61,9 @@ pub fn start() {
                      let ctx = cc.egui_ctx.clone();
                      // Fonts the user added on an earlier visit (#582); the app notices them arrive.
                      font_store::load_all(ctx.clone());
@@ -44,7 +44,7 @@ index 3cefcad..b544390 100644
  
                      // The clipboard: the browser's paste event feeds it; a late paste (a picture read
                      // asynchronously) arrives through `late_offers`. The pass clock counts frames, so a late
-@@ -173,6 +176,39 @@ pub fn start() {
+@@ -171,6 +174,39 @@ pub fn start() {
      });
  }
  
@@ -84,39 +84,56 @@ index 3cefcad..b544390 100644
  fn query() -> String {
      web_sys::window().and_then(|w| w.location().search().ok()).unwrap_or_default()
  }
-diff --git a/crates/proof/src/lib.rs b/crates/proof/src/lib.rs
-index a9b5e9046..938e79e70 100644
---- a/crates/proof/src/lib.rs
-+++ b/crates/proof/src/lib.rs
-@@ -294,6 +294,15 @@ fn known_with(w: &str, base_known: &dyn Fn(&str) -> bool) -> bool {
-     false
+diff --git a/crates/proof/src/languages.rs b/crates/proof/src/languages.rs
+index e64e2cd..d962721 100644
+--- a/crates/proof/src/languages.rs
++++ b/crates/proof/src/languages.rs
+@@ -151,6 +151,16 @@ pub fn set_dictionaries_folder(dir: Option<std::path::PathBuf>) {
+     reload_dictionaries();
  }
  
-+/// Spell `tag`'s language (German and the Language pack languages) with this Hunspell text.
-+/// shortcut: stays until the next reload or eviction, which only file-system builds trigger.
++/// Spell the language of `tag` (German and the other [`ProofLang::Pack`] languages) with this
++/// Hunspell dictionary, given as `.aff` and `.dic` text decoded to UTF-8: for a build without a
++/// file system, such as the browser. Text is checked again.
 +pub fn install_dictionary_text(tag: &str, aff: &str, dic: &str) -> Result<(), String> {
-+    let locale = ProofLang::from_tag(Some(tag)).spelling_locale().ok_or("this language takes no dictionary")?;
++    let locale = ProofLang::from_tag(Some(tag)).spelling_locale().ok_or("this language takes no dictionary given as text")?;
 +    pack_lang::install(locale, aff, dic)?;
 +    DICTIONARY_GENERATION.fetch_add(1, Ordering::Relaxed);
 +    Ok(())
 +}
 +
- /// Is there a proofing dictionary for this BCP 47 language tag? `None` (and empty tags) mean the
- /// document default, which is en-US. Runs in a language without one are skipped (#100) instead
- /// of flagging every word against another language's dictionary; see [`ProofLang::from_tag`].
+ /// Forget every loaded dictionary, so the next check looks for them again (the dictionaries
+ /// folder or the installed Language packs changed), and check text again.
+ pub(crate) fn reload_dictionaries() {
+diff --git a/crates/proof/src/lib.rs b/crates/proof/src/lib.rs
+index a9b5e90..39828d3 100644
+--- a/crates/proof/src/lib.rs
++++ b/crates/proof/src/lib.rs
+@@ -138,7 +138,9 @@ pub use english::EnglishSource;
+ pub use grammar_en::check_grammar;
+ use grammar_en::grammar_en;
+ pub use lang::{PackLocale, ProofLang};
+-pub use languages::{dictionary_load_error, english_source, installed_dictionaries, pack_dictionary_file, set_dictionaries_folder};
++pub use languages::{
++    dictionary_load_error, english_source, install_dictionary_text, installed_dictionaries, pack_dictionary_file, set_dictionaries_folder,
++};
+ pub(crate) use languages::{language, reload_dictionaries};
+ pub(crate) use user_dict::in_user_dictionary;
+ pub use user_dict::{
 diff --git a/crates/proof/src/pack_lang.rs b/crates/proof/src/pack_lang.rs
-index 6aaee7798..fedbfca81 100644
+index 6aaee77..5fcafc9 100644
 --- a/crates/proof/src/pack_lang.rs
 +++ b/crates/proof/src/pack_lang.rs
-@@ -69,6 +69,19 @@ pub(crate) fn reload() {
+@@ -69,6 +69,20 @@ pub(crate) fn reload() {
      c.reloads = c.reloads.wrapping_add(1);
  }
  
-+/// Use a dictionary given as Hunspell text (UTF-8), for a build without a file system.
++/// Use a dictionary given as Hunspell text (UTF-8) for `locale`, for a build without a file system.
++/// shortcut: it is dropped by the next reload or eviction, which only builds with a file system trigger.
 +pub(crate) fn install(locale: PackLocale, aff: &str, dic: &str) -> Result<(), String> {
 +    let dict = Arc::new(AffixDict::from_hunspell(aff, dic, &[])?);
 +    let scripts = scripts(&dict);
-+    let bytes = (aff.len() as u64).saturating_add(dic.len() as u64).saturating_mul(BYTES_PER_FILE_BYTE);
++    let bytes = (aff.len() as u64).saturating_add(dic.len() as u64).saturating_mul(BYTES_PER_FILE_BYTE).max(1);
 +    let mut c = CACHE.write().unwrap_or_else(PoisonError::into_inner);
 +    c.missing.retain(|l| *l != locale);
 +    c.loaded.retain(|l| l.locale != locale);
@@ -128,3 +145,20 @@ index 6aaee7798..fedbfca81 100644
  /// Run `f` as one check (a paragraph): no dictionary it uses is evicted before it returns, even
  /// over the budget.
  pub(crate) fn in_one_check<R>(f: impl FnOnce() -> R) -> R {
+@@ -409,6 +423,16 @@ mod tests {
+         assert_eq!(CHECK_FROM.with(Cell::get), None);
+     }
+ 
++    #[test]
++    fn a_dictionary_given_as_text_spells_its_language() {
++        crate::hold_dictionary_tests();
++        crate::install_dictionary_text("de-DE", "SET UTF-8\n", "2\nBewerbung\nHaus\n").unwrap();
++        assert!(crate::is_correct_for("Bewerbung", Some("de-DE")));
++        assert!(!crate::is_correct_for("Bewerbng", Some("de-DE")));
++        assert!(crate::install_dictionary_text("x-none", "SET UTF-8\n", "1\nHaus\n").is_err());
++        crate::reload_dictionaries();
++    }
++
+     #[test]
+     fn locales_and_file_names() {
+         assert_eq!(l("nl-NL").as_str(), "nl-nl");

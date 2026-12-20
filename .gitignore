@@ -16,7 +16,7 @@ data/
 node_modules/
 dist/
 coverage/
-# Old self-built WordCraft (no longer used; the editor is downloaded at run time)
+# WordCraft with German spelling from scripts/build-wordcraft.sh (and the old self-built vendor/wordcraft)
 vendor/
 .DS_Store
 *.log

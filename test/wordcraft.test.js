@@ -83,7 +83,7 @@ test('WordCraft is downloaded, checked and served without a restart', async (t) 
   assert.equal((await app.inject({ url: '/wordcraft/index.html', cookies })).statusCode, 404);
   const urls = release(t);
   assert.equal((await call('POST', '/api/v1/editor/wordcraft', { version: '9.9.9' })).status, 202);
-  assert.deepEqual(await installed(call), { installed: true, version: '9.9.9', job: null });
+  assert.deepEqual(await installed(call), { installed: true, version: '9.9.9', german: false, bundled: null, job: null });
   assert.ok(urls.every((u) => u.startsWith('https://github.com/storytold/wordcraft/releases/download/v9.9.9/')), urls.join());
   const index = await app.inject({ url: '/wordcraft/index.html', cookies });
   assert.equal(index.statusCode, 200);
@@ -93,6 +93,50 @@ test('WordCraft is downloaded, checked and served without a restart', async (t) 
 
   assert.equal((await call('DELETE', '/api/v1/editor/wordcraft')).body.installed, false);
   assert.equal((await app.inject({ url: '/wordcraft/index.html', cookies })).statusCode, 404);
+});
+
+// The package with German spelling as scripts/build-wordcraft.sh makes it, shipped beside the app (WORDCRAFT_WEB_ZIP).
+function shipped(t, { sum } = {}) {
+  const dir = mkdtempSync(path.join(tmpdir(), 'wordcraft-de-'));
+  const zip = path.join(dir, 'wordcraft-web-de.zip');
+  const bytes = zipSync({
+    'wordcraft-web-9.9.9/index.html': strToU8(`<script type="module">${SCRIPT}</script>`),
+    'wordcraft-web-9.9.9/dict/de-DE.aff': strToU8('SET UTF-8\n'), 'wordcraft-web-9.9.9/dict/de-DE.dic': strToU8('1\nBewerbung\n'),
+  });
+  writeFileSync(zip, bytes);
+  writeFileSync(`${zip}.sha256`, `${sum ?? createHash('sha256').update(bytes).digest('hex')}  wordcraft-web-9.9.9-de.zip\n`);
+  process.env.WORDCRAFT_WEB_ZIP = zip;
+  t.after(() => { delete process.env.WORDCRAFT_WEB_ZIP; rmSync(dir, { recursive: true, force: true }); });
+}
+
+test('the shipped package with German spelling is installed without a download, and its dictionary served', async (t) => {
+  shipped(t);
+  const { app, cookies, call } = await signedIn(t);
+  const urls = release(t, { version: '9.9.10' });
+  assert.equal((await call('GET', '/api/v1/editor')).body.wordcraft.bundled, '9.9.9');
+  assert.equal((await call('POST', '/api/v1/editor/wordcraft', {})).status, 202);
+  assert.deepEqual(await installed(call), { installed: true, version: '9.9.9', german: true, bundled: '9.9.9', job: null });
+  assert.deepEqual(urls, [], 'nothing downloaded');
+  const dic = await app.inject({ url: '/wordcraft/dict/de-DE.dic', cookies });
+  assert.equal(dic.statusCode, 200);
+  assert.equal(dic.body, '1\nBewerbung\n');
+  assert.match(dic.headers['cache-control'], /no-cache/);
+  assert.equal((await app.inject('/wordcraft/dict/de-DE.dic')).statusCode, 401);
+
+  // A newer official release only on an explicit version, and it has no German spelling: the package stays on offer.
+  await call('POST', '/api/v1/editor/wordcraft', { version: '9.9.10' });
+  assert.deepEqual(await installed(call), { installed: true, version: '9.9.10', german: false, bundled: '9.9.9', job: null });
+  assert.equal((await app.inject({ url: '/wordcraft/dict/de-DE.dic', cookies })).statusCode, 404);
+  await call('POST', '/api/v1/editor/wordcraft', {});
+  assert.equal((await installed(call)).german, true);
+});
+
+test('a shipped package that does not match its checksum installs nothing', async (t) => {
+  shipped(t, { sum: '0'.repeat(64) });
+  const { call } = await signedIn(t);
+  await call('POST', '/api/v1/editor/wordcraft', {});
+  const state = await installed(call);
+  assert.deepEqual([state.installed, state.german, state.job.error, state.job.german], [false, false, 'checksum', true]);
 });
 
 test('a download that does not match the checksum is deleted and installs nothing', async (t) => {
