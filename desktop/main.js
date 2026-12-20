@@ -1,7 +1,7 @@
 // The desktop app: the Jobinator server in a utility process and one window on it.
 import { app, BrowserWindow, dialog, shell, utilityProcess } from 'electron';
 import { randomBytes } from 'node:crypto';
-import { mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
 
@@ -16,6 +16,8 @@ let quitting = false;
 
 // Packaged, this file sits beside server/; in the repository one level below it.
 const SERVER = path.join(app.getAppPath(), app.isPackaged ? '.' : '..', 'server/index.js');
+// The PDF converter dist.js puts into the app; started from the repository the server looks for WordCraft.app.
+const CLI = path.join(app.getAppPath(), 'wordcraft-cli/wordcraft-cli');
 
 function start() {
   const token = randomBytes(32).toString('base64url');
@@ -24,7 +26,7 @@ function start() {
   server = utilityProcess.fork(SERVER, [], {
     serviceName: 'Jobinator Server',
     stdio: 'inherit',
-    env: { ...process.env, PATH, HOST: '127.0.0.1', PORT: '8744', JOBINATOR_DATA: dataDir, JOBINATOR_DESKTOP_TOKEN: token },
+    env: { ...process.env, PATH, HOST: '127.0.0.1', PORT: '8744', JOBINATOR_DATA: dataDir, JOBINATOR_DESKTOP_TOKEN: token, ...(existsSync(CLI) && { WORDCRAFT_CLI: CLI }) },
   });
   server.once('message', ({ port }) => open(`http://127.0.0.1:${port}`, token));
   server.once('exit', (code) => {

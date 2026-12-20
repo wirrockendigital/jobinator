@@ -16,10 +16,10 @@ data/
 node_modules/
 dist/
 coverage/
+# Old self-built WordCraft (no longer used; the editor is downloaded at run time)
+vendor/
 .DS_Store
 *.log
 /.wiki/
 
-# WordCraft build (scripts/build-wordcraft.sh)
-vendor/
 .cache/

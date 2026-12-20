@@ -4,7 +4,7 @@
 import { onMounted, useTemplateRef } from 'vue';
 import { t } from './i18n.js';
 
-defineProps({ title: { type: String, required: true }, lead: { type: String, default: '' }, ok: { type: String, required: true }, busy: Boolean, errors: { type: Array, default: () => [] } });
+defineProps({ title: { type: String, required: true }, lead: { type: String, default: '' }, ok: { type: String, required: true }, cancel: { type: String, default: '' }, busy: Boolean, errors: { type: Array, default: () => [] } });
 const emit = defineEmits(['save', 'close']);
 const dialog = useTemplateRef('dialog');
 onMounted(() => dialog.value.showModal());
@@ -22,7 +22,7 @@ const jump = (field) => document.getElementById(field)?.focus();
         </div>
         <slot />
       </div>
-      <footer><button type="button" @click="dialog.close()">{{ t('cancel') }}</button><button class="p" :disabled="busy">{{ ok }}</button></footer>
+      <footer><button type="button" @click="dialog.close()">{{ cancel || t('cancel') }}</button><button class="p" :disabled="busy">{{ ok }}</button></footer>
     </form>
   </dialog>
 </template>

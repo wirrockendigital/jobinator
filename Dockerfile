@@ -30,8 +30,6 @@ COPY --chown=node:node --from=web /app/web/dist web/dist
 COPY --chown=node:node vorlagen/sand/ vorlagen/sand/
 COPY --chown=node:node fonts/ fonts/
 COPY --from=wordcraft-cli /wordcraft-cli /usr/local/bin/wordcraft-cli
-# The editor comes along when scripts/build-wordcraft.sh has filled vendor/wordcraft; without it the app says so.
-RUN --mount=type=bind,source=.,target=/ctx if [ -d /ctx/vendor/wordcraft ]; then mkdir -p vendor && cp -R /ctx/vendor/wordcraft vendor/ && chown -R node:node vendor; fi
 ENV NODE_ENV=production JOBINATOR_DATA=/data HOST=0.0.0.0 PORT=8743 HOME=/data/home
 RUN mkdir -p /data && chown node:node /data
 USER node

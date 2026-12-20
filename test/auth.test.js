@@ -93,6 +93,7 @@ test('API keys: create, use, revoke; sending is for humans only', async (t) => {
   assert.equal((await call('GET', '/api/v1/keys', undefined, auth)).status, 403, 'keys cannot manage keys');
   assert.equal((await call('POST', '/api/v1/keys', { name: 'x' }, auth)).status, 403);
   assert.equal((await call('POST', '/api/v1/auth/totp/enroll', { password: PASSWORD }, auth)).status, 403);
+  assert.equal((await call('POST', '/api/v1/editor/wordcraft', {}, auth)).status, 403, 'only a person installs the editor');
 
   const company = (await call('POST', '/api/v1/companies', { name: 'Musterwerk GmbH' }, auth)).body;
   const application = (await call('POST', '/api/v1/applications', { company_id: company.id }, auth)).body;

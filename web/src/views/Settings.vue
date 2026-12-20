@@ -5,14 +5,15 @@ import { api, session } from '../api.js';
 import { t, lang } from '../i18n.js';
 import { groups } from '../settings.js';
 import { closePane } from '../pane.js';
+import { ready, appOf } from '../editor.js';
 
 const d = ref(null); // what the rows need to show their status; each part is null where it is not available
 const get = (path) => api(path).catch(() => null);
 onMounted(async () => {
   closePane();
-  const [profiles, sites, ba, alerts, ai, scout, accounts, dav, links, hooks, modules, keys, sync] = await Promise.all(
-    ['/radar/profiles', '/quellen/sites', '/quellen/ba', '/quellen/alerts', '/ai', '/scout/profiles', '/postfach/accounts', '/dav/settings', '/links/settings', '/automation/hooks', '/modules', '/keys', '/abgleich/status'].map(get));
-  d.value = { profiles, sites, ba, alerts, ai, scout, accounts, dav, links, hooks, modules, keys, sync };
+  const [profiles, sites, ba, alerts, ai, scout, accounts, dav, links, hooks, modules, keys, sync, docs] = await Promise.all(
+    ['/radar/profiles', '/quellen/sites', '/quellen/ba', '/quellen/alerts', '/ai', '/scout/profiles', '/postfach/accounts', '/dav/settings', '/links/settings', '/automation/hooks', '/modules', '/keys', '/abgleich/status', '/editor'].map(get));
+  d.value = { profiles, sites, ba, alerts, ai, scout, accounts, dav, links, hooks, modules, keys, sync, docs };
 });
 
 const aiState = computed(() => {
@@ -40,6 +41,12 @@ function status(id) {
     case 'sources': return x.sites?.length || x.ba?.length ? { text: [x.sites?.length && n(x.sites, 'set_site', 'set_sites'), x.ba?.length && n(x.ba, 'set_baOne', 'set_baMany')].filter(Boolean).join(' · ') } : none;
     case 'alerts': return { text: x.alerts?.length ? n(x.alerts, 'set_alertOne', 'set_alertMany') : t('set_none') };
     case 'ai': return { in: { ok: true, text: t('set_aiIn') }, own: { ok: true, text: t('set_aiOwn') }, out: { warn: true, text: t('set_aiOut') }, none }[aiState.value] ?? {};
+    case 'docs': {
+      const e = x.docs;
+      if (!e?.default) return none;
+      if (!ready(e, e.default)) return { warn: true, text: t(e.default === 'app' ? 'ed_st_appGone' : 'ed_st_wcGone') };
+      return { text: e.default === 'app' ? appOf(e) : t(`ed_st_${e.default}`) };
+    }
     case 'scoutProfiles': return x.scout?.length ? { text: n(x.scout, 'set_ruleOne', 'set_ruleMany') } : none;
     case 'accounts': return !x.accounts?.length ? none : mailBroken.value ? { warn: true, text: t('set_disconnected') } : { ok: true, text: t('set_connected'), extra: ` · ${x.accounts[0].address}${x.accounts.length > 1 ? ` +${x.accounts.length - 1}` : ''}` };
     case 'davSettings': return x.dav?.last_error ? { warn: true, text: t('set_error') } : x.dav?.has_password && (x.dav.event_url || x.dav.task_url || x.dav.book_url) ? { ok: true, text: t('set_connected') } : none;

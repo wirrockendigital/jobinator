@@ -78,7 +78,7 @@ npm start       # http://127.0.0.1:8743
 | `JOBINATOR_DATA` | macOS: `~/Library/Application Support/Jobinator`, else `./data` |
 | `PORT` | `8743` |
 | `HOST` | `127.0.0.1` |
-| `WORDCRAFT_CLI` | `wordcraft-cli` from WordCraft.app on macOS, else on `PATH`: turns Word files into PDF for the application folder |
+| `WORDCRAFT_CLI` | `wordcraft-cli` from WordCraft.app on macOS, else on `PATH` (the Docker image and the Mac app bring their own): turns Word files into PDF for the application folder |
 
 ## Mac app
 
