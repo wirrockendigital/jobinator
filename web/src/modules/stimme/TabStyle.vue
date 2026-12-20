@@ -75,8 +75,8 @@ async function asPdf() {
   view.pdfFailed = false;
   const tab = window.open('about:blank', '_blank');
   const res = await fetch(`/api/v1/studio/templates/${shown(fam.value, view.type).id}/preview`).catch(() => null);
-  if (res?.ok) tab.location = URL.createObjectURL(await res.blob());
-  else (tab?.close(), (view.pdfFailed = true));
+  if (!res?.ok) return (tab?.close(), (view.pdfFailed = true));
+  if (tab) tab.location = URL.createObjectURL(await res.blob()); // opened in the click, so no popup blocker
 }
 async function useFamily() {
   const name = view.family;

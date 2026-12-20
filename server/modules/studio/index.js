@@ -202,10 +202,10 @@ export function routes(app, ctx) {
     return { ids, docs, profiles, overrides, chosen: setting('studio.family') === family };
   }
   // The thumbnails and the big preview: the template's pages with the example content, rendered once per file content.
-  const samples = new Map(); // sha of the file → Promise of PNG pages
+  const samples = new Map(); // type and sha of the file → Promise of PNG pages
   function examplePages(tpl) {
     const bytes = files.read(tpl.file_id);
-    const key = sha(bytes);
+    const key = `${tpl.doc_type}:${sha(bytes)}`; // the example content depends on the type
     if (!samples.has(key)) {
       const zip = docx.fillCompact(docx.blankSignature(docx.open(bytes)), { ...SAMPLE, ...SAMPLE_BY_TYPE[tpl.doc_type] });
       const job = pdf.docxToPngs(docx.save(zip));
@@ -262,9 +262,11 @@ export function routes(app, ctx) {
     scope.put('/templates/:id/default', { schema: { tags, summary: 'Use this template for its document type, whatever family is chosen for all' } }, (request, reply) => {
       const tpl = get('studio_templates', request.params.id);
       const key = `studio.default.${tpl.doc_type}`;
-      setSetting(store, key, '');
-      // the family's own one again: no exception is left
-      if (defaultTemplate(store, tpl.doc_type)?.id !== tpl.id) setSetting(store, key, tpl.id);
+      store.tx(() => {
+        setSetting(store, key, '');
+        // the family's own one again: no exception is left
+        if (defaultTemplate(store, tpl.doc_type)?.id !== tpl.id) setSetting(store, key, tpl.id);
+      });
       return reply.code(204).send();
     });
 
