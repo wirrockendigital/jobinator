@@ -113,27 +113,70 @@ export function fillText(zip, values) {
   return zip;
 }
 
-const EMPTY = '\u0002', FULL = '\u0003'; // markers while filling, gone before saving
-const INNER_P = /<w:p(?:\s[^>]*[^/])?>(?:(?!<w:p[\s>])[\s\S])*?<\/w:p>/g; // a paragraph with no paragraph inside (text boxes have their own)
-const INNER_TR = /<w:tr(?:\s[^>]*)?>(?:(?!<w:tr[\s>])[\s\S])*?<\/w:tr>/g; // a table row with no table inside
+const EMPTY = '\u0002', FULL = '\u0003', END = '\u0004', GONE = '\u0005', GONE_ROW = '\u0006'; // markers while filling, gone before saving
+const innermost = (tag) => new RegExp(`<w:${tag}(?:\\s[^>]*[^/])?>(?:(?!<w:${tag}[\\s>])[\\s\\S])*?</w:${tag}>`, 'g'); // one with none of its kind inside
+const INNER_P = innermost('p'), INNER_TR = innermost('tr'), INNER_TBL = innermost('tbl');
+const SECTION = /(<w:p(?:\s[^>]*[^/])?>(?:(?!<w:p[\s>])[\s\S])*?<\/w:p>)(?:\s*\u0005)+\s*(<w:p(?:\s[^>]*)?\/>|<w:p(?:\s[^>]*[^/])?>(?:(?!<w:p[\s>])[\s\S])*?<\/w:p>|(?=<\/w:(?:tc|txbxContent)>))/g;
+const BLANK_AFTER_GONE = /^(?:\s*\u0005)+\s*(<w:p(?:\s[^>]*)?\/>|<w:p(?:\s[^>]*[^/])?>(?:(?!<w:p[\s>])[\s\S])*?<\/w:p>)/;
+const textOf = (x) => [...x.matchAll(T)].map((m) => m[1]).join('').replace(/[\u0002-\u0006]/g, '').trim();
 const allEmpty = (x) => x.includes(EMPTY) && !x.includes(FULL);
+const pinned = (x) => /<w:(?:drawing|pict|object|sectPr)\b|<mc:AlternateContent/.test(x); // pictures, shapes and section settings stay
+// a cell, text box, header or footer must end with a paragraph
+const last = (all, after) => /^[\s\u0005]*<\/w:(?:tc|txbxContent|hdr|ftr)>/.test(all.slice(after));
+const drop = (x, at, all) => (last(all, at + x.length) ? `${GONE}<w:p/>` : GONE);
+
+/** In a line of several values, the words and signs that joined an empty value go with it ("Geboren 1.1.1990 in ⟨leer⟩" → "Geboren 1.1.1990"). */
+function dropJoins(p) {
+  const nodes = [...p.matchAll(T)];
+  const joined = nodes.map((n) => n[1]).join('');
+  const owner = nodes.flatMap((n, i) => Array(n[1].length).fill(i));
+  const values = [...joined.matchAll(/\u0003[^\u0004]*\u0004|\u0002/g)].map((m) => ({ s: m.index, e: m.index + m[0].length, full: m[0] !== EMPTY }));
+  const cut = new Set();
+  // between two values the text stays only after a kept value that has another kept value after it; the text before the first and after the last value stays
+  for (let j = 1; j < values.length; j++) {
+    if (values[j - 1].full && values.slice(j).some((v) => v.full)) continue;
+    for (let k = values[j - 1].e; k < values[j].s; k++) cut.add(k);
+  }
+  const lastFull = values.findLastIndex((v) => v.full);
+  if (lastFull < values.length - 1) for (let k = values[lastFull].e; k < values.at(-1).s; k++) cut.add(k);
+  if (!cut.size) return p;
+  const texts = nodes.map(() => '');
+  for (let k = 0; k < joined.length; k++) if (!cut.has(k)) texts[owner[k]] += joined[k];
+  let i = -1;
+  return p.replace(T, (full) => (texts[++i] === nodes[i][1] ? full : `<w:t xml:space="preserve">${texts[i]}</w:t>`));
+}
 
 /**
- * Fills every placeholder (values as in fillText). A table row or paragraph whose placeholders all stay empty is left out,
- * so a preview shows no empty bullets or "Geboren in". The last paragraph of a cell or text box becomes a plain empty one (Word needs it).
+ * Fills every placeholder (values as in fillText) and leaves out what stays empty, for a finished look without gaps:
+ * paragraphs, table rows and tables whose placeholders all stay empty; then a heading with nothing left under it (and its blank line);
+ * then blank lines that only removed content stood between, but one; then a table row left blank, with the fixed-height band right above it
+ * (a page's head). Joining words of an empty value go too.
  */
 export function fillCompact(zip, values) {
   const counts = {};
   for (const part of textParts(zip)) for (const m of plainText(read(zip, part)).matchAll(NAME)) counts[m[1]] = (counts[m[1]] ?? 0) + 1;
-  const mark = (v) => (v ? FULL + v : EMPTY);
+  const mark = (v) => (v ? FULL + v + END : EMPTY);
   fillText(zip, Object.fromEntries(Object.entries(counts).map(([n, c]) => [n, Array.isArray(values[n]) ? Array.from({ length: c }, (_, i) => mark(values[n][i])) : mark(values[n])])));
   for (const part of textParts(zip)) {
-    // the last row of a table stays (Word needs one); its paragraphs are emptied below
-    const xml = read(zip, part).replace(INNER_TR, (tr, at, all) => (allEmpty(tr) && !all.startsWith('</w:tbl>', at + tr.length) ? '' : tr)).replace(INNER_P, (p, at, all) => {
-      if (!allEmpty(p) || p.includes('<w:sectPr')) return p;
-      return /^<\/w:(?:tc|txbxContent)>/.test(all.slice(at + p.length)) ? '<w:p/>' : '';
-    });
-    write(zip, part, xml.replaceAll(EMPTY, '').replaceAll(FULL, ''));
+    const xml = read(zip, part)
+      .replace(INNER_P, (p) => (p.includes(EMPTY) && p.includes(FULL) ? dropJoins(p) : p))
+      // the last row of a table stays for now: the table goes as a whole below when it is all empty
+      .replace(INNER_TR, (tr, at, all) => (allEmpty(tr) && !pinned(tr) && !/^[\s\u0005]*<\/w:tbl>/.test(all.slice(at + tr.length)) ? GONE : tr))
+      .replace(INNER_TBL, (tbl, at, all) => (allEmpty(tbl) && !pinned(tbl) ? drop(tbl, at, all) : tbl))
+      .replace(INNER_P, (p, at, all) => (allEmpty(p) && !pinned(p) ? drop(p, at, all) : p))
+      .replace(SECTION, (whole, head, blank, at, all) => {
+        const heading = textOf(head) && !/[\u0002\u0003]/.test(head) && !pinned(head);
+        if (!heading || (blank && (textOf(blank) || pinned(blank)))) return whole;
+        return drop(whole, at, all);
+      })
+      // blank lines that only removed content stood between: one is enough
+      .replace(INNER_P, (p, at, all) => {
+        const next = BLANK_AFTER_GONE.exec(all.slice(at + p.length))?.[1];
+        return next && !textOf(p) && !pinned(p) && !textOf(next) && !pinned(next) ? GONE : p;
+      })
+      .replace(INNER_TR, (tr, at, all) => (tr.includes(GONE) && !textOf(tr) && !pinned(tr) && !/<\/w:tblGrid>\s*$/.test(all.slice(0, at)) ? GONE_ROW : tr))
+      .replace(new RegExp(`${INNER_TR.source}(?=\\s*${GONE_ROW})`, 'g'), (tr, at, all) => (tr.includes('w:hRule="exact"') && !/<\/w:tblGrid>\s*$/.test(all.slice(0, at)) ? '' : tr));
+    write(zip, part, xml.replace(/[\u0002-\u0006]/g, ''));
   }
   return zip;
 }

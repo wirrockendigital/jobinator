@@ -128,7 +128,7 @@ const at = (...parts) => parts.filter(Boolean).join(', ');
 // shortcut: the slots are the Sand CV's names; another template gets what matches its names, the rest stays empty.
 export function cvValues(store, now = new Date()) {
   const p = placeholders(store);
-  const { links, visibility } = getProfile(store);
+  const { links, usp, visibility } = getProfile(store);
   const shown = stations(store).filter((s) => !s.hidden);
   const work = shown.filter((s) => ['job', 'self_employed'].includes(s.kind));
   const jobs = work.slice(0, 6);
@@ -138,13 +138,13 @@ export function cvValues(store, now = new Date()) {
   const years = first ? Math.floor((now.getFullYear() * 12 + now.getMonth() - (Number(first.slice(0, 4)) * 12 + Number(first.slice(5, 7)) - 1)) / 12) : 0;
   const shownLinks = visibility.links === 'cv' ? links.map((l) => l.label || l.url) : [];
   const v = {
-    ...p, NAME: p.Name.toUpperCase(), EMail: p.Email, FACHGEBIET: p.Headline, Jahre: years ? String(years) : '',
+    ...p, NAME: p.Name.toUpperCase(), EMail: p.Email, FACHGEBIET: p.Headline, Jahre: years ? String(years) : '', Kurzprofil: visibility.usp === 'cv' ? usp : '',
     Aufgabe: SLOT_BULLETS.flatMap((n, i) => Array.from({ length: n }, (_, k) => (jobs[i] ? bullets(jobs[i])[k] ?? '' : ''))),
     Kompetenz: [...new Set(shown.flatMap((s) => (s.skills ?? '').split(/[,;\n]/).map((x) => x.trim()).filter(Boolean)))].slice(0, 8),
     Weiterbildung: shown.filter((s) => s.kind === 'training').map((s) => at(s.role, s.company, s.end?.slice(0, 4))),
     Link_1: shownLinks[0], Link_2: shownLinks[1],
   };
-  jobs.forEach((s, i) => Object.assign(v, { [`Zeitraum_${i + 1}`]: span(s), [`Position_${i + 1}`]: i ? s.role || s.company : at(s.role, s.company), [`Firma_${i + 1}`]: at(s.role && s.company, s.place) }));
+  jobs.forEach((s, i) => Object.assign(v, { [`Zeitraum_${i + 1}`]: span(s), [`Position_${i + 1}`]: s.role || s.company, [`Firma_${i + 1}`]: at(s.role && s.company, s.place) }));
   if (edu) Object.assign(v, { Zeitraum_Ausbildung: span(edu), Abschluss: edu.role || edu.company, Schule: at(edu.role && edu.company, edu.place) });
   if (other) Object.assign(v, { Zeitraum_Station: span(other), Station: other.role || other.company, Detail: bullets(other).slice(0, 3), Stationsort: at(other.role && other.company, other.place) });
   return v;
@@ -250,7 +250,10 @@ export function routes(app, ctx) {
     const photo = defaultPhoto(ctx);
     const key = createHash('sha256').update(JSON.stringify([tpl.file_id, values])).update(photo?.bytes ?? '').digest('hex').slice(0, 32);
     if (!previews.has(key)) {
-      const zip = docx.fillCompact(docx.open(files.read(tpl.file_id)), values);
+      const zip = docx.open(files.read(tpl.file_id));
+      // a Sand CV added before it had {{Firma_1}}: the first job keeps its company in its title line
+      if (!docx.placeholders(zip).includes('Firma_1')) values.Position_1 = at(values.Position_1, values.Firma_1);
+      docx.fillCompact(zip, values);
       docx.setPhoto(zip, photo);
       const job = pdf.docxToPngs(docx.save(zip));
       job.catch(() => previews.delete(key));

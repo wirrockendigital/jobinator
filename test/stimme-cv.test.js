@@ -6,7 +6,7 @@ import { checkCv } from '../server/modules/stimme/check.js';
 import { mkdtempSync, writeFileSync, readFileSync, chmodSync, existsSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { docxText, fillCompact } from '../server/modules/studio/docx.js';
+import { docxText, fillCompact, open as docxOpen, save as docxSave } from '../server/modules/studio/docx.js';
 import { profileForAi, placeholders, cvValues } from '../server/modules/stimme/index.js';
 import { redact, localFacts } from '../server/modules/stimme/cv.js';
 import { createStore, openDb } from '../server/db.js';
@@ -331,7 +331,7 @@ test('hidden entries: kept for the person, never given to the AI or the document
   assert.ok(station.id);
 });
 
-test('fillCompact: rows and paragraphs whose placeholders all stay empty go, the last one of a cell or table stays', () => {
+test('fillCompact: rows and paragraphs whose placeholders all stay empty go', () => {
   const p = (text, pPr = '') => `<w:p>${pPr}<w:r><w:t>${text}</w:t></w:r></w:p>`;
   const cell = (...ps) => `<w:tc>${ps.join('')}</w:tc>`;
   const xml = `<w:body>${p('{{Name}}')}${p('Geboren {{Geburtsdatum}} in {{Geburtsort}}')}${p('Ort: {{Ort}}, {{PLZ}}')}`
@@ -340,11 +340,42 @@ test('fillCompact: rows and paragraphs whose placeholders all stay empty go, the
   const zip = { 'word/document.xml': strToU8(xml) };
   fillCompact(zip, { Name: 'Erika & Co', Ort: 'Musterstadt', Zeit_1: '2020', A: ['eins', '', 'drei'] });
   const out = new TextDecoder().decode(zip['word/document.xml']);
-  assert.equal(docxText(Buffer.from(zipSync({ 'word/document.xml': strToU8(out) }))), 'Erika & Co\nOrt: Musterstadt, \n2020\neins\ndrei\nKopf ohne Platzhalter');
+  assert.equal(docxText(Buffer.from(zipSync({ 'word/document.xml': strToU8(out) }))), 'Erika & Co\nOrt: Musterstadt\n2020\neins\ndrei\nKopf ohne Platzhalter');
   assert.doesNotMatch(out, /\{\{|\u0002|\u0003|Geboren/);
-  assert.equal((out.match(/<w:tr>/g) ?? []).length, 2, 'the empty middle row is gone, the empty last row stays');
-  assert.match(out, /<w:tc><w:p\/><\/w:tc><\/w:tr><\/w:tbl>/, 'the last row keeps one plain paragraph');
+  assert.equal((out.match(/<w:tr>/g) ?? []).length, 1, 'the empty rows are gone, the filled one stays');
   assert.match(out, /<w:sectPr\/>/, 'section settings stay');
+});
+
+test('fillCompact: joining words of an empty value, headings with nothing under them and blank rows with their head band go', () => {
+  const p = (text) => `<w:p><w:r><w:t>${text}</w:t></w:r></w:p>`;
+  const row = (head, ...ps) => `<w:tr>${head ? '<w:trPr><w:trHeight w:hRule="exact" w:val="3600"/></w:trPr>' : ''}<w:tc>${ps.join('')}</w:tc></w:tr>`;
+  const xml = `<w:body><w:tbl><w:tblGrid/>${row(true, p('LEBENSLAUF'), p('{{Name}}'))}`
+    + row(false, p('PERSÖNLICHES'), p('Geboren {{Datum}} in {{Ort}}'), p('{{Stand}}'), '<w:p/>', p('SPRACHEN'), p('• {{Sprache}}'), p('• {{Sprache}}'), '<w:p/>',
+      p('KONTAKT'), p('{{Name}} | {{Strasse}}, {{PLZ}} | {{Tel}} | {{Mail}}'), p('{{Tel}} · {{Mail}}'), '<w:p/>', p('ARBEITSWEISE'), p('{{Weise}}'))
+    + row(true, p('LEBENSLAUF'), p('{{Name}}'), p('{{Jahre}} JAHRE'))
+    + row(false, p('AUSBILDUNG'), `<w:tbl><w:tr><w:tc>${p('{{Schule}}')}</w:tc></w:tr></w:tbl>`, '<w:p/>', p('LINKS'), p('• {{Link}}'))
+    + '</w:tbl><w:sectPr/></w:body>';
+  const zip = { 'word/document.xml': strToU8(xml) };
+  fillCompact(zip, { Name: 'Erika', Datum: '01.01.1990', PLZ: '12345 Musterstadt', Mail: 'e@example.org', Jahre: '10' });
+  const text = docxText(Buffer.from(zipSync({ 'word/document.xml': zip['word/document.xml'] })));
+  assert.equal(text, 'LEBENSLAUF\nErika\nPERSÖNLICHES\nGeboren 01.01.1990\nKONTAKT\nErika | 12345 Musterstadt | e@example.org\ne@example.org');
+  const out = new TextDecoder().decode(zip['word/document.xml']);
+  assert.equal((out.match(/<w:tr>/g) ?? []).length, 2, 'the second page (its head band and its blank row) is gone');
+  assert.match(out, /<w:tc>(?:(?!<\/w:tc>).)*<w:p\/><\/w:tc>/s, 'a cell still ends with a paragraph');
+  assert.doesNotMatch(out, /[\u0002-\u0006]/);
+
+  const gaps = { 'word/document.xml': strToU8(`<w:body>${p('A')}${p('')}${p('{{X}}')}${p('')}${p('{{Y}}')}${p('')}${p('B')}<w:sectPr/></w:body>`) };
+  fillCompact(gaps, {});
+  assert.equal((new TextDecoder().decode(gaps['word/document.xml']).match(/<w:t><\/w:t>/g) ?? []).length, 1, 'blank lines around removed lines become one');
+});
+
+test('fillCompact on the Sand CV: one job, no languages, no second page', () => {
+  const zip = fillCompact(docxOpen(readFileSync(new URL('../vorlagen/sand/lebenslauf.docx', import.meta.url))),
+    { NAME: 'ERIKA BEISPIEL', Kurzprofil: 'Einkauf mit Herz.', Zeitraum_1: '04/2020 – heute', Position_1: 'Teamleiterin Einkauf', Firma_1: 'Beispiel Handels KG', Aufgabe: ['Budget'], Geburtsdatum: '01.01.1990', Kompetenz: ['Verhandeln'], Jahre: '6', FACHGEBIET: 'Einkauf' });
+  const text = docxText(docxSave(zip));
+  for (const gone of ['ARBEITSWEISE', 'SPRACHEN', 'AUSBILDUNG', 'WEITERE STATION', 'LINKS', '6 JAHRE', ' in', '{{']) assert.ok(!text.includes(gone), gone);
+  for (const kept of ['KURZPROFIL', 'Einkauf mit Herz.', 'BERUFSERFAHRUNG', 'Teamleiterin Einkauf\nBeispiel Handels KG\n• Budget', 'Geboren 01.01.1990', 'KERNKOMPETENZEN\n• Verhandeln']) assert.ok(text.includes(kept), kept);
+  assert.equal(text.match(/LEBENSLAUF/g).length, 1);
 });
 
 test('cvValues: stations in the slots of the CV, hidden ones and private fields left out', async (t) => {
@@ -360,7 +391,7 @@ test('cvValues: stations in the slots of the CV, hidden ones and private fields 
   const db = openDb(dataDir);
   t.after(() => db.close());
   const v = cvValues(createStore(db), new Date(2026, 11, 18));
-  assert.deepEqual([v.NAME, v.Zeitraum_1, v.Position_1, v.Zeitraum_2, v.Position_2, v.Firma_2, v.Zeitraum_3], ['ERIKA BEISPIEL', '04/2020 – heute', 'Teamleiterin Einkauf, Beispiel Handels KG', '09/2016 – 03/2020', 'Einkäuferin', 'Muster & Partner, Beispielhausen', undefined]);
+  assert.deepEqual([v.NAME, v.Zeitraum_1, v.Position_1, v.Zeitraum_2, v.Position_2, v.Firma_2, v.Zeitraum_3], ['ERIKA BEISPIEL', '04/2020 – heute', 'Teamleiterin Einkauf', '09/2016 – 03/2020', 'Einkäuferin', 'Muster & Partner, Beispielhausen', undefined]);
   assert.deepEqual(v.Aufgabe.slice(0, 6), ['Einkauf für 40 Filialen', 'Teamplanung', 'Lieferanten gebündelt', 'Angebote', 'Rahmenverträge', ''], 'slot 2 has two lines: the third task is cut');
   assert.equal(v.Aufgabe.length, 14);
   assert.deepEqual([v.Abschluss, v.Schule, v.Station, v.Stationsort, v.Weiterbildung, v.Jahre], ['Industriekauffrau', 'Beispielwerke AG', 'Kassenwartin', 'Sportverein Musterstadt', ['Kurs Verhandlung, Muster-Akademie, 2019'], '10']);

@@ -725,7 +725,7 @@ proofsHint: ['Die KI darf nur behaupten, was im Profil oder hier steht.', 'The A
   me_chooseWhich: ['Welches Zeugnis?', 'Which certificate?'],
   me_belongsTo: ['gehört schon zu', 'already belongs to'],
   me_unassigned: ['noch keiner Station zugeordnet', 'not linked to a station yet'],
-  me_newCert: ['Neues Zeugnis hochladen (PDF, PNG oder JPEG)', 'Upload a new certificate (PDF, PNG or JPEG)'],
+  me_newCert: ['Neues Zeugnis als PDF, PNG oder JPEG:', 'A new certificate as PDF, PNG or JPEG:'],
   me_suggest: ['Station vorschlagen', 'Propose station'],
   me_aiReads: ['Die KI liest …', 'The AI is reading …'],
   me_readFailed: ['Die KI konnte das Zeugnis nicht lesen.', 'The AI could not read the certificate.'],

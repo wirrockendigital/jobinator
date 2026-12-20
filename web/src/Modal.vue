@@ -1,5 +1,5 @@
 <script setup>
-// A dialog (on a phone a sheet from below) with the fixed foot "Abbrechen | <main button>".
+// A dialog (on a phone a sheet from below) with × at the top and the fixed foot "Abbrechen | <main button>".
 // <Modal :title :lead :ok="t('…')" :busy @save="…" @close="…"> fields … </Modal>; errors: a list of { text, field } shown on top with jump links.
 import { onMounted, useTemplateRef } from 'vue';
 import { t } from './i18n.js';
@@ -15,7 +15,7 @@ const jump = (field) => document.getElementById(field)?.focus();
 <template>
   <dialog ref="dialog" class="modal" :aria-label="title" @close="emit('close')">
     <form @submit.prevent="emit('save')">
-      <header><h2>{{ title }}</h2><p v-if="lead" class="mut">{{ lead }}</p></header>
+      <header><h2>{{ title }}</h2><button type="button" class="mx" :aria-label="t('closeIt')" :title="t('closeIt')" @click="dialog.close()">×</button><p v-if="lead" class="mut">{{ lead }}</p></header>
       <div class="mbody">
         <div v-if="errors.length" class="sum" role="alert">
           <h3>{{ t('set_failed') }}</h3>

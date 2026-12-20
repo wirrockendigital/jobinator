@@ -54,7 +54,7 @@ function selfEnter() {
         <input v-model="pick" type="radio" name="cert-pick" :value="a.id" />
         <span><b>{{ a.title }}</b><span class="mut">{{ fmt(a.created_at) }} · {{ owner(a) ? `${t('me_belongsTo')} „${owner(a).role || owner(a).company}“` : t('me_unassigned') }}</span></span>
       </label>
-      <label class="cvdrop">{{ busy === 'upload' ? t('me_aiWorking') : t('me_newCert') }}<input type="file" accept=".pdf,image/png,image/jpeg" @change="upload" /></label>
+      <p class="cvdrop">{{ t('me_newCert') }}<label class="btn">{{ busy === 'upload' ? t('me_aiWorking') : t('me_certUpload') }}<input type="file" class="vh" accept=".pdf,image/png,image/jpeg" @change="upload" /></label></p>
     </fieldset>
     <p v-if="failed" class="errbox" role="alert"><b>⚠ {{ failed.head }}</b>
       <template v-if="failed.ai"> {{ failed.text }} {{ t('me_readFailedHint') }} <button type="button" class="link" @click="selfEnter">{{ t('me_selfEnter') }}</button>.</template></p>
