@@ -44,7 +44,7 @@ function fields(p) {
 let seq = 0; // pages change faster than the answers come: only the newest counts
 export function leave(url) {
   seq++;
-  Object.assign(job, { url, page: null, look: null, firmApp: '', fit: null, note: '', noteSaved: false, form: null, needCompany: false, company: '', error: '', pane: job.pane === 'info' ? job.pane : null });
+  Object.assign(job, { url, page: null, look: null, firmApp: '', fit: null, note: '', noteSaved: false, form: null, needCompany: false, company: '', error: '', toast: '', pane: job.pane === 'info' ? job.pane : null });
 }
 // raw: { url, title, text, jobPostings } as the page in the Mac app gives it
 export async function read(raw) {

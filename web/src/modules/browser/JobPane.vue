@@ -24,7 +24,10 @@ const stand = computed(() => {
   return job.look?.find ? { text: t('bwStTaken'), href: '#/radar' } : null;
 });
 const EMPLOYMENT = ['FULL_TIME', 'PART_TIME', 'TEMPORARY', 'INTERN'];
-const chips = computed(() => [p.value.salary, { onsite: t('browserOnsite'), hybrid: 'Hybrid', remote: 'Remote' }[p.value.remote],
+// the server gives schema.org words ("52000–60000 EUR / YEAR"); unknown units stay as they are
+const money = (s) => s && s.replace(/\d{4,}/g, (n) => Number(n).toLocaleString(lang.value === 'de' ? 'de-DE' : 'en-GB'))
+  .replace(/\bEUR\b/, '€').replace(/\/ (YEAR|MONTH|HOUR)$/, (_, u) => t(`bwPer_${u}`));
+const chips = computed(() => [money(p.value.salary), { onsite: t('browserOnsite'), hybrid: 'Hybrid', remote: 'Remote' }[p.value.remote],
   ...(p.value.employment ?? '').split(/[\s,]+/).filter((v) => EMPLOYMENT.includes(v)).map((v) => t(`bwEmp_${v}`))].filter(Boolean));
 // the server words a knock-out term as "K.-o.-Begriff: …"; the interface calls them "Ausschlüsse"
 const koText = computed(() => {
@@ -120,7 +123,7 @@ const title = computed(() => (job.pane === 'form' ? t(job.form.mode === 'apply' 
       <section class="bw-sec">
         <h3>{{ t(inApp ? 'bwSecMarks' : 'bwSecReqs') }}</h3>
         <label v-if="inApp" class="bw-sw"><input type="checkbox" role="switch" :checked="job.marks" @change="setMarks($event.target.checked)" />
-          <span>{{ t('bwMarksSwitch') }}<span class="mut">{{ t('bwMarksHint') }}<template v-if="!fit?.requirements?.length"> {{ t('bwMarksAfter') }}</template></span></span></label>
+          <span>{{ t('bwMarksSwitch') }}<span class="mut">{{ t('bwMarksHint') }}<template v-if="!fit?.requirements?.length">{{ ' ' + t('bwMarksAfter') }}</template></span></span></label>
         <ul v-if="fit?.requirements?.length" class="bw-reqs">
           <li v-for="r in fit.requirements" :key="r.quote"><span class="lv" :class="{ warn: !r.ok }">{{ r.ok ? `✓ ${t('bwCan')}` : t('bwLacks') }}</span><span>{{ r.quote }}</span></li>
         </ul>

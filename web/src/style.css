@@ -327,7 +327,7 @@ main:has(>.bw){display:flex;flex-direction:column;height:100vh;padding:18px 0 0}
 .bw-webbm{padding:4px 20px 12px;background:var(--card);border-bottom:1px solid var(--line)}.bw-bm p{margin:0 0 8px}.bw-bm details{margin-bottom:8px}
 .bw-work{flex:1;min-height:0;display:flex;position:relative}
 .bw-view{flex:1;min-width:0;position:relative;overflow:auto;background:var(--bg)}
-.bw-page{position:absolute;inset:0;width:100%;height:100%;border:0;background:#fff}
+.bw-page{display:flex;position:absolute;inset:0;width:100%;height:100%;border:0;background:#fff}
 .bw-remote{min-height:100%;background:#eceef2}.bw-shotlbl{position:sticky;top:0;z-index:1;background:var(--card);color:var(--mut);font-size:12px;padding:4px 12px;border-bottom:1px solid var(--line)}
 .bw-shot{display:block;width:100%;max-width:1280px;height:auto;margin:0 auto;cursor:pointer;background:#fff}.bw-shot:focus-visible{outline:3px solid var(--acc);outline-offset:-3px}
 .bw-blank{min-height:100%;background:var(--bg)}.bw-over{position:absolute;inset:0;z-index:1;overflow:auto}

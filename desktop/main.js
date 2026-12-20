@@ -43,6 +43,7 @@ function start() {
 // They must not reach the Jobinator server or the home network: this computer, private and link-local addresses are refused.
 // shortcut: checks the address as written, not where a name resolves to (DNS rebinding); a resolver check would close that.
 const WEB = /^https?:/i;
+// web/src/modules/browser/Browser.vue has a copy, only to show the message at once
 function local(url) {
   const host = (URL.parse(url)?.hostname ?? '').replace(/^\[|\]$/g, '').toLowerCase();
   return host === 'localhost' || /\.(localhost|local)$/.test(host) || /^(0|10|127)\.|^169\.254\.|^192\.168\.|^172\.(1[6-9]|2\d|3[01])\./.test(host)

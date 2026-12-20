@@ -28,6 +28,13 @@ onMounted(async () => {
   job.saved = await api('/browser/saved').catch(() => []);
 });
 
+// The same rule as local() in desktop/main.js, which enforces it (the server browser has its own). Here only to say so at once:
+// a page main.js refuses just does not load, without an error event.
+function local(url) {
+  const host = (URL.parse(url)?.hostname ?? '').replace(/^\[|\]$/g, '').toLowerCase();
+  return host === 'localhost' || /\.(localhost|local)$/.test(host) || /^(0|10|127)\.|^169\.254\.|^192\.168\.|^172\.(1[6-9]|2\d|3[01])\./.test(host)
+    || (host.includes(':') && /^(::1?$|f[cd]|fe[89ab]|::ffff:)/.test(host));
+}
 function go(input) {
   const text = String(input ?? '').trim();
   if (!text) return;
@@ -37,6 +44,7 @@ function go(input) {
   fail.value = null;
   noBrowser.value = false;
   leave(url);
+  if (local(url)) return (fail.value = notAllowed('blocked'));
   return inApp ? open(url) : remoteGo(url);
 }
 
@@ -57,7 +65,8 @@ function moved(url) {
 async function readPage() {
   if (fail.value) return;
   const page = await wv.value.executeJavaScript(READ_PAGE).catch(() => null);
-  if (page && /^https?:/.test(page.url)) read(page).catch(() => {});
+  const url = wv.value.getURL(); // not the page's own word for it: a page could claim any address
+  if (page && /^https?:/.test(url)) read({ ...page, url }).catch(() => {});
 }
 function failed(e) {
   if (!e.isMainFrame || e.errorCode === -3) return; // -3: stopped, e.g. by a new address
@@ -148,7 +157,7 @@ const togglePane = () => { job.pane = job.pane === 'info' ? null : 'info'; };
     </div>
     <div v-if="!inApp && sid && ['page', 'loading'].includes(phase)" class="bw-webnote">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 11v6M12 7.5v.5" /></svg>
-      <p>{{ t('bwWebNote') }}<span class="bw-wide"> {{ t('bwWebNoteFast') }}</span></p>
+      <p>{{ t('bwWebNote') }}<span class="bw-wide">{{ ' ' + t('bwWebNoteFast') }}</span></p>
       <button type="button" class="link bw-wide" :aria-expanded="bookmark" @click="bookmark = !bookmark">{{ t('bwBookmarkSetup') }}</button>
     </div>
     <BookmarkHelp v-if="bookmark && !inApp && sid" class="bw-webbm" />
@@ -199,7 +208,7 @@ const togglePane = () => { job.pane = job.pane === 'info' ? null : 'info'; };
           <div class="bw-inner"><div class="card bw-empty"><h2>{{ t('bwNoBrowserTitle') }}</h2><p>{{ t('bwNoBrowserText') }}</p><BookmarkHelp /></div></div>
         </div>
       </div>
-      <JobPane v-if="job.pane" @go="go" />
+      <JobPane v-if="job.pane === 'form' || (job.pane && !fail)" @go="go" />
       <div v-if="job.toast || (job.error && !job.pane)" class="bw-toast" :role="job.error ? 'alert' : 'status'">
         <span>{{ job.error || t(job.toast === 'saved' ? 'bwSavedToast' : 'bwTakenToast') }}</span>
         <a v-if="job.toast === 'taken' && !job.error" class="link" href="#/radar">{{ t('bwOpenIt') }}</a>
