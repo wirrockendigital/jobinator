@@ -1,5 +1,5 @@
 // The desktop app: the Jobinator server in a utility process and one window on it.
-import { app, BrowserWindow, dialog, shell, utilityProcess } from 'electron';
+import { app, BrowserWindow, dialog, session, shell, utilityProcess } from 'electron';
 import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -39,12 +39,38 @@ function start() {
   });
 }
 
+// The built-in browser (#/browser) shows outside pages in a <webview>, in a partition of their own.
+// They must not reach the Jobinator server or the home network: this computer, private and link-local addresses are refused.
+// shortcut: checks the address as written, not where a name resolves to (DNS rebinding); a resolver check would close that.
+const WEB = /^https?:/i;
+function local(url) {
+  const host = (URL.parse(url)?.hostname ?? '').replace(/^\[|\]$/g, '').toLowerCase();
+  return host === 'localhost' || /\.(localhost|local)$/.test(host) || /^(0|10|127)\.|^169\.254\.|^192\.168\.|^172\.(1[6-9]|2\d|3[01])\./.test(host)
+    || (host.includes(':') && /^(::1?$|f[cd]|fe[89ab]|::ffff:)/.test(host));
+}
+function browsePartition() {
+  const browse = session.fromPartition('persist:browse');
+  browse.webRequest.onBeforeRequest((details, callback) => callback({ cancel: /^file:/i.test(details.url) || (/^(https?|wss?):/i.test(details.url) && local(details.url)) }));
+  browse.setPermissionRequestHandler((_, permission, callback) => callback(false)); // camera, microphone, location, notifications …
+  browse.setPermissionCheckHandler(() => false);
+}
+
 function open(origin, token) {
   const outside = (url) => /^https?:/i.test(url) && shell.openExternal(url);
   const inside = (url) => URL.parse(url)?.origin === origin;
   // plugins: the built-in PDF viewer, for application folders opened in their own window
   const webPreferences = { plugins: true };
+  browsePartition();
   app.on('web-contents-created', (_, contents) => {
+    // a page in the built-in browser: it stays in its webview, only http(s), new windows open in the same place
+    if (contents.getType() === 'webview') {
+      contents.setWindowOpenHandler(({ url }) => {
+        if (WEB.test(url)) contents.loadURL(url).catch(() => {});
+        return { action: 'deny' };
+      });
+      contents.on('will-navigate', (event) => { if (!WEB.test(event.url)) event.preventDefault(); });
+      return;
+    }
     contents.setWindowOpenHandler(({ url }) => {
       // the conversation cheat sheet: a small window that stays on top
       if (inside(url) && url.includes('#/cheatsheet/')) return { action: 'allow', overrideBrowserWindowOptions: { webPreferences, alwaysOnTop: true, width: 440, height: 760 } };
@@ -64,7 +90,14 @@ function open(origin, token) {
       else quitting = false;
     });
   });
-  win = new BrowserWindow({ width: 1280, height: 860, webPreferences });
+  // webviewTag: only the main window has the built-in browser
+  win = new BrowserWindow({ width: 1280, height: 860, webPreferences: { ...webPreferences, webviewTag: true } });
+  win.webContents.on('will-attach-webview', (event, prefs, params) => {
+    delete prefs.preload;
+    Object.assign(prefs, { nodeIntegration: false, contextIsolation: true, sandbox: true, webviewTag: false, plugins: false });
+    params.partition = 'persist:browse';
+    if (!WEB.test(params.src) || local(params.src)) event.preventDefault();
+  });
   win.loadURL(`${origin}/api/v1/auth/desktop?token=${token}`);
 }
 

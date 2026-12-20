@@ -5,6 +5,7 @@ import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
 import { api } from '../../api.js';
 import { me, cvUi } from './me.js';
 import { t } from '../../i18n.js';
+import { useGrip } from '../../grip.js';
 
 defineProps({ inline: Boolean });
 const view = ref(null); // { key, pages, template }
@@ -30,21 +31,7 @@ const retry = () => { fail.value = ''; view.value = null; load(); };
 let timer = 0;
 watch(() => JSON.stringify([me.profile, me.stations]), () => { clearTimeout(timer); timer = setTimeout(load, 600); });
 
-const width = ref(Number(localStorage.getItem('jb.cvPreviewWidth')) || 480);
-const clamp = (w) => Math.round(Math.min(innerWidth * 0.6, Math.max(320, w)));
-const keep = () => localStorage.setItem('jb.cvPreviewWidth', width.value);
-const grab = (e) => {
-  e.preventDefault(); // else a text selection starts and Chrome cancels the pointer
-  e.currentTarget.setPointerCapture(e.pointerId);
-};
-const drag = (e) => { if (e.currentTarget.hasPointerCapture(e.pointerId)) width.value = clamp(innerWidth - e.clientX); };
-const nudge = (e) => {
-  const d = { ArrowLeft: 40, ArrowRight: -40 }[e.key];
-  if (!d) return;
-  e.preventDefault();
-  width.value = clamp(width.value + d);
-  keep();
-};
+const { width, grab, drag, keep, nudge } = useGrip('jb.cvPreviewWidth', 480);
 function close() {
   if (cvUi.full) return (cvUi.full = false);
   cvUi.open = false;

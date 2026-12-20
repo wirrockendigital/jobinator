@@ -43,7 +43,7 @@ const NAV = {
   settings: ['settings'],
 };
 const PHONE = ['today', 'applications', 'profiles', 'me']; // bottom bar; everything else is under "more"
-const WIDE = ['pipeline', 'table', 'calendar', 'evidence', 'editor']; // boards and tables use the full width, every other page stands centred
+const WIDE = ['pipeline', 'table', 'calendar', 'evidence', 'editor', 'browser']; // boards and tables use the full width, every other page stands centred
 
 const hash = ref(location.hash);
 addEventListener('hashchange', (event) => {
@@ -97,10 +97,8 @@ const areas = computed(() => Object.entries(NAV).map(([id, order]) => {
 }).filter((a) => a.views.length));
 const sub = computed(() => areas.value.find((a) => a.id === current.value.area)?.views ?? []);
 const rest = computed(() => areas.value.filter((a) => !PHONE.includes(a.id)));
-const capture = computed(() => {
-  const view = ['browser', 'radar'].find((id) => views.value.some((v) => v.id === id));
-  return view ? `#/${view}${view === 'radar' ? '/add' : ''}` : '';
-});
+// "Stelle erfassen": the form for a link; opening a page is the browser's globe in the top bar
+const capture = computed(() => (views.value.some((v) => v.id === 'radar') ? '#/radar/add' : ''));
 </script>
 
 <template>
@@ -114,7 +112,7 @@ const capture = computed(() => {
         <i v-if="a.id === 'mail' && mails" class="no n" :aria-label="`${mails} ${t('mailsOpen')}`">{{ mails }}</i>
         <span>{{ t(`nav_${a.id}`) }}</span>
       </a>
-      <button type="button" class="more" :class="{ on: !PHONE.includes(current.area) }" popovertarget="more">
+      <button type="button" class="more" :class="{ on: !PHONE.includes(current.area) && current.area !== 'browser' }" popovertarget="more">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="ICONS.more" /></svg><i v-if="mails" class="no n" aria-hidden="true">{{ mails }}</i><span>{{ t('more') }}</span>
       </button>
     </nav>

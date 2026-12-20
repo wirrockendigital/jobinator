@@ -55,27 +55,6 @@ export function createBrowser(ws) {
     return connection;
   }
   return {
-    async capture(url) {
-      const browser = await connect();
-      const proxy = process.env.JOBINATOR_BROWSER_PROXY;
-      const context = await browser.newContext({
-        viewport: { width: 1280, height: 900 }, serviceWorkers: 'block',
-        ...(proxy && { proxy: { server: proxy } }),
-      });
-      try {
-        // Routes are an early check. The proxy checks the socket destination, including after redirects.
-        await context.route('**/*', async (route) => {
-          if (await publicUrl(route.request().url())) await route.continue();
-          else await route.abort();
-        });
-        await context.routeWebSocket(/.*/, (socket) => socket.close());
-        const page = await context.newPage();
-        page.setDefaultTimeout(20000);
-        await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 20000 });
-        await page.waitForLoadState('networkidle', { timeout: 3000 }).catch(() => {});
-        return await snapshot(page);
-      } finally { await context.close(); }
-    },
     // A visible session: one page the person sees and the AI drives. hooks: { open(host), guard(url, redirect) → boolean, count(url) → boolean, blocked() }.
     // guard runs for every navigation of the main page, count for scripted POSTs (xhr/fetch); blocked for a captcha or an HTTP 403/429.
     async session({ open, guard, count, blocked }) {

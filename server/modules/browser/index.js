@@ -1,7 +1,6 @@
-import { randomUUID } from 'node:crypto';
 import { Parser } from 'htmlparser2';
-import { getSettings, setSetting } from '../../records.js';
-import { createBrowser, publicUrl } from './playwright.js';
+import { setSetting } from '../../records.js';
+import { createBrowser } from './playwright.js';
 import { startBrowserProxy } from './proxy.js';
 import { portalOpen } from '../../portals.js';
 import { agentRoutes } from './agent.js';
@@ -40,22 +39,21 @@ function suggestion(result) {
     description: typeof job.description === 'string' ? plain(job.description).slice(0, 30000) : !found ? (result.text ?? '').slice(0, 30000) : '',
   };
 }
-// What /parse and the live page give back: the suggestion plus salary, date and whether a JobPosting was recognized.
+// What /parse and the live page give back: the suggestion plus salary, date, employment type (schema.org words like FULL_TIME) and whether a JobPosting was recognized.
 function parsePage(page) {
   const job = postings(page.jobPostings)[0];
   const suggested = suggestion(page);
   return { ...suggested, location: suggested.location.slice(0, 500), description: (suggested.description || page.text).slice(0, 20000),
-    salary: salary(job?.baseSalary), posted_at: string(job?.datePosted).slice(0, 50), found: Boolean(job) };
+    salary: salary(job?.baseSalary), posted_at: string(job?.datePosted).slice(0, 50), employment: [].concat(job?.employmentType ?? []).map(string).join(' ').slice(0, 100), found: Boolean(job) };
 }
 const SAVED = 'browser.saved', SAVED_MAX = 200;
 export async function routes(app, ctx) {
   const proxyPort = process.env.JOBINATOR_BROWSER_PROXY_PORT;
   if (proxyPort) await startBrowserProxy(app, Number(proxyPort), portalOpen(ctx.store));
   const browser = ctx.browser ?? (process.env.JOBINATOR_BROWSER_WS ? createBrowser(process.env.JOBINATOR_BROWSER_WS) : null);
-  const captures = new Map();
   agentRoutes(app, ctx, browser, suggestion, parsePage);
   if (!ctx.browser && browser) app.addHook('onClose', async () => browser.close());
-  // Data the person's own browser handed over (bookmarklet): same mapping as /open, nothing fetched, nothing stored.
+  // Data the person's own browser handed over (bookmarklet, Mac app): nothing fetched, nothing stored.
   app.post('/parse', { schema: { body: { type: 'object', required: ['url', 'title', 'text', 'jobPostings'], properties: {
     url: { type: 'string', maxLength: 4096 }, title: { type: 'string', maxLength: 500 }, text: { type: 'string', maxLength: 20000 }, jobPostings: { type: 'array', maxItems: 20 },
   } } } }, async (request) => parsePage(request.body));
@@ -75,28 +73,5 @@ export async function routes(app, ctx) {
   app.delete('/saved', { ...human, schema: { querystring: { type: 'object', required: ['url'], properties: { url: { type: 'string', maxLength: 4096 } } } } }, (request) => {
     setSetting(ctx.store, SAVED, JSON.stringify(saved().filter((e) => e.url !== request.query.url)));
     return { ok: true };
-  });
-  app.post('/open', { schema: { body: { type: 'object', required: ['url'], properties: { url: { type: 'string', maxLength: 4096 } } } } }, async (request, reply) => {
-    if (!await publicUrl(request.body.url)) return reply.code(400).send({ error: 'public_url_required' });
-    if (!browser) return reply.code(503).send({ error: 'browser_unavailable' });
-    let result;
-    try { result = await browser.capture(request.body.url); }
-    catch { return reply.code(503).send({ error: 'browser_unavailable' }); }
-    const capture_id = randomUUID();
-    captures.set(capture_id, result);
-    if (captures.size > 5) captures.delete(captures.keys().next().value);
-    return { capture_id, url: result.url, title: result.title, text: result.text, screenshot: `data:image/png;base64,${result.png.toString('base64')}`, suggestion: suggestion(result) };
-  });
-  app.post('/take', { config: { sessionOnly: true }, schema: { body: { type: 'object', required: ['capture_id', 'title', 'company_name', 'location'], properties: {
-    capture_id: { type: 'string' }, title: { type: 'string', minLength: 1, maxLength: 500 }, company_name: { type: 'string', maxLength: 500 }, location: { type: 'string', maxLength: 500 }, remote: { enum: ['', 'onsite', 'hybrid', 'remote'] }, description: { type: 'string', maxLength: 30000 },
-  } } } }, async (request, reply) => {
-    if (!getSettings(ctx.store, ctx.modules).modules.radar) return reply.code(409).send({ error: 'radar_disabled' });
-    const { capture_id, ...fields } = request.body;
-    const capture = captures.get(capture_id);
-    if (!capture) return reply.code(404).send({ error: 'capture_not_found' });
-    const file = ctx.files.put(capture.png, { name: 'snapshot.png', mime: 'image/png', kind: 'snapshot' });
-    ctx.bus.emit('job.found', { source: 'browser', source_ref: capture.url, url: capture.url, ...fields, remote: fields.remote || undefined, snapshot_file_id: file.id });
-    captures.delete(capture_id);
-    return { ok: true, snapshot_file_id: file.id };
   });
 }

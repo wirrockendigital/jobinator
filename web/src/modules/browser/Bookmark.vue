@@ -2,7 +2,7 @@
 import { onMounted, onUnmounted, reactive, ref } from 'vue';
 import { api } from '../../api.js';
 import { t } from '../../i18n.js';
-import Segmented from '../../Segmented.vue';
+import JobFields from './JobFields.vue';
 
 // "#/bookmark/?u=…&t=…": the fallback if the page cut the connection between the windows
 const props = defineProps({ arg: { type: String, default: '' } });
@@ -61,14 +61,8 @@ async function take() {
       <form v-else @submit.prevent="take">
         <p v-if="!received" role="status">{{ t('bookmarkFallback') }}</p>
         <p class="mut">{{ t('bookmarkCheck') }}</p>
-        <label>{{ t('browserTitle') }} <input v-model="form.title" required pattern=".*\S.*" maxlength="500" /></label>
-        <label>{{ t('browserCompany') }} <input v-model="form.company_name" maxlength="500" /></label>
-        <label>{{ t('browserLocation') }} <input v-model="form.location" maxlength="500" /></label>
-        <Segmented v-model="form.remote" :label="t('browserRemote')" :options="[{ value: '', label: t('browserUnspecified') }, { value: 'onsite', label: t('browserOnsite') }, { value: 'hybrid', label: 'Hybrid' }, { value: 'remote', label: 'Remote' }]" />
-        <label>{{ t('bookmarkSalary') }} <input v-model="form.salary" maxlength="500" /></label>
-        <label>{{ t('bookmarkDate') }} <input v-model="form.posted_at" maxlength="50" /></label>
-        <label>{{ t('browserDescription') }} <textarea v-model="form.description" maxlength="20000" rows="12" /></label>
-        <label>{{ t('browserAddress') }} <input v-model="form.url" type="url" /></label>
+        <JobFields :form="form" more />
+        <div class="field"><label for="bm-url">{{ t('browserAddress') }}</label><input id="bm-url" v-model="form.url" type="url" /></div>
         <p v-if="error" role="alert">{{ error }}</p>
         <button class="p" :disabled="busy">{{ t('bookmarkTake') }}</button>
       </form>

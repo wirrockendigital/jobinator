@@ -1,45 +1,15 @@
 <script setup>
-import { ref, onMounted, onUnmounted } from 'vue';
+import { ref } from 'vue';
 import { api } from '../../api.js';
 import { t } from '../../i18n.js';
+import { useRemote } from './remote.js';
 
 const props = defineProps({ sessionId: { type: String, required: true }, purpose: { type: String, default: 'jobs' } });
 const emit = defineEmits(['close']);
 const base = `/browser/sessions/${props.sessionId}`;
-const KEYS = ['Enter', 'Tab', 'Backspace', 'Escape', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'PageUp', 'PageDown', 'Home', 'End'];
-const view = ref({ mode: 'agent', message: '', log: [], found: [], url: '', title: '' });
-const tick = ref(0); // the picture is loaded again with every tick
-const gone = ref(false);
+const { view, gone, refresh, send, click, wheel, keydown, frame } = useRemote(() => props.sessionId);
 const hinting = ref(false), hint = ref('');
 const message = ref('');
-const img = ref(null);
-let timer, busy = false, typed = '', typeTimer;
-
-async function refresh() {
-  if (busy || document.hidden || gone.value) return;
-  busy = true;
-  try { view.value = await api(base); tick.value++; }
-  catch (e) { if (e.status === 404) gone.value = true; }
-  finally { busy = false; }
-}
-onMounted(() => { refresh(); timer = setInterval(refresh, 700); });
-onUnmounted(() => { // closing the pane ends the session: there is no way back to it
-  clearInterval(timer);
-  api(base, { method: 'DELETE' }).catch(() => {});
-});
-
-const send = (body) => api(`${base}/input`, { method: 'POST', body }).then(refresh).catch(() => {});
-function click(event) {
-  const r = img.value.getBoundingClientRect();
-  send({ type: 'click', x: Math.round((event.clientX - r.left) * 1280 / r.width), y: Math.round((event.clientY - r.top) * 800 / r.height) });
-}
-const wheel = (event) => send({ type: 'scroll', dy: Math.max(-5000, Math.min(5000, Math.round(event.deltaY))) });
-function flush() { const text = typed; typed = ''; if (text) send({ type: 'type', text }); }
-function keydown(event) {
-  if (event.ctrlKey || event.metaKey || event.altKey || (event.key === 'Tab' && event.shiftKey)) return; // Shift+Tab leaves the picture
-  if (KEYS.includes(event.key)) { event.preventDefault(); flush(); send({ type: 'key', key: event.key }); } // preventDefault: Escape must not close the pane
-  else if (event.key.length === 1) { event.preventDefault(); typed += event.key; clearTimeout(typeTimer); typeTimer = setTimeout(flush, 300); }
-}
 
 async function act(path, body, ok) {
   message.value = '';
@@ -61,7 +31,7 @@ async function close() { await api(base, { method: 'DELETE' }).catch(() => {}); 
     <p class="state"><span class="tag" :class="{ w: ['waiting', 'error'].includes(view.mode) }">{{ t(`agentMode_${view.mode}`) }}</span> {{ view.message }}</p>
     <p class="mut url" :title="view.url">{{ view.title }} {{ view.url }}</p>
     <p v-if="gone" role="alert">{{ t('agentGone') }}</p>
-    <img v-else ref="img" class="shot" tabindex="0" :src="`/api/v1${base}/frame?t=${tick}`" :alt="t('agentShot')"
+    <img v-else class="shot" tabindex="0" :src="frame()" :alt="t('agentShot')"
       @click="click" @wheel.prevent="wheel" @keydown="keydown" />
     <p class="mut">{{ t('agentKeys') }}</p>
     <p v-if="message" role="status">{{ message }}</p>

@@ -3,6 +3,7 @@
 import { ref, computed, nextTick, onMounted, onUnmounted, useTemplateRef, watch } from 'vue';
 import { api, ui } from './api.js';
 import { t, fmt } from './i18n.js';
+import { modulesOn } from './settings.js';
 
 const props = defineProps({ capture: { type: String, default: '' } }); // hash of the page that captures a job
 const query = ref('');
@@ -179,5 +180,8 @@ onUnmounted(() => { removeEventListener('keydown', slash); removeEventListener('
     </div>
     <a v-if="props.capture" class="btn capture" :href="props.capture">{{ t('captureJob') }}</a>
     <button type="button" @click="ui.newApplication = true">＋ {{ t('newApplication') }}</button>
+    <a v-if="modulesOn?.includes('browser')" class="globe" :class="{ on: hash.startsWith('#/browser') }" href="#/browser" :aria-current="hash.startsWith('#/browser') ? 'page' : undefined" :aria-label="t('browser')" :title="t('bwGlobe')">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18" /></svg>
+    </a>
   </header>
 </template>
