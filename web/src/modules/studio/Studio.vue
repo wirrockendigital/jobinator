@@ -1,7 +1,8 @@
 <script setup>
 import { ref, reactive, computed, onMounted } from 'vue';
 import { api } from '../../api.js';
-import { t, fmt, size, plural, openFields } from '../../i18n.js';
+import { t, fmt, size, plural, openFields, fieldName } from '../../i18n.js';
+import FieldWarning from './FieldWarning.vue';
 const toSend = () => document.getElementById('senden')?.scrollIntoView({ behavior: 'smooth' });
 import { vReveal } from '../../reveal.js';
 import Segmented from '../../Segmented.vue';
@@ -86,12 +87,14 @@ const suggest = () => run('suggest', async () => {
 const checks = computed(() => {
   const doc = (type) => state.value.documents.find((d) => d.doc_type === type)?.current;
   const latest = state.value.mappen[0];
-  const open = [doc('anschreiben'), doc('lebenslauf'), latest].some((x) => x?.missing.length);
+  const open = openFields([doc('anschreiben'), doc('lebenslauf'), latest].flatMap((x) => x?.missing ?? []));
   return [
     { ok: !!doc('anschreiben'), label: 's_letter' }, { ok: !!doc('lebenslauf'), label: 's_cv' },
-    { ok: !open, label: 's_noOpen' }, { ok: !!latest, label: 's_built' }, { ok: !!latest?.final && !latest.missing.length, label: 's_final' },
+    { ok: !open.length, label: 's_noOpen', why: open.length ? `${open.length > 6 ? plural(open.length, t('fieldEmpty'), t('fieldsEmpty')) : open.map(fieldName).join(', ')} – ${t(open.length === 1 ? 'fieldGone' : 'fieldsGone')}` : '' },
+    { ok: !!latest, label: 's_built' }, { ok: !!latest?.final, label: 's_final' },
   ];
 });
+const warnAgain = (name) => run('quiet', () => api('/studio/quiet-fields', { method: 'PUT', body: { names: [name], quiet: false } }));
 const build = () => run('mappe', () => api(`${base.value}/mappe`, { method: 'POST' }));
 function corner(name) {
   sign.corner = name;
@@ -120,7 +123,7 @@ const stamp = (m) => `${fmt(m.created_at)} ${m.created_at.slice(11, 16)} · ${pl
     <h1 v-if="!embedded"><a :href="`#/application/${app.id}`">{{ app.company_name }}<template v-if="app.job_title"> · {{ app.job_title }}</template></a> · Studio</h1>
 
     <ul class="checks" :aria-label="t('checklist')">
-      <li v-for="c in checks" :key="c.label" :class="{ bad: !c.ok }"><span aria-hidden="true">{{ c.ok ? '✓' : '⚠' }}</span><span class="grow">{{ t(c.label) }}</span><span class="sr">: {{ t(c.ok ? 'checkOk' : 'checkOpen') }}</span></li>
+      <li v-for="c in checks" :key="c.label" :class="{ bad: !c.ok }"><span aria-hidden="true">{{ c.ok ? '✓' : '⚠' }}</span><span class="grow">{{ t(c.label) }}<span v-if="c.why" class="mut"> · {{ c.why }}</span></span><span class="sr">: {{ t(c.ok ? 'checkOk' : 'checkOpen') }}</span></li>
     </ul>
 
       <h3>{{ t('documents') }}</h3>
@@ -137,10 +140,7 @@ const stamp = (m) => `${fmt(m.created_at)} ${m.created_at.slice(11, 16)} · ${pl
           <button v-else-if="d.doc_type === 'lebenslauf'" class="main" :disabled="!!busy" @click="fill(d)">{{ busy === `fill ${d.doc_type}` ? '…' : t('fill') }}</button>
           <button v-else class="main" :disabled="!!busy" :data-focus="d.doc_type === 'anschreiben' ? 'unterlagen' : undefined" @click="draft(d)">{{ busy === `draft ${d.doc_type}` ? t('drafting') : t('draft') }}</button>
         </div>
-        <div v-if="d.current?.missing.length" class="mut fields">
-          {{ openFields(d.current.missing).length }} {{ t('fieldsOpen') }} – <a href="#/me/person">{{ t('fieldsFill') }}</a>. {{ t('placeholderHint') }}
-          <details class="adv"><summary>{{ t('fieldsList') }}</summary>{{ openFields(d.current.missing).join(', ') }}</details>
-        </div>
+        <FieldWarning v-if="d.current?.missing.length" :label="t(d.doc_type)" :fields="d.current.missing" @changed="load" />
         <details class="adv">
           <summary :aria-label="`${t('more')}: ${t(d.doc_type)}`">⋯ {{ t('more') }}</summary>
           <Picker v-model="chosen[d.doc_type]" :label="t('template')" :options="templatesFor(d.doc_type)" :disabled="!!busy" />
@@ -166,6 +166,10 @@ const stamp = (m) => `${fmt(m.created_at)} ${m.created_at.slice(11, 16)} · ${pl
           </template>
         </details>
       </section>
+
+      <p v-if="state.quiet.length" class="mut off">{{ t('warningsOff') }}:
+        <span v-for="n in state.quiet" :key="n" class="nowrap">{{ fieldName(n) }} <button class="link" :disabled="!!busy" :aria-label="`${t('warnAgain')}: ${fieldName(n)}`" @click="warnAgain(n)">{{ t('warnAgain') }}</button> </span>
+      </p>
 
       <h3>1. {{ t('attachments') }}</h3>
       <div class="row">
@@ -238,8 +242,7 @@ const stamp = (m) => `${fmt(m.created_at)} ${m.created_at.slice(11, 16)} · ${pl
             </div>
           </form>
           <p>
-            <button :disabled="!!busy || !!m.missing.length" data-focus="final" @click="finalize(m)">{{ t('makeFinal') }}</button>
-            <span v-if="m.missing.length" class="mut"> {{ t('finalBlocked') }}</span>
+            <button :disabled="!!busy" data-focus="final" @click="finalize(m)">{{ t('makeFinal') }}</button>
           </p>
         </template>
       </component>
@@ -259,7 +262,7 @@ const stamp = (m) => `${fmt(m.created_at)} ${m.created_at.slice(11, 16)} · ${pl
 .head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .main { margin-left: auto; }
 .doc .adv { margin: 8px 0 0; }
-.fields { hyphens: none; }
+.off { display: flex; flex-wrap: wrap; gap: 4px 16px; }
 .onward { display: flex; justify-content: flex-end; }
 .signature { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; margin: 8px 0; }
 .sheet { position: relative; width: 180px; aspect-ratio: 210 / 297; background: #fff; color: #333; border: 1px solid var(--line); border-radius: 4px; cursor: crosshair; overflow: hidden; }

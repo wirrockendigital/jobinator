@@ -192,12 +192,11 @@ function chosenPhoto(store, list) {
   return list.find((f) => f.id === id) ?? list[0];
 }
 
+/** cvValues() as this template takes them: a Sand CV added before it had {{Firma_1}} keeps the first company in its title line. */
+export const cvFor = (zip, values) => (docx.placeholders(zip).includes('Firma_1') ? values : { ...values, Position_1: at(values.Position_1, values.Firma_1) });
+
 /** Fills an opened CV template with cvValues(), without gaps. */
-export function fillCv(zip, values) {
-  // a Sand CV added before it had {{Firma_1}}: the first job keeps its company in its title line
-  const old = !docx.placeholders(zip).includes('Firma_1');
-  return docx.fillCompact(zip, old ? { ...values, Position_1: at(values.Position_1, values.Firma_1) } : values);
-}
+export const fillCv = (zip, values) => docx.fillCompact(zip, cvFor(zip, values));
 
 export function defaultPhoto({ store, files }) {
   const photo = chosenPhoto(store, files.list('photo'));

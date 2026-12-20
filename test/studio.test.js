@@ -52,7 +52,7 @@ test('documents: fill from template, photo swap, missing flagged, versions and r
 
   const cv = await call('POST', `${base}/documents`, { doc_type: 'lebenslauf' });
   assert.equal(cv.status, 201);
-  assert.ok(cv.body.missing.includes('Aufgabe'));
+  assert.ok(!cv.body.missing.includes('Aufgabe'), 'unused station places are no open fields');
   const cvZip = docx.open((await raw('GET', `/api/v1/files/${cv.body.file_id}`)).bytes);
   assert.deepEqual(Buffer.from(cvZip['word/media/jobinator-foto.jpeg']), photoJpeg, 'photo swapped in');
   assert.match(strFromU8(cvZip['word/_rels/document.xml.rels']), /Target="media\/jobinator-foto\.jpeg"/);
@@ -68,7 +68,10 @@ test('documents: fill from template, photo swap, missing flagged, versions and r
   const footer = xmlOf((await raw('GET', `/api/v1/files/${letter.file_id}`)).bytes, 'word/footer1.xml');
   assert.ok(footer.includes('Erika Musterfrau') && footer.includes('Lebenslauf'));
   const text = (await call('GET', `/api/v1/studio/documents/${letter.id}/text`)).body.text;
-  assert.ok(text.includes('Erika Musterfrau') && text.includes('{{Einstieg}}'), 'the letter as text, open fields visible');
+  assert.ok(text.includes('Erika Musterfrau') && !text.includes('{{'), 'the letter as text to hand over');
+  const handed = await raw('GET', `/api/v1/studio/documents/${letter.id}/docx`);
+  assert.ok(!docx.docxText(handed.bytes).includes('{{') && docx.docxText(handed.bytes).includes('Erika Musterfrau'));
+  assert.ok(docx.docxText((await raw('GET', `/api/v1/files/${letter.file_id}`)).bytes).includes('{{Einstieg}}'), 'the stored document keeps them');
   assert.equal((await call('GET', '/api/v1/studio/documents/nope/text')).status, 404);
 
   const state = (await call('GET', `${base}`)).body;
@@ -262,15 +265,52 @@ test('AI draft for an unsolicited application uses company information without a
   assert.doesNotMatch(ai.requests[0].prompt, /STELLENANZEIGE/);
 });
 
-test('a folder with open placeholders cannot be made final; file names lose accents and tags', async (t) => {
-  const { call, base } = await setup(t);
-  assert.equal((await call('POST', `${base}/documents`, { doc_type: 'lebenslauf' })).body.missing.includes('Aufgabe'), true);
+test('empty fields warn but never block: the folder is built without them; warnings can be switched off', async (t) => {
+  const { call, raw, base } = await setup(t);
+  const letter = (await call('POST', `${base}/documents`, { doc_type: 'anschreiben' })).body;
+  assert.ok(letter.missing.includes('Einstieg'));
   const mappe = (await call('POST', `${base}/mappe`)).body;
-  assert.ok(mappe.missing.length);
-  const final = await call('POST', `/api/v1/studio/mappen/${mappe.id}/final`);
-  assert.equal(final.status, 409);
-  assert.equal(final.body.message, 'folder has open fields');
+  assert.ok(mappe.missing.includes('Einstieg'));
+  const pdf = await pdfText((await raw('GET', `/api/v1/studio/mappen/${mappe.id}/pdf`)).bytes);
+  assert.ok(pdf.includes('Erika Musterfrau') && !pdf.includes('{{'), 'no placeholders in the PDF');
+
+  const key = (await call('POST', '/api/v1/keys', { name: 'agent' })).body.key;
+  const agent = await raw('PUT', '/api/v1/studio/quiet-fields', { names: ['Einstieg'], quiet: true }, { authorization: `Bearer ${key}` });
+  assert.equal(agent.status, 403);
+
+  await call('PUT', '/api/v1/studio/quiet-fields', { names: ['einstieg'], quiet: true });
+  let state = (await call('GET', base)).body;
+  assert.deepEqual(state.quiet, ['einstieg']);
+  assert.ok(!state.mappen[0].missing.includes('Einstieg') && state.mappen[0].missing.includes('Beispiel'));
+  assert.ok(!state.documents[0].current.missing.includes('Einstieg'));
+  await call('PUT', '/api/v1/studio/quiet-fields', { names: ['Einstieg'], quiet: false });
+  state = (await call('GET', base)).body;
+  assert.ok(state.quiet.length === 0 && state.mappen[0].missing.includes('Einstieg'));
+
+  assert.equal((await call('POST', `/api/v1/studio/mappen/${mappe.id}/final`)).status, 200);
   assert.equal(clean('Zoë <b>Ñandú</b> Müller GmbH'), 'Zoe_Nandu_Mueller_GmbH');
+});
+
+test('a CV in an application gets the stations; hidden ones stay out, profile fields still warn', async (t) => {
+  const { call, raw, base } = await setup(t);
+  const add = async (station) => assert.equal((await call('POST', '/api/v1/stimme/stations', station)).status, 201);
+  await add({ kind: 'job', company: 'Muster Solar GmbH', role: 'Monteurin', start: '2018-03', tasks: 'Anlagen gewartet' });
+  await add({ kind: 'job', company: 'Geheim GmbH', role: 'Aushilfe', start: '2016-01', end: '2017-01', hidden: true });
+  const cv = (await call('POST', `${base}/documents`, { doc_type: 'lebenslauf' })).body;
+  const text = docx.docxText((await raw('GET', `/api/v1/files/${cv.file_id}`)).bytes);
+  assert.ok(text.includes('Monteurin') && text.includes('Anlagen gewartet') && !text.includes('Geheim'));
+  assert.ok(cv.missing.length < 6 && !cv.missing.some((n) => /_\d/.test(n)), cv.missing.join());
+  const out = (await call('GET', `/api/v1/studio/documents/${cv.id}/text`)).body.text;
+  assert.ok(out.includes('Monteurin') && !out.includes('{{'));
+});
+
+test('PDF of a filled document: empty lines and joining words go, hand-written text stays', () => {
+  const p = (text) => `<w:p><w:r><w:t>${text}</w:t></w:r></w:p>`;
+  const zipOf = (...lines) => ({ 'word/document.xml': Buffer.from(`<w:document><w:body>${lines.map(p).join('')}</w:body></w:document>`) });
+  const template = zipOf('Geboren {{Geburtsdatum}} in {{Geburtsort}}', 'Familienstand: {{Familienstand}}', '{{Beispiel}}');
+  const doc = zipOf('Geboren 1.1.1990 in {{Geburtsort}}', 'Familienstand: {{Familienstand}}', 'Selbst geschrieben. {{Beispiel}}', 'Ende');
+  const out = docx.compactFilled(doc, template, { Geburtsdatum: '1.1.1990' });
+  assert.deepEqual([...strFromU8(out['word/document.xml']).matchAll(/<w:t[^>]*>([^<]*)<\/w:t>/g)].map((m) => m[1].trim()), ['Geboren 1.1.1990', 'Selbst geschrieben.', 'Ende']);
 });
 
 test('default template: set per document type, flagged in the list, used for new documents; preview needs a known template', async (t) => {

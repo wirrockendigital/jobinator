@@ -8,7 +8,7 @@ import { createTable } from '../../db.js';
 import { httpError, setSetting, updateRecord } from '../../records.js';
 import * as docx from './docx.js';
 import * as pdf from './pdf.js';
-import { placeholders, profileForAi, visibleEntry, defaultPhoto, signaturePng, certNotePdf, cvValues, fillCv } from '../stimme/index.js';
+import { placeholders, profileForAi, visibleEntry, defaultPhoto, signaturePng, certNotePdf, cvValues, cvFor, fillCv } from '../stimme/index.js';
 import { certNote } from '../stimme/cv.js';
 import { macApps } from '../../wordcraft.js';
 
@@ -47,6 +47,18 @@ export function finalizeMappe(store, id, applicationId) {
   if (!mappe || (applicationId && mappe.application_id !== applicationId)) throw httpError(404, 'not found');
   return store.update('studio_mappen', id, { final: true });
 }
+
+// Places of a CV template that stations fill (or nothing does): unused ones just go, nobody can "fill them in the profile".
+const CV_SLOT = /^(?:(?:Zeitraum|Position|Firma|Zusatz|Station|Detail|Link|SCHWERPUNKT)_[\p{L}\d]+|Aufgabe|Abschluss|Schule|Station|Stationsort|Detail|Weiterbildung|Kompetenz|Sprache|Arbeitsweise|Kenntnis|Jahre)$/u;
+const QUIET = 'studio.quiet_fields'; // placeholders the person does not want to be warned about (synced)
+const quietFields = (store) => JSON.parse(store.list('settings', { key: QUIET })[0]?.value ?? '[]');
+/** The open placeholders worth a warning. */
+export function loudFields(store, names) {
+  const quiet = new Set(quietFields(store).map((n) => n.toLowerCase()));
+  return names.filter((n) => !quiet.has(n.toLowerCase()));
+}
+/** A folder built before empty fields were left out has "{{…}}" in its PDF. */
+export const staleFolder = (row) => JSON.parse(row.missing ?? '[]').length > 0 && !JSON.parse(row.parts).every((x) => x.compact);
 
 /**
  * The template a type gets when nothing else chose one: the one chosen for this type ("Für Fortgeschrittene"),
@@ -166,7 +178,7 @@ export function routes(app, ctx) {
   }
   function view(doc) {
     const zip = docx.open(files.read(doc.file_id));
-    return { ...doc, missing: docx.missing(zip), signed: Boolean(zip['word/media/jobinator-unterschrift.png']) };
+    return { ...doc, missing: loudFields(store, docx.missing(zip)), signed: Boolean(zip['word/media/jobinator-unterschrift.png']) };
   }
 
   function template(applicationId, docType, templateId) {
@@ -232,9 +244,18 @@ export function routes(app, ctx) {
     };
   }
 
+  // a CV also gets the stations, as the preview in "Ich"
+  const valuesFor = (application, docType, zip) => ({ ...(docType === 'lebenslauf' && zip && cvFor(zip, cvValues(store))), ...values(application) });
+
   function fill(application, tpl, extra = {}) {
     const zip = docx.open(files.read(tpl.file_id));
-    docx.fillText(zip, { ...values(application), ...extra });
+    const all = { ...valuesFor(application, tpl.doc_type, zip), ...extra };
+    if (tpl.doc_type === 'lebenslauf') {
+      // What the person can still fill stays visible (and warns); unused station places go, as in the preview.
+      // Without any job the first one stays, so that this is not silent.
+      for (const name of docx.placeholders(zip)) if (!all[name] && (!CV_SLOT.test(name) || (name === 'Position_1'))) all[name] = `{{${name}}}`;
+      docx.fillCompact(zip, all);
+    } else docx.fillText(zip, all);
     docx.setPhoto(zip, options(application.id).photo ? defaultPhoto(ctx) : null);
     return docx.save(zip);
   }
@@ -245,6 +266,16 @@ export function routes(app, ctx) {
       if (!Buffer.isBuffer(request.body) || !request.body.length) throw httpError(400, 'send the file as the request body');
       return request.body;
     };
+
+    scope.put('/quiet-fields', {
+      ...human,
+      schema: { tags, summary: 'Stop (quiet) or resume warning about empty placeholders. Humans only.', body: object({ names: { type: 'array', items: str(100), maxItems: 200 }, quiet: { type: 'boolean' } }, ['names', 'quiet']) },
+    }, (request) => {
+      const names = new Set(request.body.names.map((n) => n.toLowerCase()));
+      const next = [...quietFields(store).filter((n) => !names.has(n.toLowerCase())), ...(request.body.quiet ? request.body.names : [])];
+      setSetting(store, QUIET, JSON.stringify(next));
+      return { quiet: next };
+    });
 
     // ---------- templates
     scope.get('/templates', {
@@ -371,6 +402,7 @@ export function routes(app, ctx) {
           return { doc_type: t, current: all.length ? view(all.at(-1)) : null, versions: all };
         }),
         mappen: store.list('studio_mappen', { application_id: appId }).map(mappeView).reverse(),
+        quiet: quietFields(store),
       };
     });
 
@@ -424,8 +456,10 @@ export function routes(app, ctx) {
       const application = get('applications', request.params.id);
       const docType = request.body?.doc_type ?? 'anschreiben';
       const tpl = template(application.id, docType, request.body?.template_id);
-      const known = values(application);
-      const wanted = docx.missing(docx.open(files.read(tpl.file_id))).filter((n) => !known[n]);
+      const zip = docx.open(files.read(tpl.file_id));
+      const known = valuesFor(application, docType, zip);
+      // the AI never writes a CV's station places
+      const wanted = docx.missing(zip).filter((n) => !known[n] && !(docType === 'lebenslauf' && CV_SLOT.test(n)));
       let texts = {};
       if (wanted.length) {
         const profile = profileForAi(store);
@@ -493,7 +527,12 @@ export function routes(app, ctx) {
     });
 
     scope.get('/documents/:id/text', { schema: { tags, summary: 'The document as plain text, one line per paragraph (to copy into a portal)' } }, (request) =>
-      ({ text: docx.docxText(files.read(get('studio_documents', request.params.id).file_id)) }));
+      ({ text: docx.docxText(finished(get('studio_documents', request.params.id))) }));
+
+    scope.get('/documents/:id/docx', { ...human, schema: { tags, summary: 'The document as .docx to hand over: empty placeholders left out' } }, (request, reply) => {
+      const doc = get('studio_documents', request.params.id);
+      return reply.type(DOCX).header('content-disposition', `attachment; filename="${LABEL[doc.doc_type]}.docx"`).send(finished(doc));
+    });
 
     // ---------- attachments library
     scope.get('/attachments', { schema: { tags, summary: 'Attachments library' } }, () => store.list('studio_attachments').map(sample));
@@ -558,12 +597,18 @@ export function routes(app, ctx) {
     });
 
     // ---------- the folder (Mappe)
-    async function toPdf(doc) {
-      return pdf.docxToPdf(docx.save(docx.blankSignature(docx.open(files.read(doc.file_id)))));
+    // the document as it goes out: without {{…}}; the stored one keeps them
+    function finished(doc) {
+      const template = store.get('studio_templates', doc.template_id ?? '');
+      const templateZip = template && docx.open(files.read(template.file_id));
+      const zip = docx.blankSignature(docx.open(files.read(doc.file_id)));
+      docx.compactFilled(zip, templateZip, valuesFor(get('applications', doc.application_id), doc.doc_type, templateZip));
+      return docx.save(zip);
     }
+    const toPdf = (doc) => pdf.docxToPdf(finished(doc));
 
     function mappeView(m) {
-      return { ...m, parts: JSON.parse(m.parts), missing: JSON.parse(m.missing), too_large: Boolean(m.too_large), final: Boolean(m.final) };
+      return { ...m, parts: JSON.parse(m.parts), missing: loudFields(store, JSON.parse(m.missing)), too_large: Boolean(m.too_large), final: Boolean(m.final) };
     }
     const limitMb = () => Number(setting('studio.mappe_limit_mb') ?? 5);
 
@@ -599,13 +644,13 @@ export function routes(app, ctx) {
 
       const merged = await pdf.merge(parts.map((x) => x.bytes));
       const pages = await pdf.pageCount(merged);
-      const missing = JSON.stringify([...new Set(docs.flatMap((d) => view(d).missing))]);
+      const missing = JSON.stringify([...new Set(docs.flatMap((d) => docx.missing(docx.open(files.read(d.file_id)))))]); // all of them: warnings can be switched on again
       const who = clean(p.Name);
       const name = `Bewerbung${who ? `_${who}` : ''}_${clean(company?.name)}.pdf`;
       const row = store.tx(() => {
         const stored = parts.map((x, i) => {
           const partName = `${String(i + 1).padStart(2, '0')}_${clean(x.label)}${who ? `_${who}` : ''}.pdf`;
-          return { name: partName, file_id: files.put(x.bytes, { name: partName, mime: 'application/pdf', kind: 'mappe-part' }).id };
+          return { name: partName, file_id: files.put(x.bytes, { name: partName, mime: 'application/pdf', kind: 'mappe-part' }).id, compact: true };
         });
         const f = files.put(merged, { name, mime: 'application/pdf', kind: 'mappe' });
         return store.insert('studio_mappen', {
@@ -662,7 +707,7 @@ export function routes(app, ctx) {
 
     scope.post('/mappen/:id/final', { ...human, schema: { tags, summary: 'Freeze the folder: it cannot be changed or deleted afterwards' } }, (request) =>
       store.tx(() => {
-        if (mappe(request.params.id).missing.length) throw httpError(409, 'folder has open fields');
+        if (staleFolder(get('studio_mappen', request.params.id))) throw httpError(409, 'folder has open fields');
         const row = finalizeMappe(store, request.params.id);
         // forward only: never back from sent or later
         if (['new', 'interesting', 'in_progress'].includes(store.get('applications', row.application_id)?.status)) {

@@ -2,6 +2,7 @@
 import { computed, onMounted, ref, useTemplateRef } from 'vue';
 import { api } from '../../api.js';
 import { t, size, fmt, openFields } from '../../i18n.js';
+import FieldWarning from '../studio/FieldWarning.vue';
 import { vReveal } from '../../reveal.js';
 import Segmented from '../../Segmented.vue';
 
@@ -24,7 +25,7 @@ const canSend = computed(() => draft.value?.account?.has_password);
 const attached = computed(() => studio.value?.mappen.find((m) => m.id === draft.value.mappe?.id));
 const letter = computed(() => studio.value?.documents.find((d) => d.doc_type === 'anschreiben')?.current);
 const focus = (name) => form.value.elements[name].focus();
-const mappeWhy = (m) => (!m ? '' : !m.final ? t('checkMappeNotFinal') : m.missing.length ? t('checkMappeOpen').replace('{n}', m.missing.length) : '');
+const mappeWhy = (m) => (!m ? '' : !m.final ? t('checkMappeNotFinal') : m.missing.length ? t('checkMappeOpen').replace('{n}', openFields(m.missing).length) : '');
 const checks = computed(() => {
   const d = draft.value;
   return [
@@ -51,6 +52,15 @@ async function load() {
   }
 }
 onMounted(load);
+// a warning was switched off: only the warnings are read again, the typed mail stays
+async function reloadFields() {
+  try {
+    draft.value.mappe = (await api(`${path}/draft`)).mappe;
+    studio.value = await api(`/studio/applications/${props.applicationId}`).catch(() => null);
+  } catch {
+    error.value = 'mailDraftFailed';
+  }
+}
 
 async function submit(manual = false, viaPortal = false) {
   if (busy.value || !draft.value?.mappe) return;
@@ -144,12 +154,12 @@ async function setFollowUp() {
           <p v-if="!lines.length" class="mut">{{ t('portalNoProfile') }} <a href="#/me/person">{{ t('fieldsFill') }}</a></p>
           <p class="inline">
             <button v-if="letter" type="button" @click="copy('letter')">{{ copied === 'letter' ? `✓ ${t('copied')}` : t('portalLetterCopy') }}</button>
-            <a v-if="letter" class="btn" :href="`/api/v1/files/${letter.file_id}`" download>{{ t('portalLetter') }}</a>
+            <a v-if="letter" class="btn" :href="`/api/v1/studio/documents/${letter.id}/docx`" download>{{ t('portalLetter') }}</a>
             <a v-if="draft.mappe" class="btn" :href="`/api/v1/studio/mappen/${draft.mappe.id}/pdf`" :download="draft.mappe.name">{{ t('mailDownloadMappe') }}</a>
           </p>
           <p v-if="!draft.mappe" class="mut">{{ t('mailNoMappe') }} <a :href="step('unterlagen')">{{ t('s_unterlagen') }}</a></p>
-          <p v-if="draft.mappe?.missing.length" role="alert">{{ openFields(draft.mappe.missing).length }} {{ t('missingFields') }} <a :href="step('unterlagen')">{{ t('checkFix') }}</a></p>
-          <button type="button" :disabled="busy || !draft.mappe || !!draft.mappe.missing.length" @click="submit(false, true)">{{ t('portalMark') }}</button>
+          <FieldWarning v-if="draft.mappe?.missing.length" :label="t('folder')" :fields="draft.mappe.missing" @changed="reloadFields" />
+          <button type="button" :disabled="busy || !draft.mappe" @click="submit(false, true)">{{ t('portalMark') }}</button>
         </template>
         <template v-else>
         <ul class="checks" :aria-label="t('checklist')">
@@ -171,8 +181,8 @@ async function setFollowUp() {
           <p v-if="draft.mappe">📎 <a class="btn" :href="`/api/v1/studio/mappen/${draft.mappe.id}/pdf`" target="_blank">{{ draft.mappe.name }}</a>
             <span v-if="attached" class="mut"> {{ size(attached.size) }}</span></p>
           <p v-else class="mut">{{ t('mailNoMappe') }} <a :href="step('unterlagen')">{{ t('s_unterlagen') }}</a></p>
-          <p v-if="draft.mappe?.missing.length" role="alert">{{ openFields(draft.mappe.missing).length }} {{ t('missingFields') }} <a :href="step('unterlagen')">{{ t('checkFix') }}</a></p>
-          <button :disabled="busy || !canSend || !draft.mappe || !!draft.mappe.missing.length">
+          <FieldWarning v-if="draft.mappe?.missing.length" :label="t('folder')" :fields="draft.mappe.missing" @changed="reloadFields" />
+          <button :disabled="busy || !canSend || !draft.mappe">
             {{ t(draft.already_sent ? 'mailSendAgain' : 'mailSendNow') }}
           </button>
         </form>

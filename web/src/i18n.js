@@ -163,7 +163,7 @@ const WORDS = {
   already_sent: ['Die Bewerbung wurde bereits gesendet.', 'This application has already been sent.'],
   mail_sending: ['Für diese Bewerbung läuft bereits ein Versand.', 'This application is already being sent.'],
   mail_password_missing: ['Für das Mailkonto fehlt ein Passwort.', 'The mail account needs a password.'],
-  mail_mappe_incomplete: ['In der Mappe sind noch Platzhalter offen.', 'The PDF still contains unfilled placeholders.'],
+  mail_mappe_incomplete: ['Diese Mappe ist älter und enthält noch Platzhalter. Erstelle sie neu.', 'This folder is older and still contains placeholders. Build it again.'],
   smtp_failed: ['Der SMTP-Versand ist fehlgeschlagen. Prüfe Server, Port und App-Passwort.', 'SMTP sending failed. Check the server, port, and app password.'],
   imap_append_failed: ['Die Mail wurde gesendet. Die Kopie konnte im Gesendet-Ordner nicht abgelegt werden.', 'The email was sent. The copy could not be saved in the Sent folder.'],
   mail_out: ['Bewerbung per E-Mail gesendet', 'Application sent by email'],
@@ -189,7 +189,7 @@ const WORDS = {
   templateHint: ['Word-Datei (.docx) mit Platzhaltern wie {{Name}}, {{Stelle}}, {{Anlagen}}, {{Unterschrift}}; ein Bild namens {{Foto}} wird gegen das Bewerbungsfoto getauscht.', 'Word file (.docx) with placeholders such as {{Name}}, {{Stelle}}, {{Anlagen}}, {{Unterschrift}}; a picture named {{Foto}} is swapped for the photo.'],
   attachmentHint: ['PDFs oder Bilder (PNG, JPEG; werden zu PDF). Mehrere auf einmal möglich. Bei Zertifikaten liest die App Titel, Anbieter, Datum und Dauer aus der PDF; bitte prüfen.', 'PDFs or pictures (PNG, JPEG; they become PDF). Several at once. For certificates the app reads title, provider, date and duration from the PDF; please check.'],
   tags: ['Stichworte', 'Tags'], provider: ['Anbieter', 'Provider'], duration: ['Dauer', 'Duration'], documents: ['Dokumente', 'Documents'],
-  signed: ['unterschrieben', 'signed'], missing: ['offen', 'missing'], missingHint: ['Noch nicht gefüllt (Versand gesperrt):', 'Not filled yet (sending blocked):'],
+  signed: ['unterschrieben', 'signed'], missing: ['leer', 'empty'],
   template: ['Vorlage', 'Template'], fill: ['Aus Vorlage füllen', 'Fill from template'], draft: ['Entwurf erstellen (KI)', 'Write draft (AI)'],
   insertSignature: ['Unterschrift einfügen', 'Insert signature'], saveAsTemplate: ['Als Vorlage speichern', 'Save as template'], templateName: ['Name der Vorlage', 'Template name'],
   versions: ['Versionen', 'Versions'], restore: ['Wiederherstellen', 'Restore'],
@@ -422,11 +422,13 @@ proofsHint: ['Die KI darf nur behaupten, was im Profil oder hier steht.', 'The A
   davInvalidUrl: ['Die Adresse ist ungültig. Sie beginnt mit https:// und enthält keinen Benutzer.', 'The address is not valid. It starts with https:// and contains no user.'],
   davNotConfigured: ['Bitte zuerst Adresse, Benutzer und Passwort speichern.', 'Save address, user and password first.'], davFailed: ['Die Übertragung ist fehlgeschlagen.', 'Sending failed.'],
   appointmentNeedsDate: ['Ein Termin braucht ein Datum.', 'An appointment needs a date.'],
-  checkMappeOpen: ['Mappe final, aber {n} Felder offen', 'Folder final, but {n} fields open'], checkMappeNotFinal: ['noch nicht final', 'not final yet'],
-  sentOn: ['Gesendet am', 'Sent on'], sentTo: ['an', 'to'], followUpOn: ['Wiedervorlage am', 'Follow-up on'], missingFields: ['Felder offen.', 'fields open.'],
-  fieldsOpen: ['Felder offen', 'fields open'], fieldsFill: ['im Profil ergänzen', 'fill in the profile'], fieldsList: ['Welche?', 'Which ones?'],
-  placeholderHint: ['Platzhalter sind Stellen in der Vorlage, die aus deinem Profil gefüllt werden.', 'Placeholders are spots in the template that get filled from your profile.'],
-  drafting: ['Entwurf wird erstellt …', 'Writing the draft …'], finalBlocked: ['Erst die offenen Felder füllen, dann die Mappe neu erstellen.', 'Fill the open fields first, then build the folder again.'],
+  checkMappeOpen: ['Mappe final, leere Felder: {n}', 'Folder final, empty fields: {n}'], checkMappeNotFinal: ['noch nicht final', 'not final yet'],
+  sentOn: ['Gesendet am', 'Sent on'], sentTo: ['an', 'to'], followUpOn: ['Wiedervorlage am', 'Follow-up on'],
+  fieldEmpty: ['Feld leer', 'field empty'], fieldsEmpty: ['Felder leer', 'fields empty'], fieldsFill: ['Im Profil ergänzen', 'Fill in the profile'],
+  fieldGone: ['Es fehlt in der Mappe.', 'It is left out of the PDF.'], fieldsGone: ['Sie fehlen in der Mappe.', 'They are left out of the PDF.'],
+  warnOff: ['Nicht mehr warnen', 'Stop warning'], warnOffSingle: ['Nur einzelne abschalten', 'Switch off single ones'],
+  warningsOff: ['Abgeschaltete Warnungen', 'Warnings switched off'], warnAgain: ['wieder warnen', 'warn again'],
+  drafting: ['Entwurf wird erstellt …', 'Writing the draft …'],
   download: ['Herunterladen (.docx)', 'Download (.docx)'], mtNoneLink: ['Zur Stelle', 'Go to the job'], mtDate: ['Datum und Uhrzeit', 'Date and time'],
   mailAlreadySaved: ['Diese Mail ist schon gespeichert.', 'This mail is already saved.'],
   // 11c
@@ -732,7 +734,7 @@ proofsHint: ['Die KI darf nur behaupten, was im Profil oder hier steht.', 'The A
   // 11d
   of: ['von', 'of'], fit: ['Passt', 'Fit'], switchApplication: ['Bewerbung wechseln', 'Switch application'], backTo: ['zurück zu', 'back to'], closeIt: ['Schließen', 'Close'],
   needsYou: ['Braucht dich', 'Needs you'], recentApps: ['Zuletzt', 'Recent'], allActive: ['Alle aktiven', 'All active'],
-  s_letter: ['Anschreiben da', 'Cover letter there'], s_cv: ['Lebenslauf da', 'CV there'], s_noOpen: ['Keine offenen Felder', 'No open fields'], s_built: ['Mappe gebaut', 'Folder built'], s_final: ['Mappe final', 'Folder final'],
+  s_letter: ['Anschreiben da', 'Cover letter there'], s_cv: ['Lebenslauf da', 'CV there'], s_noOpen: ['Keine leeren Felder', 'No empty fields'], s_built: ['Mappe gebaut', 'Folder built'], s_final: ['Mappe final', 'Folder final'],
   n_final: ['Mappe final machen', 'Make the folder final'],
   sendWay: ['Weg des Sendens', 'Way of sending'], wayMail: ['Per Mail senden', 'Send by email'], wayPortal: ['Über ein Portal', 'Via a portal'],
   portalTitle: ['Über ein Portal bewerben', 'Apply via a portal'], portalHint: ['Bewirb dich im Portal selbst. Hier findest du alles zum Kopieren.', 'Apply in the portal yourself. Everything to copy is here.'],
@@ -963,6 +965,7 @@ export const size = (bytes) => fileSize(bytes, locale()); // "12 KB", "1,4 MB"
 // plural(1, 'Seite', 'Seiten') → "1 Seite"
 // placeholder names for people: one spelling, no braces, each once
 export const openFields = (names) => [...new Set(names.map((n) => n.slice(0, 1).toUpperCase() + n.slice(1).toLowerCase()))];
+export const fieldName = (name) => name.replaceAll('_', ' ');
 export const plural = (n, one, many) => `${n.toLocaleString(locale())} ${n === 1 ? one : many}`;
 export const eventText = (e) => {
   if (e.type === 'status') return e.from_status ? `${t(e.from_status)} → ${t(e.to_status)}` : `${t('createdAs')} ${t(e.to_status)}`;

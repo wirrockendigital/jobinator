@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import MailComposer from 'nodemailer/lib/mail-composer';
 import { createRecord, getSettings, httpError, updateRecord } from '../../records.js';
 import { createSecrets } from '../../secrets.js';
-import { finalizeMappe } from '../studio/index.js';
+import { finalizeMappe, loudFields, staleFolder } from '../studio/index.js';
 import { accountPassword, mailOf } from './connect.js';
 
 const ACCOUNTS = 'postfach_accounts';
@@ -156,7 +156,7 @@ export function sendRoutes(app, ctx) {
     return {
       to: contact?.email.trim() ?? '', subject: job ? `Bewerbung als ${job.title}` : 'Bewerbung', text: '',
       account: account ? accountView(account) : null,
-      mappe: file ? { id: mappe.id, file_id: file.id, name: file.name, final: Boolean(mappe.final), missing: JSON.parse(mappe.missing ?? '[]') } : null,
+      mappe: file ? { id: mappe.id, file_id: file.id, name: file.name, final: Boolean(mappe.final), missing: loudFields(store, JSON.parse(mappe.missing ?? '[]')) } : null,
       already_sent: alreadySent(application.id),
       sent: store.list(MAILS, { application_id: application.id, direction: 'out' }).filter((m) => SENT.has(m.source)).at(-1) ?? null,
     };
@@ -184,7 +184,7 @@ export function sendRoutes(app, ctx) {
     const account = get(ACCOUNTS, account_id);
     if (!account.password_sealed) return reply.code(409).send({ error: 'mail_password_missing' });
     const mappe = applicationMappe(mappe_id, id);
-    if (JSON.parse(mappe.missing ?? '[]').length) return reply.code(409).send({ error: 'mail_mappe_incomplete' });
+    if (staleFolder(mappe)) return reply.code(409).send({ error: 'mail_mappe_incomplete' });
     const attachment = { filename: files.meta(mappe.file_id)?.name, content: files.read(mappe.file_id), contentType: 'application/pdf' };
     finalizeMappe(store, mappe.id, id);
 
