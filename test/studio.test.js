@@ -52,7 +52,7 @@ test('documents: fill from template, photo swap, missing flagged, versions and r
 
   const cv = await call('POST', `${base}/documents`, { doc_type: 'lebenslauf' });
   assert.equal(cv.status, 201);
-  assert.ok(cv.body.missing.includes('Aufgabe'));
+  assert.ok(!cv.body.missing.includes('Aufgabe'), 'unused station places are no open fields');
   const cvZip = docx.open((await raw('GET', `/api/v1/files/${cv.body.file_id}`)).bytes);
   assert.deepEqual(Buffer.from(cvZip['word/media/jobinator-foto.jpeg']), photoJpeg, 'photo swapped in');
   assert.match(strFromU8(cvZip['word/_rels/document.xml.rels']), /Target="media\/jobinator-foto\.jpeg"/);
@@ -68,7 +68,10 @@ test('documents: fill from template, photo swap, missing flagged, versions and r
   const footer = xmlOf((await raw('GET', `/api/v1/files/${letter.file_id}`)).bytes, 'word/footer1.xml');
   assert.ok(footer.includes('Erika Musterfrau') && footer.includes('Lebenslauf'));
   const text = (await call('GET', `/api/v1/studio/documents/${letter.id}/text`)).body.text;
-  assert.ok(text.includes('Erika Musterfrau') && text.includes('{{Einstieg}}'), 'the letter as text, open fields visible');
+  assert.ok(text.includes('Erika Musterfrau') && !text.includes('{{'), 'the letter as text to hand over');
+  const handed = await raw('GET', `/api/v1/studio/documents/${letter.id}/docx`);
+  assert.ok(!docx.docxText(handed.bytes).includes('{{') && docx.docxText(handed.bytes).includes('Erika Musterfrau'));
+  assert.ok(docx.docxText((await raw('GET', `/api/v1/files/${letter.file_id}`)).bytes).includes('{{Einstieg}}'), 'the stored document keeps them');
   assert.equal((await call('GET', '/api/v1/studio/documents/nope/text')).status, 404);
 
   const state = (await call('GET', `${base}`)).body;
@@ -286,6 +289,19 @@ test('empty fields warn but never block: the folder is built without them; warni
 
   assert.equal((await call('POST', `/api/v1/studio/mappen/${mappe.id}/final`)).status, 200);
   assert.equal(clean('Zoë <b>Ñandú</b> Müller GmbH'), 'Zoe_Nandu_Mueller_GmbH');
+});
+
+test('a CV in an application gets the stations; hidden ones stay out, profile fields still warn', async (t) => {
+  const { call, raw, base } = await setup(t);
+  const add = async (station) => assert.equal((await call('POST', '/api/v1/stimme/stations', station)).status, 201);
+  await add({ kind: 'job', company: 'Muster Solar GmbH', role: 'Monteurin', start: '2018-03', tasks: 'Anlagen gewartet' });
+  await add({ kind: 'job', company: 'Geheim GmbH', role: 'Aushilfe', start: '2016-01', end: '2017-01', hidden: true });
+  const cv = (await call('POST', `${base}/documents`, { doc_type: 'lebenslauf' })).body;
+  const text = docx.docxText((await raw('GET', `/api/v1/files/${cv.file_id}`)).bytes);
+  assert.ok(text.includes('Monteurin') && text.includes('Anlagen gewartet') && !text.includes('Geheim'));
+  assert.ok(cv.missing.length < 6 && !cv.missing.some((n) => /_\d/.test(n)), cv.missing.join());
+  const out = (await call('GET', `/api/v1/studio/documents/${cv.id}/text`)).body.text;
+  assert.ok(out.includes('Monteurin') && !out.includes('{{'));
 });
 
 test('PDF of a filled document: empty lines and joining words go, hand-written text stays', () => {

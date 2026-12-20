@@ -8,7 +8,7 @@ import { createTable } from '../../db.js';
 import { httpError, setSetting, updateRecord } from '../../records.js';
 import * as docx from './docx.js';
 import * as pdf from './pdf.js';
-import { placeholders, profileForAi, visibleEntry, defaultPhoto, signaturePng, certNotePdf, cvValues, fillCv } from '../stimme/index.js';
+import { placeholders, profileForAi, visibleEntry, defaultPhoto, signaturePng, certNotePdf, cvValues, cvFor, fillCv } from '../stimme/index.js';
 import { certNote } from '../stimme/cv.js';
 import { macApps } from '../../wordcraft.js';
 
@@ -48,6 +48,8 @@ export function finalizeMappe(store, id, applicationId) {
   return store.update('studio_mappen', id, { final: true });
 }
 
+// Places of a CV template that stations fill (or nothing does): unused ones just go, nobody can "fill them in the profile".
+const CV_SLOT = /^(?:(?:Zeitraum|Position|Firma|Zusatz|Station|Detail|Link|SCHWERPUNKT)_[\p{L}\d]+|Aufgabe|Abschluss|Schule|Station|Stationsort|Detail|Weiterbildung|Kompetenz|Sprache|Arbeitsweise|Kenntnis|Jahre)$/u;
 const QUIET = 'studio.quiet_fields'; // placeholders the person does not want to be warned about (synced)
 const quietFields = (store) => JSON.parse(store.list('settings', { key: QUIET })[0]?.value ?? '[]');
 /** The open placeholders worth a warning. */
@@ -242,9 +244,18 @@ export function routes(app, ctx) {
     };
   }
 
+  // a CV also gets the stations, as the preview in "Ich"
+  const valuesFor = (application, docType, zip) => ({ ...(docType === 'lebenslauf' && zip && cvFor(zip, cvValues(store))), ...values(application) });
+
   function fill(application, tpl, extra = {}) {
     const zip = docx.open(files.read(tpl.file_id));
-    docx.fillText(zip, { ...values(application), ...extra });
+    const all = { ...valuesFor(application, tpl.doc_type, zip), ...extra };
+    if (tpl.doc_type === 'lebenslauf') {
+      // What the person can still fill stays visible (and warns); unused station places go, as in the preview.
+      // Without any job the first one stays, so that this is not silent.
+      for (const name of docx.placeholders(zip)) if (!all[name] && (!CV_SLOT.test(name) || (name === 'Position_1'))) all[name] = `{{${name}}}`;
+      docx.fillCompact(zip, all);
+    } else docx.fillText(zip, all);
     docx.setPhoto(zip, options(application.id).photo ? defaultPhoto(ctx) : null);
     return docx.save(zip);
   }
@@ -445,8 +456,10 @@ export function routes(app, ctx) {
       const application = get('applications', request.params.id);
       const docType = request.body?.doc_type ?? 'anschreiben';
       const tpl = template(application.id, docType, request.body?.template_id);
-      const known = values(application);
-      const wanted = docx.missing(docx.open(files.read(tpl.file_id))).filter((n) => !known[n]);
+      const zip = docx.open(files.read(tpl.file_id));
+      const known = valuesFor(application, docType, zip);
+      // the AI never writes a CV's station places
+      const wanted = docx.missing(zip).filter((n) => !known[n] && !(docType === 'lebenslauf' && CV_SLOT.test(n)));
       let texts = {};
       if (wanted.length) {
         const profile = profileForAi(store);
@@ -514,7 +527,12 @@ export function routes(app, ctx) {
     });
 
     scope.get('/documents/:id/text', { schema: { tags, summary: 'The document as plain text, one line per paragraph (to copy into a portal)' } }, (request) =>
-      ({ text: docx.docxText(files.read(get('studio_documents', request.params.id).file_id)) }));
+      ({ text: docx.docxText(finished(get('studio_documents', request.params.id))) }));
+
+    scope.get('/documents/:id/docx', { ...human, schema: { tags, summary: 'The document as .docx to hand over: empty placeholders left out' } }, (request, reply) => {
+      const doc = get('studio_documents', request.params.id);
+      return reply.type(DOCX).header('content-disposition', `attachment; filename="${LABEL[doc.doc_type]}.docx"`).send(finished(doc));
+    });
 
     // ---------- attachments library
     scope.get('/attachments', { schema: { tags, summary: 'Attachments library' } }, () => store.list('studio_attachments').map(sample));
@@ -579,12 +597,15 @@ export function routes(app, ctx) {
     });
 
     // ---------- the folder (Mappe)
-    async function toPdf(doc) {
+    // the document as it goes out: without {{…}}; the stored one keeps them
+    function finished(doc) {
       const template = store.get('studio_templates', doc.template_id ?? '');
+      const templateZip = template && docx.open(files.read(template.file_id));
       const zip = docx.blankSignature(docx.open(files.read(doc.file_id)));
-      docx.compactFilled(zip, template && docx.open(files.read(template.file_id)), values(get('applications', doc.application_id)));
-      return pdf.docxToPdf(docx.save(zip));
+      docx.compactFilled(zip, templateZip, valuesFor(get('applications', doc.application_id), doc.doc_type, templateZip));
+      return docx.save(zip);
     }
+    const toPdf = (doc) => pdf.docxToPdf(finished(doc));
 
     function mappeView(m) {
       return { ...m, parts: JSON.parse(m.parts), missing: loudFields(store, JSON.parse(m.missing)), too_large: Boolean(m.too_large), final: Boolean(m.final) };

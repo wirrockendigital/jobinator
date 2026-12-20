@@ -154,7 +154,7 @@ async function setFollowUp() {
           <p v-if="!lines.length" class="mut">{{ t('portalNoProfile') }} <a href="#/me/person">{{ t('fieldsFill') }}</a></p>
           <p class="inline">
             <button v-if="letter" type="button" @click="copy('letter')">{{ copied === 'letter' ? `✓ ${t('copied')}` : t('portalLetterCopy') }}</button>
-            <a v-if="letter" class="btn" :href="`/api/v1/files/${letter.file_id}`" download>{{ t('portalLetter') }}</a>
+            <a v-if="letter" class="btn" :href="`/api/v1/studio/documents/${letter.id}/docx`" download>{{ t('portalLetter') }}</a>
             <a v-if="draft.mappe" class="btn" :href="`/api/v1/studio/mappen/${draft.mappe.id}/pdf`" :download="draft.mappe.name">{{ t('mailDownloadMappe') }}</a>
           </p>
           <p v-if="!draft.mappe" class="mut">{{ t('mailNoMappe') }} <a :href="step('unterlagen')">{{ t('s_unterlagen') }}</a></p>
