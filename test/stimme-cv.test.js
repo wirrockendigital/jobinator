@@ -3,8 +3,11 @@ import assert from 'node:assert/strict';
 import { zipSync, strToU8 } from 'fflate';
 import { signedIn } from './helpers.js';
 import { checkCv } from '../server/modules/stimme/check.js';
-import { docxText } from '../server/modules/studio/docx.js';
-import { profileForAi, placeholders } from '../server/modules/stimme/index.js';
+import { mkdtempSync, writeFileSync, readFileSync, chmodSync, existsSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { docxText, fillCompact, open as docxOpen, save as docxSave } from '../server/modules/studio/docx.js';
+import { profileForAi, placeholders, cvValues } from '../server/modules/stimme/index.js';
 import { redact, localFacts } from '../server/modules/stimme/cv.js';
 import { createStore, openDb } from '../server/db.js';
 import { certificatePdf } from './studio-fixtures.js';
@@ -42,6 +45,11 @@ test('CV check: every rule', () => {
   assert.deepEqual(overdue('2026-12-04'), []);
   assert.deepEqual(overdue('2026-12-03'), ['cert_overdue']);
   assert.equal(checkCv([st('a', 'job', '2020-01', '', { cert_status: 'requested', cert_requested_at: '2026-01-02' })], person, NOW)[0].data.since, '2026-01-02');
+  // volunteering, training and the like: a missing or overdue certificate is no finding (the list shows it quietly)
+  for (const kind of ['volunteer', 'training', 'study', 'self_employed', 'other']) {
+    assert.deepEqual(codes([st('a', 'job', '2020-01', ''), st('v', kind, '2021-01', '2021-06', { cert_status: 'missing' }), st('w', kind, '2022-01', '2022-06', { cert_status: 'requested', cert_requested_at: '2026-01-02' })]), [], kind);
+  }
+  assert.deepEqual(codes([st('a', 'apprenticeship', '2020-01', '', { cert_status: 'missing' })]), ['cert_missing']);
   // order: must first, then newest station first
   const order = checkCv([st('old', 'job', '2010-01', '2011-01', { description: '' }), st('new', 'job', '2020-01', '', { description: '' }), st('x', 'job', '2030-01', '2031-01')], person, NOW);
   assert.deepEqual(order.map((f) => `${f.level}:${f.code}:${f.station_id}`).slice(0, 2), ['must:future_start:x', 'should:future_end:x']);
@@ -321,6 +329,104 @@ test('hidden entries: kept for the person, never given to the AI or the document
   await call('PATCH', `${API}/stations/${secret.id}`, { hidden: 0 });
   assert.match(profileForAi(store), /Geheim AG[\s\S]*Geheimprojekt/);
   assert.ok(station.id);
+});
+
+test('fillCompact: rows and paragraphs whose placeholders all stay empty go', () => {
+  const p = (text, pPr = '') => `<w:p>${pPr}<w:r><w:t>${text}</w:t></w:r></w:p>`;
+  const cell = (...ps) => `<w:tc>${ps.join('')}</w:tc>`;
+  const xml = `<w:body>${p('{{Name}}')}${p('Geboren {{Geburtsdatum}} in {{Geburtsort}}')}${p('Ort: {{Ort}}, {{PLZ}}')}`
+    + `<w:tbl><w:tr>${cell(p('{{Zeit_1}}'))}${cell(p('{{A}}', '<w:pPr><w:numPr/></w:pPr>'), p('{{A}}'), p('{{A}}'))}</w:tr><w:tr>${cell(p('{{Zeit_2}}'))}${cell(p('{{A}}'))}</w:tr><w:tr>${cell(p('{{Zeit_3}}'))}</w:tr></w:tbl>`
+    + `${p('Kopf ohne Platzhalter')}${p('{{Leer}}', '<w:pPr><w:sectPr/></w:pPr>')}</w:body>`;
+  const zip = { 'word/document.xml': strToU8(xml) };
+  fillCompact(zip, { Name: 'Erika & Co', Ort: 'Musterstadt', Zeit_1: '2020', A: ['eins', '', 'drei'] });
+  const out = new TextDecoder().decode(zip['word/document.xml']);
+  assert.equal(docxText(Buffer.from(zipSync({ 'word/document.xml': strToU8(out) }))), 'Erika & Co\nOrt: Musterstadt\n2020\neins\ndrei\nKopf ohne Platzhalter');
+  assert.doesNotMatch(out, /\{\{|\u0002|\u0003|Geboren/);
+  assert.equal((out.match(/<w:tr>/g) ?? []).length, 1, 'the empty rows are gone, the filled one stays');
+  assert.match(out, /<w:sectPr\/>/, 'section settings stay');
+});
+
+test('fillCompact: joining words of an empty value, headings with nothing under them and blank rows with their head band go', () => {
+  const p = (text) => `<w:p><w:r><w:t>${text}</w:t></w:r></w:p>`;
+  const row = (head, ...ps) => `<w:tr>${head ? '<w:trPr><w:trHeight w:hRule="exact" w:val="3600"/></w:trPr>' : ''}<w:tc>${ps.join('')}</w:tc></w:tr>`;
+  const xml = `<w:body><w:tbl><w:tblGrid/>${row(true, p('LEBENSLAUF'), p('{{Name}}'))}`
+    + row(false, p('PERSÖNLICHES'), p('Geboren {{Datum}} in {{Ort}}'), p('{{Stand}}'), '<w:p/>', p('SPRACHEN'), p('• {{Sprache}}'), p('• {{Sprache}}'), '<w:p/>',
+      p('KONTAKT'), p('{{Name}} | {{Strasse}}, {{PLZ}} | {{Tel}} | {{Mail}}'), p('{{Tel}} · {{Mail}}'), '<w:p/>', p('ARBEITSWEISE'), p('{{Weise}}'))
+    + row(true, p('LEBENSLAUF'), p('{{Name}}'), p('{{Jahre}} JAHRE'))
+    + row(false, p('AUSBILDUNG'), `<w:tbl><w:tr><w:tc>${p('{{Schule}}')}</w:tc></w:tr></w:tbl>`, '<w:p/>', p('LINKS'), p('• {{Link}}'))
+    + '</w:tbl><w:sectPr/></w:body>';
+  const zip = { 'word/document.xml': strToU8(xml) };
+  fillCompact(zip, { Name: 'Erika', Datum: '01.01.1990', PLZ: '12345 Musterstadt', Mail: 'e@example.org', Jahre: '10' });
+  const text = docxText(Buffer.from(zipSync({ 'word/document.xml': zip['word/document.xml'] })));
+  assert.equal(text, 'LEBENSLAUF\nErika\nPERSÖNLICHES\nGeboren 01.01.1990\nKONTAKT\nErika | 12345 Musterstadt | e@example.org\ne@example.org');
+  const out = new TextDecoder().decode(zip['word/document.xml']);
+  assert.equal((out.match(/<w:tr>/g) ?? []).length, 2, 'the second page (its head band and its blank row) is gone');
+  assert.match(out, /<w:tc>(?:(?!<\/w:tc>).)*<w:p\/><\/w:tc>/s, 'a cell still ends with a paragraph');
+  assert.doesNotMatch(out, /[\u0002-\u0006]/);
+
+  const gaps = { 'word/document.xml': strToU8(`<w:body>${p('A')}${p('')}${p('{{X}}')}${p('')}${p('{{Y}}')}${p('')}${p('B')}<w:sectPr/></w:body>`) };
+  fillCompact(gaps, {});
+  assert.equal((new TextDecoder().decode(gaps['word/document.xml']).match(/<w:t><\/w:t>/g) ?? []).length, 1, 'blank lines around removed lines become one');
+});
+
+test('fillCompact on the Sand CV: one job, no languages, no second page', () => {
+  const zip = fillCompact(docxOpen(readFileSync(new URL('../vorlagen/sand/lebenslauf.docx', import.meta.url))),
+    { NAME: 'ERIKA BEISPIEL', Kurzprofil: 'Einkauf mit Herz.', Zeitraum_1: '04/2020 – heute', Position_1: 'Teamleiterin Einkauf', Firma_1: 'Beispiel Handels KG', Aufgabe: ['Budget'], Geburtsdatum: '01.01.1990', Kompetenz: ['Verhandeln'], Jahre: '6', FACHGEBIET: 'Einkauf' });
+  const text = docxText(docxSave(zip));
+  for (const gone of ['ARBEITSWEISE', 'SPRACHEN', 'AUSBILDUNG', 'WEITERE STATION', 'LINKS', '6 JAHRE', ' in', '{{']) assert.ok(!text.includes(gone), gone);
+  for (const kept of ['KURZPROFIL', 'Einkauf mit Herz.', 'BERUFSERFAHRUNG', 'Teamleiterin Einkauf\nBeispiel Handels KG\n• Budget', 'Geboren 01.01.1990', 'KERNKOMPETENZEN\n• Verhandeln']) assert.ok(text.includes(kept), kept);
+  assert.equal(text.match(/LEBENSLAUF/g).length, 1);
+});
+
+test('cvValues: stations in the slots of the CV, hidden ones and private fields left out', async (t) => {
+  const { call, dataDir } = await signedIn(t);
+  await call('PUT', `${API}/profile`, { name: 'Erika Beispiel', headline: 'Einkauf', birth_place: 'Geheimstadt', links: [{ label: 'Web', url: 'https://example.org/erika' }] });
+  const post = (body) => call('POST', `${API}/stations`, body);
+  await post({ kind: 'job', start: '2020-04', company: 'Beispiel Handels KG', role: 'Teamleiterin Einkauf', tasks: 'Einkauf für 40 Filialen\nTeamplanung', achievements: 'Lieferanten gebündelt', skills: 'Verhandeln, Teamführung' });
+  await post({ kind: 'job', start: '2016-09', end: '2020-03', company: 'Muster & Partner', role: 'Einkäuferin', place: 'Beispielhausen', tasks: 'Angebote; Rahmenverträge; Drittes' });
+  await post({ kind: 'job', start: '2012-02', end: '2012-07', company: 'Geheim Logistik', role: 'Aushilfe', hidden: 1 });
+  await post({ kind: 'apprenticeship', start: '2009-08', end: '2012-01', company: 'Beispielwerke AG', role: 'Industriekauffrau' });
+  await post({ kind: 'volunteer', start: '2018-01', company: 'Sportverein Musterstadt', role: 'Kassenwartin', skills: 'Buchführung' });
+  await post({ kind: 'training', start: '2019-01', end: '2019-03', company: 'Muster-Akademie', role: 'Kurs Verhandlung' });
+  const db = openDb(dataDir);
+  t.after(() => db.close());
+  const v = cvValues(createStore(db), new Date(2026, 11, 18));
+  assert.deepEqual([v.NAME, v.Zeitraum_1, v.Position_1, v.Zeitraum_2, v.Position_2, v.Firma_2, v.Zeitraum_3], ['ERIKA BEISPIEL', '04/2020 – heute', 'Teamleiterin Einkauf', '09/2016 – 03/2020', 'Einkäuferin', 'Muster & Partner, Beispielhausen', undefined]);
+  assert.deepEqual(v.Aufgabe.slice(0, 6), ['Einkauf für 40 Filialen', 'Teamplanung', 'Lieferanten gebündelt', 'Angebote', 'Rahmenverträge', ''], 'slot 2 has two lines: the third task is cut');
+  assert.equal(v.Aufgabe.length, 14);
+  assert.deepEqual([v.Abschluss, v.Schule, v.Station, v.Stationsort, v.Weiterbildung, v.Jahre], ['Industriekauffrau', 'Beispielwerke AG', 'Kassenwartin', 'Sportverein Musterstadt', ['Kurs Verhandlung, Muster-Akademie, 2019'], '10']);
+  assert.deepEqual(v.Kompetenz, ['Verhandeln', 'Teamführung', 'Buchführung']);
+  assert.deepEqual([v.Link_1, v.Geburtsort], ['Web', ''], 'links are in the CV by default, the birth place is private');
+  assert.doesNotMatch(JSON.stringify(v), /Geheim/);
+});
+
+test('CV preview: the default CV template, rendered once per content, pages as PNG; a missing converter is a 503', async (t) => {
+  const { call, app, cookies } = await signedIn(t);
+  const dir = mkdtempSync(join(tmpdir(), 'jobinator-cli-'));
+  t.after(() => { delete process.env.WORDCRAFT_CLI; rmSync(dir, { recursive: true, force: true }); });
+  // a stand-in for wordcraft-cli: two pages, each "PNG" names its page; every call is counted
+  writeFileSync(join(dir, 'cli'), `#!/bin/sh\necho "$1" >> "${dir}/calls"\ncase "$1" in info) echo '{"pages":2}';; render) printf "page $5" > "$3";; esac\n`);
+  chmodSync(join(dir, 'cli'), 0o755);
+  process.env.WORDCRAFT_CLI = join(dir, 'cli');
+  const get = async (url) => app.inject({ method: 'GET', url, cookies });
+
+  await call('POST', `${API}/stations`, { kind: 'job', start: '2020-04', company: 'Beispiel Handels KG', role: 'Teamleiterin' });
+  const first = (await call('GET', `${API}/cv/preview`)).body;
+  assert.deepEqual([first.pages, first.template.name], [2, 'Sand Lebenslauf']);
+  const png = await get(`${API}/cv/preview/${first.key}/2`);
+  assert.deepEqual([png.statusCode, png.headers['content-type'], png.body], [200, 'image/png', 'page 2']);
+  assert.equal((await get(`${API}/cv/preview/${first.key}/3`)).statusCode, 404);
+  assert.equal((await get(`${API}/cv/preview/nope/1`)).statusCode, 404);
+  assert.equal((await call('GET', `${API}/cv/preview`)).body.key, first.key, 'same content, same key');
+  assert.equal(readFileSync(join(dir, 'calls'), 'utf8').split('\n').filter(Boolean).length, 3, 'rendered once: info and two pages');
+
+  await call('PUT', '/api/v1/stimme/profile', { name: 'Erika Beispiel' });
+  assert.notEqual((await call('GET', `${API}/cv/preview`)).body.key, first.key, 'a change renders again');
+
+  process.env.WORDCRAFT_CLI = join(dir, 'missing');
+  await call('PUT', '/api/v1/stimme/profile', { name: 'Erika B.' });
+  assert.equal((await call('GET', `${API}/cv/preview`)).status, 503);
+  assert.ok(!existsSync(join(dir, 'missing')));
 });
 
 test('birth date: private for new profiles, a profile saved before keeps it in the CV', async (t) => {

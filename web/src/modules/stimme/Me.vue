@@ -3,10 +3,10 @@
 import { computed, onMounted, onUnmounted, useTemplateRef } from 'vue';
 import { guard } from '../../guard.js';
 import { t } from '../../i18n.js';
-import { cert, edit, loadMe, me, summary, ROWS } from './me.js';
+import { cert, cvUi, edit, loadMe, me, summary, ROWS } from './me.js';
 import { flush, invalid, leave, retry, saver } from './autosave.js';
 import ImportCv from './ImportCv.vue';
-import Preview from './Preview.vue';
+import CvPreview from './CvPreview.vue';
 import SandPage from './SandPage.vue';
 import StaleHint from './StaleHint.vue';
 import TabPerson from './TabPerson.vue';
@@ -18,7 +18,7 @@ import TabStyle from './TabStyle.vue';
 import TabVoice from './TabVoice.vue';
 
 const props = defineProps({ arg: { type: String, default: undefined } }); // the subpage; none or unknown: the overview
-const PAGES = { person: TabPerson, lebenslauf: TabCv, projekte: TabProjects, nachweise: TabProofs, wuensche: TabWishes, stil: TabStyle, stimme: TabVoice, vorschau: Preview };
+const PAGES = { person: TabPerson, lebenslauf: TabCv, projekte: TabProjects, nachweise: TabProofs, wuensche: TabWishes, stil: TabStyle, stimme: TabVoice, vorschau: CvPreview };
 const WIDTH = { person: 'narrow', wuensche: 'narrow', stimme: 'narrow', vorschau: 'narrow', lebenslauf: 'nv', nachweise: 'nv' };
 const page = Object.hasOwn(PAGES, props.arg ?? '') ? props.arg : ''; // App remounts on every address
 const importer = useTemplateRef('importer');
@@ -33,6 +33,12 @@ const steps = computed(() => [
   { title: 'me_setupWishes', text: 'me_sec_wuensche_d', ok: !!me.wishes && !!summary('wuensche')[2] },
 ]);
 
+// "Vorschau": opens the pane again, or on a narrow screen the preview over the whole page
+function showPreview() {
+  if (matchMedia('(max-width: 900px)').matches) return (cvUi.full = true);
+  cvUi.open = true;
+  localStorage.removeItem('jb.cvPreview');
+}
 const reload = () => loadMe();
 const leaving = () => leave();
 const unload = (event) => { if (saver.state !== 'saved' || invalid()) (flush(), event.preventDefault()); };
@@ -58,6 +64,11 @@ onUnmounted(() => {
       <div v-if="ready" class="mestate">
         <button v-if="!page && !empty" type="button" class="wideonly" @click="importer.open()">{{ t('me_import') }}</button>
         <a v-if="page === 'stil'" class="btn wideonly" href="#/templates">{{ t('uploadTemplate') }}</a>
+        <template v-if="page === 'lebenslauf'">
+          <button v-if="me.stations.length" type="button" @click="cvUi.choose = true">{{ t('me_fromCert') }}</button>
+          <button type="button" class="cvshow" :class="{ shut: cvUi.open }" @click="showPreview">{{ t('me_preview') }}</button>
+          <button v-if="me.stations.length" type="button" class="p" @click="cvUi.dialog = { station: { id: null, kind: 'job' } }">{{ t('me_addStationFull') }}</button>
+        </template>
         <div v-if="page || !empty || saver.state !== 'saved'" class="mestate" role="status">
           <template v-if="saver.state === 'error'">
             <span class="fail">⚠ {{ t('me_notSaved') }} – {{ saver.reason }}</span>
@@ -106,11 +117,12 @@ onUnmounted(() => {
         <button v-if="!empty" type="button" class="phoneonly" @click="importer.open()">{{ t('me_import') }}</button>
       </template>
 
-      <div v-else-if="page === 'lebenslauf' || page === 'nachweise'" class="mesplit">
+      <template v-else-if="page === 'lebenslauf'"><TabCv /><CvPreview /></template>
+      <div v-else-if="page === 'nachweise'" class="mesplit">
         <div class="mepane"><component :is="PAGES[page]" /></div>
-        <div class="meside"><SandPage v-if="sand" /><Preview v-else /></div>
+        <div class="meside"><SandPage v-if="sand" /><CvPreview v-else inline /></div>
       </div>
-      <Preview v-else-if="page === 'vorschau'" />
+      <CvPreview v-else-if="page === 'vorschau'" inline />
       <div v-else :class="{ mepane: page !== 'stil' }"><component :is="PAGES[page]" /></div>
       <StaleHint :stamp="saver.done" />
     </template>

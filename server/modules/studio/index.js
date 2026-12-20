@@ -8,7 +8,7 @@ import { createTable } from '../../db.js';
 import { httpError, setSetting, updateRecord } from '../../records.js';
 import * as docx from './docx.js';
 import * as pdf from './pdf.js';
-import { placeholders, profileForAi, visibleEntry, defaultPhoto, signaturePng, certNotePdf } from '../stimme/index.js';
+import { placeholders, profileForAi, visibleEntry, defaultPhoto, signaturePng, certNotePdf, cvValues } from '../stimme/index.js';
 import { certNote } from '../stimme/cv.js';
 import { macApps } from '../../wordcraft.js';
 
@@ -207,10 +207,7 @@ export function routes(app, ctx) {
     const bytes = files.read(tpl.file_id);
     const key = sha(bytes);
     if (!samples.has(key)) {
-      const zip = docx.blankSignature(docx.open(bytes));
-      const values = { ...SAMPLE, ...SAMPLE_BY_TYPE[tpl.doc_type] };
-      const pad = (v) => (Array.isArray(v) ? [...v, ...Array(30).fill(' ')] : v ?? ' ');
-      docx.fillText(zip, Object.fromEntries(docx.placeholders(zip).map((n) => [n, pad(values[n])]))); // TODO(merge): fillCompact
+      const zip = docx.fillCompact(docx.blankSignature(docx.open(bytes)), { ...SAMPLE, ...SAMPLE_BY_TYPE[tpl.doc_type] });
       const job = pdf.docxToPngs(docx.save(zip));
       job.catch(() => samples.delete(key)); // no converter now: try again next time
       samples.set(key, job);
@@ -339,7 +336,8 @@ export function routes(app, ctx) {
       if (tpl.doc_type === 'erklaerung') return reply.type('application/pdf').send(await certNotePdf(store, false, files.read(tpl.file_id)));
       const zip = docx.open(files.read(tpl.file_id));
       const profile = placeholders(store);
-      docx.fillText(zip, { ...profile, NAME: profile.Name.toUpperCase(), EMail: profile.Email, FACHGEBIET: profile.Headline, Anrede: profile.Anrede || 'Sehr geehrte Damen und Herren,' });
+      if (tpl.doc_type === 'lebenslauf') docx.fillCompact(zip, cvValues(store)); // as the CV preview in "Ich"
+      else docx.fillText(zip, { ...profile, NAME: profile.Name.toUpperCase(), EMail: profile.Email, FACHGEBIET: profile.Headline, Anrede: profile.Anrede || 'Sehr geehrte Damen und Herren,' });
       docx.setPhoto(zip, defaultPhoto(ctx));
       return reply.type('application/pdf').send(await pdf.docxToPdf(docx.save(docx.blankSignature(zip))));
     });

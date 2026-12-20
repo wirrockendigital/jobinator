@@ -2,6 +2,8 @@
 const ym = (s) => Number(s.slice(0, 4)) * 12 + Number(s.slice(5, 7)) - 1;
 const fmt = (n) => `${Math.floor(n / 12)}-${String((n % 12) + 1).padStart(2, '0')}`;
 const WORK = ['job', 'self_employed', 'apprenticeship'];
+// Only here a missing certificate is a finding; for volunteering, training and the like it is a quiet note in the list.
+const CERT_KINDS = ['job', 'apprenticeship'];
 
 /** @returns {{ code: string, level: 'must'|'should', station_id?: string, data?: object }[]} */
 export function checkCv(stations, person, now = new Date()) {
@@ -22,7 +24,8 @@ export function checkCv(stations, person, now = new Date()) {
     if (from > cur) add('must', 'future_start', s);
     if (to !== null && to > cur) add('should', 'future_end', s);
     if (WORK.includes(s.kind) && !s.description?.trim()) add('should', 'no_description', s);
-    if (['job', 'apprenticeship'].includes(s.kind) && !s.cert_status) add('should', 'cert_unknown', s);
+    if (!CERT_KINDS.includes(s.kind)) continue;
+    if (!s.cert_status) add('should', 'cert_unknown', s);
     if (s.cert_status === 'missing') add('should', 'cert_missing', s);
     if (s.cert_status === 'requested' && s.cert_requested_at && s.cert_requested_at < limit) add('should', 'cert_overdue', s, { since: s.cert_requested_at });
   }

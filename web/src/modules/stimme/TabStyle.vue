@@ -175,7 +175,7 @@ const pick = (type, id) => run(() => api(`/studio/templates/${id}/default`, { me
     <template v-if="fam">
       <header>
         <h2>{{ fam.name }}</h2><p v-if="!fam.builtin" class="mut">{{ t('tpl_ownLead') }}</p>
-        <button type="button" class="tplx" :aria-label="t('closeIt')" @click="big.close()">×</button>
+        <button type="button" class="mx" :aria-label="t('closeIt')" :title="t('closeIt')" @click="big.close()">×</button>
         <nav class="tpltabs" role="tablist">
           <button v-for="type in TYPES" :key="type" type="button" role="tab" :aria-selected="view.type === type" @click="show(type)">{{ t(type) }}</button>
           <span class="tplsoon" aria-disabled="true"><i>{{ t('tpl_project') }}</i><small>{{ t('tpl_later') }}</small></span>
@@ -237,8 +237,7 @@ const pick = (type, id) => run(() => api(`/studio/templates/${id}/default`, { me
 .tpladv{margin-top:16px}.tpladv summary{cursor:pointer;font-weight:600}.tpladv[open] summary{margin-bottom:8px}
 .tplsel{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 24px}.tplsel select{max-width:260px}
 dialog.tplview{width:min(780px,calc(100vw - 28px));height:min(940px,92vh);flex-direction:column}
-.tplview header{position:relative;padding:16px 20px 0;border-bottom:1px solid var(--line)}
-.tplx{position:absolute;top:10px;right:12px;border:0;background:none;font-size:22px;line-height:1;padding:6px 10px}
+.tplview header{border-bottom:1px solid var(--line)}
 .tpltabs{display:flex;gap:4px;overflow-x:auto;margin-top:8px;scrollbar-width:none}
 .tpltabs button{flex:none;border:0;border-bottom:3px solid transparent;border-radius:0;background:none;padding:8px 8px 10px;white-space:nowrap;color:var(--mut)}
 .tpltabs button[aria-selected=true]{border-bottom-color:var(--fg);color:var(--fg);font-weight:700}
