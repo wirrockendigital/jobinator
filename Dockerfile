@@ -27,7 +27,7 @@ COPY --chown=node:node package*.json ./
 RUN npm ci --omit=dev --no-audit --no-fund
 COPY --chown=node:node server/ server/
 COPY --chown=node:node --from=web /app/web/dist web/dist
-COPY --chown=node:node vorlagen/sand/ vorlagen/sand/
+COPY --chown=node:node vorlagen/ vorlagen/
 COPY --chown=node:node fonts/ fonts/
 COPY --from=wordcraft-cli /wordcraft-cli /usr/local/bin/wordcraft-cli
 ENV NODE_ENV=production JOBINATOR_DATA=/data HOST=0.0.0.0 PORT=8743 HOME=/data/home

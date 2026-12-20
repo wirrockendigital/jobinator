@@ -923,6 +923,8 @@ proofsHint: ['Die KI darf nur behaupten, was im Profil oder hier steht.', 'The A
   erklaerung: ['Erklärung zu Arbeitszeugnissen', 'Explanation of references'],
   tpl_chosen: ['gewählt', 'chosen'], tpl_apart: ['abweichend', 'different'], tpl_type1: ['Art', 'type'], tpl_typeN: ['Arten', 'types'],
   tpl_d_Sand: ['Warmes Beige, Titel mit Serifen.', 'Warm beige, serif titles.'], tpl_own: ['Eigene Vorlage.', 'Own template.'],
+  tpl_d_Klar: ['Schlicht, schwarz-weiß, ohne Serifen.', 'Plain, black and white, sans serif.'],
+  tpl_d_Linie: ['Dunkle Kopfleiste, eine Akzentlinie.', 'Dark header, one accent line.'],
   tpl_ownLead: ['Eigene Vorlage', 'Own template'], tpl_lacks: ['Fehlende Arten nehmen Sand.', 'Missing types use Sand.'],
   tpl_elsewhere: ['In einer Bewerbung oder einem Jobprofil kannst du trotzdem eine andere wählen.', 'You can still pick another one in an application or a job profile.'],
   tpl_adv: ['Für Fortgeschrittene: Einzelne Arten anders wählen', 'Advanced: choose single types differently'],
