@@ -11,12 +11,17 @@ const view = ref(null); // { key, pages, template }
 const fail = ref('');
 const empty = computed(() => !me.stations.length && !me.profile?.name);
 
+let latest = 0; // renders take seconds and can answer out of order: only the newest one counts
 async function load() {
   if (empty.value) return;
+  const mine = ++latest;
   try {
-    view.value = await api('/stimme/cv/preview');
+    const next = await api('/stimme/cv/preview');
+    if (mine !== latest) return;
+    view.value = next;
     fail.value = '';
   } catch (e) {
+    if (mine !== latest) return;
     fail.value = e.status === 503 ? t('me_pvNoConverter') : e.status === 409 ? t('me_pvNoTemplate') : e.text;
   }
 }

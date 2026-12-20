@@ -429,6 +429,36 @@ test('CV preview: the default CV template, rendered once per content, pages as P
   assert.ok(!existsSync(join(dir, 'missing')));
 });
 
+test('an own CV template: editing it renders a new preview; without {{Firma_1}} both previews keep the first company', async (t) => {
+  const { call, app, cookies } = await signedIn(t);
+  const dir = mkdtempSync(join(tmpdir(), 'jobinator-cli-'));
+  t.after(() => { delete process.env.WORDCRAFT_CLI; rmSync(dir, { recursive: true, force: true }); });
+  // a stand-in for wordcraft-cli: one page; the "PDF" is the filled .docx itself
+  writeFileSync(join(dir, 'cli'), `#!/bin/sh\ncase "$1" in info) echo '{"pages":1}';; render) cp "$2" "$3"; cp "$2" "${dir}/last";; convert) cp "$2" "$3";; esac\n`);
+  chmodSync(join(dir, 'cli'), 0o755);
+  process.env.WORDCRAFT_CLI = join(dir, 'cli');
+  const type = { 'content-type': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' };
+  const template = (text) => docxSave({
+    '[Content_Types].xml': strToU8('<Types/>'), '_rels/.rels': strToU8('<Relationships/>'),
+    'word/document.xml': strToU8(`<w:document><w:body><w:p><w:r><w:t>${text}</w:t></w:r></w:p></w:body></w:document>`),
+  });
+  const send = (method, url, payload) => app.inject({ method, url, payload, headers: type, cookies });
+
+  await call('POST', `${API}/stations`, { kind: 'job', start: '2020-04', company: 'Beispiel Handels KG', role: 'Teamleiterin' });
+  const made = await send('POST', '/api/v1/studio/templates?name=Alt&doc_type=lebenslauf', template('{{Position_1}}'));
+  const tpl = made.json();
+  assert.equal((await call('PUT', `/api/v1/studio/templates/${tpl.id}/default`)).status, 204);
+
+  const first = (await call('GET', `${API}/cv/preview`)).body;
+  assert.match(docxText(readFileSync(join(dir, 'last'))), /Teamleiterin, Beispiel Handels KG/);
+  const pdf = await send('GET', `/api/v1/studio/templates/${tpl.id}/preview`);
+  assert.match(docxText(pdf.rawPayload), /Teamleiterin, Beispiel Handels KG/);
+
+  assert.equal((await send('PUT', `/api/v1/files/${tpl.file_id}/content`, template('Neu {{Position_1}}'))).statusCode, 200);
+  assert.notEqual((await call('GET', `${API}/cv/preview`)).body.key, first.key);
+  assert.match(docxText(readFileSync(join(dir, 'last'))), /Neu Teamleiterin/);
+});
+
 test('birth date: private for new profiles, a profile saved before keeps it in the CV', async (t) => {
   const { call, dataDir } = await signedIn(t);
   const db = openDb(dataDir);
