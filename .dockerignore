@@ -8,3 +8,5 @@ data
 mockups
 desktop
 test
+vendor/*
+!vendor/wordcraft-web-de.zip*

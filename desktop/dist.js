@@ -1,7 +1,7 @@
 // Builds desktop/dist/Jobinator.app (macOS arm64, no developer signature) and a zip of it: npm --prefix desktop run dist
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { packager } from '@electron/packager';
@@ -33,12 +33,14 @@ async function wordcraftCli(to) {
 }
 
 run('npm', ['run', 'build']); // web/dist
+// The editor with German spelling, into vendor/: built once, then taken from the cache.
+try { run('sh', ['scripts/build-wordcraft.sh']); } catch { console.warn('WARNING: WordCraft with German spelling was not built; the app will offer the official editor without it.'); }
 
 const stage = mkdtempSync(path.join(tmpdir(), 'jobinator-stage-'));
 try {
-  // What the server reads at run time. The editor is not part of it: the app downloads it when the user wants it.
-  for (const entry of ['server', 'web/dist', 'vorlagen', 'fonts', 'package.json', 'package-lock.json', 'LICENSE']) {
-    cpSync(path.join(root, entry), path.join(stage, entry), { recursive: true });
+  // What the server reads at run time, and the editor package it installs when the user wants it.
+  for (const entry of ['server', 'web/dist', 'vorlagen', 'fonts', 'package.json', 'package-lock.json', 'LICENSE', 'vendor/wordcraft-web-de.zip', 'vendor/wordcraft-web-de.zip.sha256']) {
+    if (existsSync(path.join(root, entry))) cpSync(path.join(root, entry), path.join(stage, entry), { recursive: true });
   }
   await wordcraftCli(path.join(stage, 'wordcraft-cli'));
   cpSync(path.join(here, 'main.js'), path.join(stage, 'main.js'));

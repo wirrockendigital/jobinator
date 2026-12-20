@@ -12,7 +12,7 @@ npm --prefix desktop install
 npm --prefix desktop run dist   # desktop/dist/Jobinator-darwin-arm64/Jobinator.app and a .zip
 ```
 
-The build downloads `wordcraft-cli` (WordCraft 0.21.0, macOS) from the official release, checks it against the release's `SHA256SUMS.txt`, keeps only the arm64 part (`lipo -thin`) and puts it into the app as the PDF converter (`WORDCRAFT_CLI`). The document editor is not built in: Settings → Editing documents downloads it when wanted. AI drafts need a signed-in Claude Code or a LiteLLM server. `npm --prefix desktop start` runs the app from the repository after `npm run build`.
+The build downloads `wordcraft-cli` (WordCraft 0.21.0, macOS) from the official release, checks it against the release's `SHA256SUMS.txt`, keeps only the arm64 part (`lipo -thin`) and puts it into the app as the PDF converter (`WORDCRAFT_CLI`). It also runs `scripts/build-wordcraft.sh` (cached after the first build, see `docs/wordcraft.md`) and puts `vendor/wordcraft-web-de.zip` with its `.sha256` into the app (`WORDCRAFT_WEB_ZIP`): Settings → Editing documents installs the editor from it, with German spelling and without a download. Without it (a warning during the build) the app downloads the official editor, without German spelling. AI drafts need a signed-in Claude Code or a LiteLLM server. `npm --prefix desktop start` runs the app from the repository after `npm run build`.
 
 ## Open it
 

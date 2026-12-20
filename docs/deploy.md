@@ -16,7 +16,7 @@ docker exec jobinator npm run -s backup
 
 Only run one Jobinator at a time on the same data folder.
 
-The image contains the Sand templates, the fonts and `wordcraft-cli` (WordCraft 0.21.0 for Linux, arm64 or amd64, checked by SHA256) for the PDF folders. The browser editor (WordCraft) is not in the image: Settings → Editing documents downloads the official release into `<data>/addons/wordcraft` and checks it against the published checksum. The container needs internet access to github.com for that; without it, editing works by download and upload.
+The image contains the Sand templates, the fonts and `wordcraft-cli` (WordCraft 0.21.0 for Linux, arm64 or amd64, checked by SHA256) for the PDF folders. The browser editor (WordCraft) with German spelling is in the image only if `scripts/build-wordcraft.sh` ran before `docker build` (it puts `vendor/wordcraft-web-de.zip` there); Settings → Editing documents then installs it into `<data>/addons/wordcraft` without a download. Otherwise it downloads the official release (no German spelling) and checks it against the published checksum; the container needs internet access to github.com for that. Without either, editing works by download and upload.
 
 ## On a NAS behind Traefik (later)
 

@@ -18,6 +18,8 @@ let quitting = false;
 const SERVER = path.join(app.getAppPath(), app.isPackaged ? '.' : '..', 'server/index.js');
 // The PDF converter dist.js puts into the app; started from the repository the server looks for WordCraft.app.
 const CLI = path.join(app.getAppPath(), 'wordcraft-cli/wordcraft-cli');
+// The editor with German spelling (scripts/build-wordcraft.sh), at the same place in the app and the repository.
+const WEB_ZIP = path.join(app.getAppPath(), app.isPackaged ? '.' : '..', 'vendor/wordcraft-web-de.zip');
 
 function start() {
   const token = randomBytes(32).toString('base64url');
@@ -26,7 +28,7 @@ function start() {
   server = utilityProcess.fork(SERVER, [], {
     serviceName: 'Jobinator Server',
     stdio: 'inherit',
-    env: { ...process.env, PATH, HOST: '127.0.0.1', PORT: '8744', JOBINATOR_DATA: dataDir, JOBINATOR_DESKTOP_TOKEN: token, ...(existsSync(CLI) && { WORDCRAFT_CLI: CLI }) },
+    env: { ...process.env, PATH, HOST: '127.0.0.1', PORT: '8744', JOBINATOR_DATA: dataDir, JOBINATOR_DESKTOP_TOKEN: token, ...(existsSync(CLI) && { WORDCRAFT_CLI: CLI }), ...(existsSync(WEB_ZIP) && { WORDCRAFT_WEB_ZIP: WEB_ZIP }) },
   });
   server.once('message', ({ port }) => open(`http://127.0.0.1:${port}`, token));
   server.once('exit', (code) => {

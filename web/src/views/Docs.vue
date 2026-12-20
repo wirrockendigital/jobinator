@@ -53,16 +53,17 @@ const newer = (a, b) => a.split('.').map(Number).reduce((r, n, i) => r || Math.s
           <span class="wb">
             <span class="wtitle"><b>{{ t('ed_wc') }}</b><span v-if="editor.default === 'wordcraft'" class="tag">{{ t('ed_default') }}</span></span>
             <span>{{ t('ed_wc_d') }} <a class="link" href="https://github.com/storytold/wordcraft" target="_blank" rel="noopener">{{ t('ed_about') }}</a></span>
-            <WcProgress v-if="editor.wordcraft.job" retry @retry="load(editor.wordcraft.job.version)" />
+            <WcProgress v-if="editor.wordcraft.job" retry @retry="load(editor.wordcraft.job.german ? undefined : editor.wordcraft.job.version)" />
             <span v-else-if="!editor.wordcraft.installed" class="acts"><span class="mut">{{ t('ed_notLoaded') }}</span><button type="button" class="p" @click.prevent="load()">{{ t('ed_load') }}</button></span>
             <span v-else class="acts">
               <template v-if="latest && newer(latest, editor.wordcraft.version ?? '0.0.0')">
-                <span class="wt">● {{ t('ed_updateAvail').replace('{v}', latest) }}</span><span class="mut">{{ t('ed_youHave').replace('{v}', editor.wordcraft.version) }}</span>
+                <span class="wt">● {{ t(editor.wordcraft.german ? 'ed_updateNoDe' : 'ed_updateAvail').replace('{v}', latest) }}</span><span class="mut">{{ t('ed_youHave').replace('{v}', editor.wordcraft.version) }}</span>
                 <a class="link" :href="`https://github.com/storytold/wordcraft/releases/tag/v${latest}`" target="_blank" rel="noopener">{{ t('ed_whatsNew') }}</a>
-                <span class="grow" /><button type="button" class="p" @click.prevent="load(latest)">{{ t('ed_update') }}</button>
+                <span class="grow" /><button type="button" :class="{ p: !editor.wordcraft.german }" @click.prevent="load(latest)">{{ t(editor.wordcraft.german ? 'ed_updateAnyway' : 'ed_update') }}</button>
               </template>
               <template v-else>
-                <span class="okt">● {{ t('ed_version').replace('{v}', editor.wordcraft.version ?? '?') }}</span>
+                <span :class="editor.wordcraft.german ? 'okt' : 'wt'">● {{ t(editor.wordcraft.german ? 'ed_versionDe' : 'ed_versionOfficial').replace('{v}', editor.wordcraft.version ?? '?') }}</span>
+                <button v-if="editor.wordcraft.bundled && (!editor.wordcraft.german || editor.wordcraft.version !== editor.wordcraft.bundled)" type="button" class="p" @click.prevent="load()">{{ t('ed_reloadDe') }}</button>
                 <span v-if="latest" class="mut">{{ t('ed_upToDate') }}</span>
                 <span v-if="updateFailed" class="mut">{{ t('ed_updateFailed') }}</span>
                 <span class="grow" /><button type="button" :disabled="checking" @click.prevent="check">{{ checking ? '…' : t('ed_checkUpdate') }}</button>
