@@ -122,9 +122,10 @@ test('parse maps data handed over by the bookmarklet, without a browser and with
   const full = await parse({ jobPostings: [{ '@type': 'JobPosting', title: 'Entwickler', hiringOrganization: { name: 'Muster Solar GmbH' }, datePosted: '2026-12-01',
     baseSalary: { currency: 'EUR', value: { minValue: 50000, maxValue: 60000, unitText: 'YEAR' } }, description: '<p>Dach &amp; Fach</p><ul><li>Solar</li></ul>' }] });
   assert.equal(full.status, 200);
-  assert.deepEqual(full.body, { title: 'Entwickler', company_name: 'Muster Solar GmbH', location: '', remote: '', description: 'Dach & Fach\nSolar', salary: '50000–60000 EUR / YEAR', posted_at: '2026-12-01' });
+  assert.deepEqual(full.body, { title: 'Entwickler', company_name: 'Muster Solar GmbH', location: '', remote: '', description: 'Dach & Fach\nSolar', salary: '50000–60000 EUR / YEAR', posted_at: '2026-12-01', found: true });
   const bare = await parse();
   assert.equal(bare.body.title, 'Seite');
+  assert.equal(bare.body.found, false);
   assert.equal(bare.body.description, 'Markiert');
   assert.equal((await parse({ jobPostings: [{ '@type': 'JobPosting' }] })).body.description, 'Markiert');
   assert.equal((await parse({ text: 'x'.repeat(20001) })).status, 400);

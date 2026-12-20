@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { Parser } from 'htmlparser2';
-import { getSettings } from '../../records.js';
+import { getSettings, setSetting } from '../../records.js';
 import { createBrowser, publicUrl } from './playwright.js';
 import { startBrowserProxy } from './proxy.js';
 import { portalOpen } from '../../portals.js';
@@ -40,21 +40,41 @@ function suggestion(result) {
     description: typeof job.description === 'string' ? plain(job.description).slice(0, 30000) : !found ? (result.text ?? '').slice(0, 30000) : '',
   };
 }
+// What /parse and the live page give back: the suggestion plus salary, date and whether a JobPosting was recognized.
+function parsePage(page) {
+  const job = postings(page.jobPostings)[0];
+  const suggested = suggestion(page);
+  return { ...suggested, location: suggested.location.slice(0, 500), description: (suggested.description || page.text).slice(0, 20000),
+    salary: salary(job?.baseSalary), posted_at: string(job?.datePosted).slice(0, 50), found: Boolean(job) };
+}
+const SAVED = 'browser.saved', SAVED_MAX = 200;
 export async function routes(app, ctx) {
   const proxyPort = process.env.JOBINATOR_BROWSER_PROXY_PORT;
   if (proxyPort) await startBrowserProxy(app, Number(proxyPort), portalOpen(ctx.store));
   const browser = ctx.browser ?? (process.env.JOBINATOR_BROWSER_WS ? createBrowser(process.env.JOBINATOR_BROWSER_WS) : null);
   const captures = new Map();
-  agentRoutes(app, ctx, browser, suggestion);
+  agentRoutes(app, ctx, browser, suggestion, parsePage);
   if (!ctx.browser && browser) app.addHook('onClose', async () => browser.close());
   // Data the person's own browser handed over (bookmarklet): same mapping as /open, nothing fetched, nothing stored.
   app.post('/parse', { schema: { body: { type: 'object', required: ['url', 'title', 'text', 'jobPostings'], properties: {
     url: { type: 'string', maxLength: 4096 }, title: { type: 'string', maxLength: 500 }, text: { type: 'string', maxLength: 20000 }, jobPostings: { type: 'array', maxItems: 20 },
-  } } } }, async (request) => {
-    const job = postings(request.body.jobPostings)[0];
-    const found = suggestion(request.body);
-    return { ...found, location: found.location.slice(0, 500), description: (found.description || request.body.text).slice(0, 20000),
-      salary: salary(job?.baseSalary), posted_at: string(job?.datePosted).slice(0, 50) };
+  } } } }, async (request) => parsePage(request.body));
+  // "Später ansehen": a setting, so it syncs between devices. Newest first.
+  const saved = () => JSON.parse(ctx.store.list('settings', { key: SAVED })[0]?.value ?? '[]');
+  const human = { config: { sessionOnly: true } };
+  const url = { type: 'string', maxLength: 4096, pattern: '^https?://' };
+  app.get('/saved', () => saved());
+  app.put('/saved', { ...human, schema: { body: { type: 'object', additionalProperties: false, required: ['url'], properties: {
+    url, title: { type: 'string', maxLength: 500 }, company_name: { type: 'string', maxLength: 500 } } } } }, (request, reply) => {
+    const { url: address, title = '', company_name = '' } = request.body;
+    if (!URL.canParse(address) || new URL(address).username || new URL(address).password) return reply.code(400).send({ error: 'invalid_url' });
+    const list = [{ url: address, title, company_name, saved_at: new Date().toISOString() }, ...saved().filter((e) => e.url !== address)].slice(0, SAVED_MAX);
+    setSetting(ctx.store, SAVED, JSON.stringify(list));
+    return list[0];
+  });
+  app.delete('/saved', { ...human, schema: { querystring: { type: 'object', required: ['url'], properties: { url: { type: 'string', maxLength: 4096 } } } } }, (request) => {
+    setSetting(ctx.store, SAVED, JSON.stringify(saved().filter((e) => e.url !== request.query.url)));
+    return { ok: true };
   });
   app.post('/open', { schema: { body: { type: 'object', required: ['url'], properties: { url: { type: 'string', maxLength: 4096 } } } } }, async (request, reply) => {
     if (!await publicUrl(request.body.url)) return reply.code(400).send({ error: 'public_url_required' });

@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import Fastify from 'fastify';
 import { openDb, createStore } from '../server/db.js';
 import { id, migrate, routes } from '../server/modules/radar/index.js';
+import { migrate as stimmeMigrate } from '../server/modules/stimme/index.js';
 import { STATUSES } from '../server/entities.js';
 import { signedIn } from './helpers.js';
 
@@ -36,7 +37,7 @@ async function setup(t, complete = async () => answer()) {
   };
   const emit = (data) => bus.emit('job.found', { source: 'career', title: 'Webentwickler', ...data });
   const finds = () => store.list('radar_finds');
-  return { inject, profile, emit, finds, bus, store };
+  return { inject, profile, emit, finds, bus, store, db };
 }
 
 test('profile JSON, validation, OpenAPI and human-only deletion', async (t) => {
@@ -226,7 +227,7 @@ test('manual intake and human adoption create the core records and history exact
     const data = { title: 'Webentwicklerin', company_name, location: 'Bonn',
       url: 'https://example.org/job', description: 'Vue im Team.' };
     if (company_name === 'Beispiel Technik AG') data.url += '2';
-    assert.equal((await call('POST', API + '/finds', data)).status, 202);
+    assert.equal((await call('POST', API + '/finds', data)).status, 201);
     const [find] = (await call('GET', API + '/finds?status=new')).body;
     assert.equal(find.sources[0].source, 'manual');
     const url = API + '/finds/' + find.id + '/take';
@@ -370,4 +371,116 @@ test('assessment prompt carries lateral entry and the description', async (t) =>
   assert.ok(prompts.some((r) => r.system.includes('Quereinstieg nicht gewünscht: Stellen, die eine ganz andere Ausbildung verlangen, deutlich abwerten')));
   assert.ok(prompts.some((r) => r.system.includes('Quereinstieg möglich: fehlende Branchenerfahrung nicht abwerten')));
   assert.ok(prompts.some((r) => r.prompt.includes('Nur Schreinerei')));
+});
+
+const DESCRIPTION = 'Wir suchen   Verstärkung.\nSie haben Erfahrung mit Vue. Sie sprechen Französisch.';
+const rich = (extra = {}) => JSON.stringify({ score: 77, reason: 'Passt', fits: ['Vue'], missing: ['Französisch'],
+  requirements: [{ quote: 'Sie haben Erfahrung mit Vue.', ok: true }, { quote: 'Sie sprechen Französisch.', ok: false }, { quote: 'Frei erfunden', ok: true }], ...extra });
+
+test('assess: lists, invented quotes dropped, CV in the data, nothing stored, errors and missing profiles', async (t) => {
+  const prompts = [];
+  let reply = rich();
+  const { inject, profile, store, finds, db } = await setup(t, async (request) => { prompts.push(request); return reply; });
+  stimmeMigrate(db);
+  const job = { title: 'Webentwickler', company_name: 'Beispiel Verein e.V.', description: DESCRIPTION };
+  assert.deepEqual((await inject('POST', '/assess', job)).json(), { error: 'no_profile' });
+  assert.equal((await inject('POST', '/assess', {})).statusCode, 400);
+  store.insert('stimme_stations', { kind: 'job', start: '2019-01', end: '', role: 'Entwickler', company: 'Muster Solar GmbH', skills: 'Vue', hidden: 0 });
+  store.insert('stimme_stations', { kind: 'job', start: '2018-01', end: '2018-12', role: 'Geheim', company: 'Verborgen AG', hidden: 1 });
+  const low = await profile({ name: 'Niedrig' });
+  const answer = await inject('POST', '/assess', job);
+  assert.equal(answer.statusCode, 200);
+  const body = answer.json();
+  assert.deepEqual([body.profile_id, body.score, body.score_reason, body.ko_hit, body.fits, body.missing],
+    [low.id, 77, 'Passt', null, ['Vue'], ['Französisch']]);
+  assert.deepEqual(body.requirements, [{ quote: 'Sie haben Erfahrung mit Vue.', ok: true }, { quote: 'Sie sprechen Französisch.', ok: false }]);
+  assert.ok(Date.parse(body.scored_at));
+  assert.equal(prompts[0].personal, true);
+  assert.match(prompts[0].prompt, /"cv":\[\{"start":"2019-01","end":"heute","role":"Entwickler"/);
+  assert.doesNotMatch(prompts[0].prompt, /Verborgen/);
+  assert.equal(finds().length, 0);
+  // broken or too long lists stay empty or are cut; the score stays valid
+  reply = rich({ fits: 'Vue', missing: Array.from({ length: 20 }, () => 'x'.repeat(400)), requirements: [{ quote: 5, ok: true }, { quote: 'Sie sprechen Französisch.', ok: 'ja' }] });
+  const odd = (await inject('POST', '/assess', job)).json();
+  assert.deepEqual([odd.score, odd.fits, odd.requirements, odd.missing.length, odd.missing[0].length], [77, [], [], 12, 300]);
+  // a given profile is used even when inactive; an unknown one is 404; several profiles: the best wins
+  const off = await profile({ name: 'Aus', active: false });
+  assert.equal((await inject('POST', '/assess', { ...job, profile_id: off.id })).json().profile_id, off.id);
+  assert.equal((await inject('POST', '/assess', { ...job, profile_id: 'nope' })).statusCode, 404);
+  await profile({ name: 'Zweit' });
+  reply = rich({ score: 60 });
+  assert.equal((await inject('POST', '/assess', job)).json().score, 60);
+  // an AI failure is still a 200 with no score
+  reply = 'kein JSON';
+  const failed = await inject('POST', '/assess', job);
+  assert.deepEqual([failed.statusCode, failed.json().score, failed.json().fits], [200, null, []]);
+  store.insert('settings', { key: 'module.radar', value: '0' });
+  assert.deepEqual((await inject('POST', '/assess', job)).json(), { error: 'radar_disabled' });
+});
+
+test('finds: 201 with the stored find, a given assessment is kept, a note, source browser, radar off', async (t) => {
+  let calls = 0;
+  const { inject, profile, store, finds } = await setup(t, async () => { calls++; return rich(); });
+  const p = await profile({ name: 'Profil' });
+  const created = await inject('POST', '/finds', { title: 'Webentwickler', company_name: 'Beispiel Verein e.V.', description: DESCRIPTION, url: 'https://example.org/job/1',
+    source: 'browser', note: 'Anrufen', assessment: { profile_id: p.id, score: 70, score_reason: 'Gut', ko_hit: null, fits: ['Vue'], missing: [], scored_at: '2026-01-02T03:04:05.000Z',
+      requirements: [{ quote: 'Sie haben Erfahrung mit Vue.', ok: true }, { quote: 'nicht da', ok: true }] } });
+  assert.equal(created.statusCode, 201);
+  const find = created.json();
+  assert.deepEqual([find.score, find.score_reason, find.profile_id, find.note, find.scored_at], [70, 'Gut', p.id, 'Anrufen', '2026-01-02T03:04:05.000Z']);
+  assert.deepEqual(find.score_details, { fits: ['Vue'], missing: [], requirements: [{ quote: 'Sie haben Erfahrung mit Vue.', ok: true }] });
+  assert.deepEqual(find.sources.map((s) => [s.source, s.source_ref]), [['browser', 'https://example.org/job/1']]);
+  await turn(); await turn();
+  assert.equal(calls, 0); // no second scoring
+  // without an assessment (or an invalid one) the find is scored in the background, with details stored
+  for (const assessment of [undefined, { profile_id: p.id, score: 'hoch', score_reason: 'x' }]) {
+    const res = await inject('POST', '/finds', { title: 'Andere Stelle ' + calls, description: DESCRIPTION, ...(assessment && { assessment }) });
+    assert.equal(res.statusCode, 201);
+    assert.equal(res.json().sources[0].source, 'manual');
+    for (let i = 0; i < 20 && finds().at(-1).score === null; i++) await turn();
+    assert.deepEqual(JSON.parse(finds().at(-1).score_details).missing, ['Französisch']);
+  }
+  assert.equal((await inject('POST', '/finds', { title: 'T', source: 'agent' })).statusCode, 400);
+  assert.equal((await inject('POST', '/finds', { title: 'T', note: 'x'.repeat(5001) })).statusCode, 400);
+  store.insert('settings', { key: 'module.radar', value: '0' });
+  assert.deepEqual((await inject('POST', '/finds', { title: 'T' })).json(), { error: 'radar_disabled' });
+});
+
+test('note: changeable on a taken find (nothing else), and handed to the application', async (t) => {
+  const { inject, store } = await setup(t);
+  const { id: findId } = (await inject('POST', '/finds', { title: 'Webentwickler', company_name: 'Beispiel Verein e.V.', note: 'Erste Notiz' })).json();
+  assert.equal((await inject('PATCH', '/finds/' + findId, { note: 'Zweite Notiz' })).json().note, 'Zweite Notiz');
+  const taken = (await inject('POST', `/finds/${findId}/take`)).json();
+  assert.equal(store.get('applications', taken.application_id).notes, 'Zweite Notiz');
+  assert.equal((await inject('PATCH', '/finds/' + findId, { note: 'Nach der Übernahme' })).json().note, 'Nach der Übernahme');
+  assert.equal((await inject('PATCH', '/finds/' + findId, { note: 'x', title: 'Neu' })).statusCode, 409);
+  assert.equal((await inject('PATCH', '/finds/' + findId, { status: 'kept' })).statusCode, 409);
+});
+
+test('lookup: by URL, by fingerprint with a company, duplicates, application and company; reads only', async (t) => {
+  const { inject, store, emit } = await setup(t);
+  assert.equal((await inject('GET', '/lookup')).statusCode, 400);
+  assert.deepEqual((await inject('GET', '/lookup?title=Unbekannt')).json(), { find: null, application: null, company: null, duplicates: [] });
+  emit({ source: 'alert', source_ref: 'a', title: 'Webentwickler (m/w/d)', company_name: 'Beispiel Verein e.V.', location: 'Bonn', url: 'https://example.org/job?utm_source=x' });
+  emit({ source: 'career', source_ref: 'b', title: 'Webentwickler', company_name: 'Beispiel Verein', location: 'Bonn', url: 'https://karriere.example.net/7' });
+  const q = (query) => inject('GET', '/lookup?' + new URLSearchParams(query)).then((r) => r.json());
+  const byUrl = await q({ url: 'https://example.org/job' });
+  assert.equal(byUrl.find.title, 'Webentwickler (m/w/d)');
+  assert.deepEqual(byUrl.duplicates.map((d) => [d.source, d.url]), [['career', 'https://karriere.example.net/7']]);
+  assert.equal(byUrl.duplicates[0].seen_at.length > 10, true);
+  assert.equal((await q({ title: 'Webentwickler', company_name: 'Beispiel Verein', location: 'Bonn' })).find.id, byUrl.find.id);
+  assert.equal((await q({ title: 'Webentwickler', location: 'Bonn' })).find, null); // no company: too weak
+  // company and application of a taken find
+  const company = store.insert('companies', { name: 'Beispiel Verein e.V.' });
+  const taken = (await inject('POST', `/finds/${byUrl.find.id}/take`)).json();
+  store.update('applications', taken.application_id, { status: 'sent', applied_at: '2026-03-04' });
+  const known = await q({ url: 'https://example.org/job' });
+  assert.deepEqual(known.application, { id: taken.application_id, status: 'sent', created_at: known.application.created_at, sent_at: '2026-03-04' });
+  assert.deepEqual(known.company, { id: company.id, name: 'Beispiel Verein e.V.', applications: 1 });
+  // no find, but a job with that URL
+  const job = store.insert('jobs', { company_id: company.id, title: 'Alt', url: 'https://example.org/old?utm_campaign=z' });
+  const app1 = store.insert('applications', { company_id: company.id, job_id: job.id, status: 'new' });
+  const viaJob = await q({ url: 'https://example.org/old' });
+  assert.deepEqual([viaJob.find, viaJob.application.id, viaJob.application.sent_at], [null, app1.id, null]);
+  assert.equal(store.list('radar_finds').length, 1); // both events merged, lookup stored nothing
 });

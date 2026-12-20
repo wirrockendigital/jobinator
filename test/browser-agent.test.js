@@ -390,3 +390,50 @@ test('take for a company: suggestions with topic and source, only valid parts, b
   answer = { text: '{"facts":"nein"}' };
   assert.equal((await take()).status, 502);
 });
+
+test('"later" list: newest first, update by URL, remove, only http(s), max 200, a person only; browse session and page', async (t) => {
+  const page = { title: 'Entwickler Solar', text: 'Anzeige', elements: [] };
+  const browser = stubBrowser({ [A]: page });
+  const open = browser.session;
+  browser.session = async (hooks) => { // the stub's snapshot has no job data: add JSON-LD like the real page reader
+    const driver = await open(hooks);
+    driver.snapshot = async () => ({ url: A, title: page.title, text: page.text, png: Buffer.from('png'),
+      jobPostings: [{ '@type': 'JobPosting', title: 'Entwickler', hiringOrganization: { name: 'Muster Solar GmbH' }, datePosted: '2026-01-02' }] });
+    return driver;
+  };
+  const ai = { async complete() { throw new Error('the AI must not run in a browse session'); } };
+  const { call } = await signedIn(t, { browser, ai, fetch: noRobots });
+  const key = (await call('POST', '/api/v1/keys', { name: 'Test' })).body.key;
+  const bearer = { authorization: `Bearer ${key}` };
+  const saved = '/api/v1/browser/saved';
+  assert.deepEqual((await call('GET', saved)).body, []);
+  await call('PUT', saved, { url: A, title: 'Alt' });
+  await call('PUT', saved, { url: B, title: 'Neu', company_name: 'Muster Solar GmbH' });
+  assert.equal((await call('PUT', saved, { url: A, title: 'Aktualisiert' })).status, 200);
+  const list = (await call('GET', saved)).body;
+  assert.deepEqual(list.map((e) => [e.url, e.title, e.company_name]), [[A, 'Aktualisiert', ''], [B, 'Neu', 'Muster Solar GmbH']]);
+  assert.ok(Date.parse(list[0].saved_at));
+  assert.equal((await call('PUT', saved, { url: 'javascript:alert(1)' })).status, 400);
+  assert.equal((await call('PUT', saved, { url: A, title: 'x' }, bearer)).status, 403);
+  assert.equal((await call('DELETE', `${saved}?url=${encodeURIComponent(A)}`, undefined, bearer)).status, 403);
+  assert.equal((await call('DELETE', `${saved}?url=${encodeURIComponent(A)}`)).status, 200);
+  assert.deepEqual((await call('GET', saved)).body.map((e) => e.url), [B]);
+  for (let i = 0; i < 201; i++) await call('PUT', saved, { url: `https://8.8.8.8/${i}` });
+  assert.equal((await call('GET', saved)).body.length, 200);
+
+  // browse: needs a public start URL, the person steers, there is no AI agent
+  const sessions = '/api/v1/browser/sessions';
+  assert.equal((await call('POST', sessions, { purpose: 'browse' })).status, 400);
+  assert.equal((await call('POST', sessions, { purpose: 'browse', start_url: 'http://127.0.0.1/' })).status, 400);
+  const started = await call('POST', sessions, { purpose: 'browse', start_url: A });
+  assert.equal(started.status, 200);
+  const base = `${sessions}/${started.body.id}`;
+  const view = (await call('GET', base)).body;
+  assert.deepEqual([view.purpose, view.mode], ['browse', 'waiting']);
+  assert.equal((await call('POST', `${base}/agent`, {})).body.error, 'human_only');
+  assert.equal((await call('GET', `${base}/page`, undefined, bearer)).status, 403);
+  const read = await call('GET', `${base}/page`);
+  assert.equal(read.status, 200);
+  assert.deepEqual([read.body.url, read.body.found, read.body.title, read.body.company_name, read.body.posted_at], [A, true, 'Entwickler', 'Muster Solar GmbH', '2026-01-02']);
+  assert.equal((await call('GET', `${sessions}/nope/page`)).status, 404);
+});

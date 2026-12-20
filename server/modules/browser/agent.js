@@ -160,7 +160,7 @@ export function createSessions(ctx, browser, { sleep = (ms) => new Promise((r) =
     },
     async view(s) {
       const where = await s.driver.where().catch(() => ({ url: '', title: '' }));
-      return { id: s.id, ...where, mode: s.mode, message: s.message, log: s.log.slice(-30), found: s.found, purpose: s.recipe?.purpose ?? 'jobs', portal: portalFor(new URL(where.url || 'about:blank', 'http://x').hostname)?.id ?? null };
+      return { id: s.id, ...where, mode: s.mode, message: s.message, log: s.log.slice(-30), found: s.found, purpose: s.recipe?.purpose ?? s.purpose ?? 'jobs', portal: portalFor(new URL(where.url || 'about:blank', 'http://x').hostname)?.id ?? null };
     },
     frame(s) {
       if (!s.frame || Date.now() - s.frameAt > FRAME_MS) { s.frameAt = Date.now(); s.frame = s.driver.frame(); }
@@ -188,7 +188,7 @@ export function createSessions(ctx, browser, { sleep = (ms) => new Promise((r) =
   };
 }
 
-export function agentRoutes(app, ctx, browser, suggestion) {
+export function agentRoutes(app, ctx, browser, suggestion, parsePage) {
   const human = { config: { sessionOnly: true } }; // watching and steering are things a person does
   const sessions = createSessions(ctx, browser);
   app.addHook('onClose', () => sessions.closeAll());
@@ -203,12 +203,12 @@ export function agentRoutes(app, ctx, browser, suggestion) {
   });
 
   app.post('/sessions', { ...human, schema: { body: { type: 'object', required: ['purpose'], properties: {
-    purpose: { enum: ['jobs', 'company'] }, start_url: str(4096), portal: { enum: Object.keys(RECIPES) }, company_id: str(64), application_id: str(64),
+    purpose: { enum: ['jobs', 'company', 'browse'] }, start_url: str(4096), portal: { enum: Object.keys(RECIPES) }, company_id: str(64), application_id: str(64),
     params: { type: 'object', properties: { what: str(100), where: str(100) } } } } } }, async (request, reply) => {
     const { purpose, start_url, portal: recipeId, company_id, application_id, params = {} } = request.body;
     const recipe = RECIPES[recipeId];
     if (recipe && recipe.purpose !== purpose) return reply.code(400).send({ error: 'portal_purpose' });
-    if (purpose === 'jobs' ? !params.what || !(recipe || start_url) : !recipe) return reply.code(400).send({ error: 'start_required' });
+    if (purpose === 'browse' ? !start_url : purpose === 'jobs' ? !params.what || !(recipe || start_url) : !recipe) return reply.code(400).send({ error: 'start_required' });
     const portal = recipe ? PORTALS.find((p) => p.id === recipe.portal) : portalFor(new URL(start_url, 'http://x').hostname);
     if (portal && !portalOn(ctx.store, portal)) return reply.code(403).send({ error: 'portal_off' });
     // The company's name comes from the database, never from the caller.
@@ -225,9 +225,10 @@ export function agentRoutes(app, ctx, browser, suggestion) {
     }
     if (!await publicUrl(url, undefined, portalOpen(ctx.store))) return reply.code(400).send({ error: 'public_url_required' });
     const clean = (value = '') => value.replace(/["\r\n]+/g, ' ').trim();
-    const task = recipe ? recipe.task(input) : `Find job ads for "${clean(params.what)}"${params.where ? ` in "${clean(params.where)}"` : ''}. Open fitting ads and mark them with found.`;
+    // Browsing: no AI agent, the person steers from the first moment.
+    const task = purpose === 'browse' ? 'Browsing by the person' : recipe ? recipe.task(input) : `Find job ads for "${clean(params.what)}"${params.where ? ` in "${clean(params.where)}"` : ''}. Open fitting ads and mark them with found.`;
     const de = getSettings(ctx.store, ctx.modules).language === 'de';
-    try { return { id: (await sessions.start(task, url, { recipe, companyId: company?.id, applicationId: application?.id, handOver: recipe?.handOver?.[de ? 'de' : 'en'] })).id }; }
+    try { return { id: (await sessions.start(task, url, { recipe, companyId: company?.id, applicationId: application?.id, handOver: purpose === 'browse' ? (de ? 'Du steuerst selbst.' : 'You steer yourself.') : recipe?.handOver?.[de ? 'de' : 'en'], purpose: purpose === 'browse' ? purpose : undefined })).id }; }
     catch { return reply.code(503).send({ error: 'browser_unavailable' }); }
   });
   app.get('/sessions/:id', { ...human, schema: { params: id } }, (request) => sessions.view(sessions.get(request.params.id)));
@@ -249,8 +250,17 @@ export function agentRoutes(app, ctx, browser, suggestion) {
   app.post('/sessions/:id/agent', { ...human, schema: { params: id, body: { type: 'object', properties: { hint: str(500) } } } }, (request, reply) => {
     const s = sessions.get(request.params.id);
     if (s.mode === 'agent') return reply.code(409).send({ error: 'already_running' });
+    if (s.purpose === 'browse') return reply.code(409).send({ error: 'human_only' });
     sessions.handBack(s, request.body?.hint?.trim());
     return { ok: true };
+  });
+  // The page the person sees, read like /browser/parse reads one from the bookmarklet.
+  app.get('/sessions/:id/page', { ...human, schema: { params: id } }, async (request, reply) => {
+    const s = sessions.get(request.params.id);
+    let shot;
+    try { shot = await s.driver.snapshot(); } catch { return reply.code(502).send({ error: 'browser_failed' }); }
+    if (!/^https?:\/\//.test(shot.url)) return reply.code(400).send({ error: 'no_page' });
+    return { url: shot.url, ...parsePage(shot) };
   });
   // Company session: the text of the page the person sees becomes suggested facts, nothing more.
   async function takeFacts(s, reply) {
