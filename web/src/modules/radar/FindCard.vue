@@ -13,6 +13,8 @@ const take = () => (props.find.company_name ? emit('take') : (needCompany.value 
 const word = (n) => t(n >= 85 ? 'hs_fit_a' : n >= 70 ? 'hs_fit_b' : n >= 55 ? 'hs_fit_c' : 'hs_fit_d');
 const tone = (n) => (n === null ? 'm' : n >= 70 ? 'ok' : n >= 55 ? 'w' : 'm');
 const sources = computed(() => [...new Set(props.find.sources.map((x) => x.source))]);
+// what fits (✓) and what is missing (–) from the scoring; the plain reason when there are no lists
+const ticks = computed(() => [...(props.find.score_details?.fits ?? []).map((x) => ['✓', x]), ...(props.find.score_details?.missing ?? []).map((x) => ['–', x])]);
 const meta = computed(() => [props.find.company_name || null, props.find.location, props.find.salary].filter(Boolean).join(' · '));
 function safeLink(value) {
   try {
@@ -31,7 +33,8 @@ function safeLink(value) {
       <div class="meter" :class="tone(find.score)" role="img" :aria-label="`${find.score} / 100`"><i :style="{ width: `${find.score}%` }"></i></div>
     </template>
     <p v-else class="mut">{{ t('hs_fit_none') }} <button type="button" class="link" :disabled="busy" @click="emit('rescore')">{{ t('radarRescore') }}</button></p>
-    <p v-if="find.score_reason" class="why">{{ find.score_reason }}</p>
+    <ul v-if="ticks.length" class="bw-ticks"><li v-for="[mark, text] in ticks" :key="mark + text"><b :class="mark === '✓' ? 'ok' : 'm'">{{ mark }}</b><span>{{ text }}</span></li></ul>
+    <p v-else-if="find.score_reason" class="why">{{ find.score_reason }}</p>
     <div v-if="find.ko_hit" class="ko">{{ t('hs_f_hook') }} <span>{{ find.ko_hit }}</span></div>
     <p class="chips">
       <span v-for="s in sources" :key="s" class="tag">{{ t(`radarSource_${s}`) }}</span>

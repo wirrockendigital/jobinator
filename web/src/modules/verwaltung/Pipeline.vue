@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, onMounted, onUnmounted, useTemplateRef } from 'vue';
+import { ref, computed, watch, onMounted, onUnmounted, useTemplateRef } from 'vue';
 import { api, ui } from '../../api.js';
 import { t, STATUS_GROUPS } from '../../i18n.js';
 import StatusPill from '../../StatusPill.vue';
@@ -34,6 +34,14 @@ const load = async () => {
   }
 };
 onMounted(load);
+// a new application from the panel: reload, show a note for a few seconds
+let noteTimer;
+watch(() => ui.created, (c) => {
+  if (!c) return;
+  load(); open.value.work = true;
+  clearTimeout(noteTimer); noteTimer = setTimeout(() => { ui.created = null; }, 5000);
+}, { immediate: true });
+onUnmounted(() => { clearTimeout(noteTimer); ui.created = null; });
 const setView = (v) => { view.value = v; localStorage.setItem('appsView', v); };
 
 // on a phone the columns stand below each other and fold; on a desktop only "closed" folds
@@ -128,6 +136,11 @@ const closeAs = (status) => { closeMenu.value.hidePopover(); move(closing.value.
       </details>
     </div>
   </template>
+  <p v-if="ui.created && !profileId" class="toast" role="status">
+    <span>{{ t('bw_created').replace('{name}', ui.created.name) }}</span>
+    <a :href="`#/application/${ui.created.id}`">{{ t('bw_openIt') }}</a>
+    <button type="button" class="x" :aria-label="t('closeIt')" @click="ui.created = null">×</button>
+  </p>
   <!-- a card dropped on "closed": how did it end? -->
   <div ref="closeMenu" popover class="menu" role="menu" :aria-label="t('bw_closeAs')">
     <b class="bp-mh">{{ t('bw_closeAs') }}</b>

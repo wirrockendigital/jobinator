@@ -1,6 +1,6 @@
 <script setup>
 import { reactive, ref, onMounted } from 'vue';
-import { api } from '../api.js';
+import { api, ui } from '../api.js';
 import { t } from '../i18n.js';
 import PaneForm from '../PaneForm.vue';
 
@@ -27,7 +27,9 @@ async function save() {
     const job = await api('/jobs', { method: 'POST', body: { company_id: company.id, title: form.title.trim(), ...(form.link.trim() && { url: form.link.trim() }) } });
     const application = await api('/applications', { method: 'POST', body: { company_id: company.id, job_id: job.id, job_profile_id: form.profile || null } });
     emit('close');
-    location.hash = `#/application/${application.id}`;
+    // like the mockup: back on the board, the new card under "Vorbereitet" and a short note
+    ui.created = { id: application.id, name: company.name };
+    if (!/^#\/(pipeline|table)/.test(location.hash)) location.hash = '#/pipeline';
   } catch (e) {
     error.value = e.text;
   }

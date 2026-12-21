@@ -412,3 +412,8 @@ main:has(>.bw){height:calc(100dvh - 58px - env(safe-area-inset-bottom));padding:
 main:has(>.mbox){display:flex;flex-direction:column;height:100vh;box-sizing:border-box;padding-bottom:0}main:has(>.mbox)>.mbox{flex:1;min-height:0;display:flex;flex-direction:column;max-width:none;margin-inline:0;min-width:0}
 @media(max-width:700px){main:has(>.mbox){height:auto;padding-bottom:14px}main:has(>.mbox)>.mbox{display:block}}
 dialog.pf-wide{width:min(680px,calc(100vw - 28px))}@media(max-width:700px){dialog.pf-wide{width:100%}}
+/* short note after an action (board: new application), bottom centre; on the phone above the tab bar */
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:60;display:flex;gap:14px;align-items:center;margin:0;background:var(--fg);color:var(--bg);border-radius:10px;padding:10px 12px 10px 16px;box-shadow:0 10px 30px rgba(0,0,0,.25);max-width:calc(100vw - 32px)}
+.toast a{color:var(--bg);font-weight:600}.toast .x{color:var(--bg);background:none;border:0;min-width:0;min-height:0;width:26px;height:26px;padding:0;font-size:18px}
+.toast a{white-space:nowrap}.toast span{hyphens:none}
+@media(max-width:700px){.toast{left:16px;right:16px;transform:none;max-width:none;bottom:150px}}

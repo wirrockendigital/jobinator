@@ -1133,6 +1133,7 @@ proofsHint: ['Die KI darf nur behaupten, was im Profil oder hier steht.', 'The A
   bw_when: ['Wann', 'When'], bw_clock: ['Uhr', "o'clock"], bw_inToday: ['heute', 'today'], bw_calErrTitle: ['Dein Kalender konnte nicht geladen werden', 'Your calendar could not be loaded'],
   bw_calErrText: ['Deine Termine sind nicht verloren. Versuch es gleich noch einmal.', 'Your entries are not lost. Try again in a moment.'], bw_calEmptyTitle: ['Ersten Termin eintragen', 'Add your first entry'],
   bw_calEmptyText: ['Hier sammeln sich Gespräche, Fristen, Aufgaben und Erinnerungen zum Nachfassen. Alles, was zu einer Bewerbung gehört, steht dann an einem Ort.', 'Interviews, deadlines, tasks and follow-up reminders collect here, all in one place.'],
+  bw_created: ['Karte für {name} liegt jetzt unter „Vorbereitet“.', 'The card for {name} is now under “Preparing”.'], bw_openIt: ['Öffnen', 'Open'],
   bw_application: ['Bewerbung', 'Application'], bw_time: ['Uhrzeit', 'Time'], bw_legend: ['Arten von Einträgen', 'Kinds of entries'], bw_nothingSoon: ['In den nächsten Tagen steht nichts an.', 'Nothing coming up.'],
 };
 

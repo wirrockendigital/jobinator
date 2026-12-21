@@ -149,6 +149,11 @@ function fillModules(store, files, dataDir, { solar, logistik, testwerk, meeting
     keywords: json(['Automatisierung', 'Koordination']), locations: json(['Musterstadt']), radius_km: 40, remote: 'any',
     salary_min: 48000, contract: json(['unbefristet']), ko: json(['Schichtdienst']), wishes: '{}', excluded_companies: '[]' });
   for (const a of [solar, logistik, testwerk]) updateRecord(store, 'applications', a.id, { job_profile_id: search.id }); // filter chips and reports per job profile
+  const DETAILS = { // what the scoring lists as fitting and missing (shown as ✓ and –)
+    'Prozessautomatisierung mit Low-Code': { fits: ['Low-Code-Projekte aus deinen Belegen werden verlangt', 'Ort liegt im Umkreis', 'Gehalt über deinem Minimum'], missing: [] },
+    'IT-Koordination': { fits: ['Koordination mehrerer Teams passt'], missing: ['Erfahrung im Gesundheitswesen fehlt'] },
+    'Anwendungsbetreuung ERP': { fits: ['Anwenderbetreuung passt', 'Ganz im Homeoffice möglich'], missing: ['ERP-Erfahrung fehlt'] },
+  };
   for (const [title, company_name, score, score_reason, status, remote, dismiss_reason] of [
     ['Prozessautomatisierung mit Low-Code', 'Beispiel Werke GmbH', 92, 'Aufgaben passen zu den Belegen, Ort im Umkreis.', 'new', 'hybrid'],
     ['IT-Koordination', 'Muster Kliniken gGmbH', 78, 'Koordination passt, Branche ist neu.', 'kept', 'onsite'],
@@ -161,7 +166,7 @@ function fillModules(store, files, dataDir, { solar, logistik, testwerk, meeting
     store.insert('radar_finds', { profile_id: search.id, title, company_name, location: 'Musterstadt', remote, url,
       description: `${title} in Musterstadt. Unbefristet, 30 Tage Urlaub.`, sources: json([{ source: 'manual', source_ref: url, url, seen_at: ago(1) }]),
       fingerprint: `${company_name ?? ''}|${title}|musterstadt`.toLowerCase(), status, score, score_reason,
-      ko_hit: score ? null : score_reason, scored_at: ago(1), dismiss_reason });
+      ko_hit: score ? null : score_reason, scored_at: ago(1), dismiss_reason, score_details: DETAILS[title] && json({ ...DETAILS[title], requirements: [] }) });
   }
 
   // scout and initiativ
