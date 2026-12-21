@@ -93,6 +93,7 @@ const WORDS = {
   createdAs: ['Angelegt:', 'Created:'],
   showAll: ['Alle zeigen', 'Show all'], toList: ['Zur Liste', 'Go to the list'],
   noEvents: ['In diesem Monat steht nichts an. Wiedervorlagen und Termine legst du in einer Bewerbung an.', 'Nothing this month. Add follow-ups and appointments in an application.'],
+  noThread: ['Noch keine Mail zu dieser Bewerbung. Ziehe unten eine .eml hinein.', 'No mail for this application yet. Drop an .eml below.'],
   noTemplates: ['Noch keine Vorlage.', 'No template yet.'], noAttachments: ['Noch keine Anlage, zum Beispiel Zeugnisse oder Zertifikate.', 'No attachment yet, such as references or certificates.'],
   chooseFiles: ['Dateien auswählen', 'Choose files'], noLinks: ['Noch kein Kurzlink. Lege oben den ersten an.', 'No short link yet. Create the first one above.'],
   noClicks: ['Noch keine Klicks.', 'No clicks yet.'],
