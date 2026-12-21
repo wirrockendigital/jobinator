@@ -24,6 +24,7 @@ const frame = ref(null);
 const src = ref('');
 const title = ref('');
 const note = ref('');
+const learned = ref(0); // new questions from this save: what the person changed in the AI draft (stimme)
 const changed = ref(false); // as WordCraft reports it
 const pending = shallowRef(null); // the save to retry if the server refuses it
 const saving = ref(false);
@@ -106,6 +107,7 @@ async function upload(save, source = 'editor') {
   if (pending.value === save) pending.value = null;
   savedOnce.value = true;
   note.value = '';
+  if (row.learn > 0) learned.value = row.learn;
 }
 
 // Only a .docx is the document; anything else (PDF, PNG, a copy) is a download.
@@ -198,6 +200,7 @@ onUnmounted(() => {
         <button v-if="pending && !saving" class="p" @click="queue = queue.then(() => upload(pending))">{{ t('retry') }}</button>
         <span class="mut">{{ note || (src || !title || step ? '' : t('loadingDoc')) }}</span>
         <a v-if="note === t('noEditor')" class="btn" href="#/docs">{{ t('set_docs') }}</a>
+        <span v-if="learned" class="note">{{ learned }} {{ t('ed_learn') }} <a class="link" href="#/me/stimme">{{ t('ed_learnLook') }}</a></span>
       </span>
     </div>
 

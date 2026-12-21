@@ -1,13 +1,15 @@
 <script setup>
 // "Ich": an overview in groups (like the settings), each row opens its subpage #/me/<id>. Everything saves by itself.
-import { computed, onMounted, onUnmounted, useTemplateRef } from 'vue';
+import { computed, onMounted, onUnmounted, ref, useTemplateRef } from 'vue';
 import { guard } from '../../guard.js';
 import { t } from '../../i18n.js';
-import { cert, cvUi, edit, loadMe, me, summary, ROWS } from './me.js';
+import { cert, cvUi, edit, loadMe, me, summary, voiceSetUp, ROWS } from './me.js';
+import { sv } from './voice.js';
 import { flush, invalid, leave, retry, saver } from './autosave.js';
 import ImportCv from './ImportCv.vue';
 import CvPreview from './CvPreview.vue';
 import SandPage from './SandPage.vue';
+import Probe from './Probe.vue';
 import StaleHint from './StaleHint.vue';
 import TabPerson from './TabPerson.vue';
 import TabCv from './TabCv.vue';
@@ -15,15 +17,26 @@ import TabProjects from './TabProjects.vue';
 import TabProofs from './TabProofs.vue';
 import TabWishes from './TabWishes.vue';
 import TabStyle from './TabStyle.vue';
+import TabUsp from './TabUsp.vue';
 import TabVoice from './TabVoice.vue';
+import UspWizard from './UspWizard.vue';
+import VoiceWizard from './VoiceWizard.vue';
 
 const props = defineProps({ arg: { type: String, default: undefined } }); // the subpage; none or unknown: the overview
-const PAGES = { person: TabPerson, lebenslauf: TabCv, projekte: TabProjects, nachweise: TabProofs, wuensche: TabWishes, stil: TabStyle, stimme: TabVoice, vorschau: CvPreview };
-const WIDTH = { person: 'narrow', wuensche: 'narrow', stimme: 'narrow', vorschau: 'narrow', lebenslauf: 'nv', nachweise: 'nv' };
+const PAGES = { person: TabPerson, lebenslauf: TabCv, projekte: TabProjects, nachweise: TabProofs, wuensche: TabWishes, stil: TabStyle, ausmacht: TabUsp, stimme: TabVoice, vorschau: CvPreview };
+const WIDTH = { person: 'narrow', wuensche: 'narrow', vorschau: 'narrow', lebenslauf: 'nv', nachweise: 'nv', ausmacht: 'nv', stimme: 'nv' };
 const page = Object.hasOwn(PAGES, props.arg ?? '') ? props.arg : ''; // App remounts on every address
 const importer = useTemplateRef('importer');
 const ready = computed(() => me.loaded && !!me.profile);
 const empty = computed(() => !me.profile?.name && !me.profile?.email && !me.stations.length && !me.projects.length);
+// "Was dich ausmacht" / "Schreibstimme": the guided way while nothing is set up (or when asked for), else the page with the sample at its right
+const tab = ref('e'); // on a narrow screen: e = settings, p = sample
+const guide = computed(() => {
+  const p = edit.profile;
+  if (page === 'ausmacht' && !sv.skip.usp && (sv.force.usp || !(p.usp.trim() || Object.values(p.usp_doc).some((x) => (Array.isArray(x) ? x.length : x))))) return UspWizard;
+  if (page === 'stimme' && !sv.skip.voice && (sv.force.voice || !voiceSetUp())) return VoiceWizard;
+  return null;
+});
 const sand = computed(() => page === 'nachweise' && !!(cert.proposal || cert.draft?.text));
 
 const head = (id) => (saver.bad.includes(id) || (id === 'person' && Object.keys(edit.errors).length) ? [`⚠ ${t('me_changeUnsaved')}`, true] : summary(id));
@@ -79,7 +92,7 @@ onUnmounted(() => {
         </div>
       </div>
     </div>
-    <p v-if="page !== 'vorschau'" class="mut lead">{{ t(page ? `me_sec_${page}_d` : 'me_lead') }}</p>
+    <p v-if="page !== 'vorschau'" class="mut lead">{{ t(page === 'stimme' ? 'sv_leadVoice' : page ? `me_sec_${page}_d` : 'me_lead') }}</p>
 
     <p v-if="!me.loaded" class="mut" role="status">{{ t('loading') }}</p>
     <div v-else-if="!me.profile" class="card loaderr" role="alert">
@@ -123,6 +136,14 @@ onUnmounted(() => {
         <div class="meside"><SandPage v-if="sand" /><CvPreview v-else inline /></div>
       </div>
       <CvPreview v-else-if="page === 'vorschau'" inline />
+      <component :is="guide" v-else-if="guide" />
+      <template v-else-if="page === 'ausmacht' || page === 'stimme'">
+        <div class="tog" role="group"><button type="button" :class="{ on: tab === 'e' }" :aria-pressed="tab === 'e'" @click="tab = 'e'">{{ t('sv_tabSet') }}</button><button type="button" :class="{ on: tab === 'p' }" :aria-pressed="tab === 'p'" @click="tab = 'p'">{{ t('sv_tabProbe') }}</button></div>
+        <div class="mesplit vs" :class="{ probe: tab === 'p' }">
+          <div class="mepane"><component :is="PAGES[page]" /></div>
+          <div class="meside"><Probe /></div>
+        </div>
+      </template>
       <div v-else :class="{ mepane: page !== 'stil' }"><component :is="PAGES[page]" /></div>
       <StaleHint :stamp="saver.done" />
     </template>
