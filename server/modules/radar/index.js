@@ -360,7 +360,8 @@ export function routes(app, { store, bus, ai, modules }) {
     const rows = store.list(FINDS).map(findView);
     const row = rows.find((r) => url && hasUrl(r, url))
       ?? (title && companyKey(company_name) && rows.find((r) => r.fingerprint === fingerprint({ company_name, title, location })));
-    const job = !row && url && store.list('jobs').find((j) => urlKey(j.url) === url);
+    // also when a find has no application: one made by hand for the same address must not be offered again
+    const job = !row?.application_id && url && store.list('jobs').find((j) => urlKey(j.url) === url);
     const application = (row?.application_id && store.get('applications', row.application_id))
       || (job && store.list('applications', { job_id: job.id })[0]);
     const name = lower((row?.company_name ?? company_name ?? '').trim());
@@ -375,7 +376,10 @@ export function routes(app, { store, bus, ai, modules }) {
   app.post('/finds', { schema: { ...schema, body: object({ ...findFields, source: { type: 'string', enum: ['manual', 'browser'] },
     note: { type: 'string', maxLength: 5000 }, assessment: { type: 'object' } }, ['title']) } }, (req, reply) => {
     if (!enabled()) return reply.code(409).send({ error: 'radar_disabled' });
-    const { source = 'manual', note, assessment, ...fields } = req.body;
+    // Only the person in the app may say "seen in the browser" and bring a fit; an API key (an agent) makes a plain manual find, scored here.
+    const { source: claimed, note, assessment: offered, ...fields } = req.body;
+    const human = req.auth === 'session';
+    const source = (human && claimed) || 'manual', assessment = human ? offered : undefined;
     if (fields.url && !jobUrl(fields.url)) throw httpError(400, 'invalid job URL');
     const given = assessment && store.get(PROFILES, assessment.profile_id ?? '') && validScore({ ...assessment, reason: assessment.score_reason }) ? assessment : null;
     const row = store.tx(() => {

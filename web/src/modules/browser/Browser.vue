@@ -6,7 +6,9 @@ import { api } from '../../api.js';
 import { t, fmt } from '../../i18n.js';
 import { READ_PAGE, MARK_CSS, markPage } from './bookmarklet.js';
 import { useRemote } from './remote.js';
-import { job, recognized, recent, leave, read, show, check, take, applyNow, openForm, toggleSaved } from './job.js';
+// The rule desktop/main.js enforces. Here only to say so at once: a page main.js refuses just does not load, without an error event.
+import { local } from '../../../../server/local-url.js';
+import { job, recognized, recent, leave, pageSeq, read, show, check, take, applyNow, openForm, toggleSaved } from './job.js';
 import JobPane from './JobPane.vue';
 import BookmarkHelp from './BookmarkHelp.vue';
 
@@ -28,13 +30,6 @@ onMounted(async () => {
   job.saved = await api('/browser/saved').catch(() => []);
 });
 
-// The same rule as local() in desktop/main.js, which enforces it (the server browser has its own). Here only to say so at once:
-// a page main.js refuses just does not load, without an error event.
-function local(url) {
-  const host = (URL.parse(url)?.hostname ?? '').replace(/^\[|\]$/g, '').toLowerCase();
-  return host === 'localhost' || /\.(localhost|local|ts\.net)$/.test(host) || /^(0|10|127)\.|^169\.254\.|^192\.168\.|^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.|^172\.(1[6-9]|2\d|3[01])\./.test(host)
-    || (host.includes(':') && /^(::1?$|f[cd]|fe[89ab]|::ffff:)/.test(host));
-}
 function go(input) {
   const text = String(input ?? '').trim();
   if (!text) return;
@@ -64,9 +59,9 @@ function moved(url) {
 }
 async function readPage() {
   if (fail.value) return;
+  const url = wv.value.getURL(); // not the page's own word for it: a page could claim any address; before the await, or it may be the next page's
   const page = await wv.value.executeJavaScript(READ_PAGE).catch(() => null);
-  const url = wv.value.getURL(); // not the page's own word for it: a page could claim any address
-  if (page && /^https?:/.test(url)) read({ ...page, url }).catch(() => {});
+  if (page && url === job.url && /^https?:/.test(url)) read({ ...page, url }).catch(() => {});
 }
 function failed(e) {
   if (!e.isMainFrame || e.errorCode === -3) return; // -3: stopped, e.g. by a new address
@@ -83,15 +78,19 @@ watch(() => [job.marks, job.fit, job.page], async () => {
 // ---------- web: the browser on the server
 const sid = ref('');
 const remote = useRemote(() => sid.value);
+const starting = ref(false); // a session is being made: a second Enter must not make another
 async function remoteGo(url) {
   try {
     if (sid.value && !remote.gone.value) await api(`/browser/sessions/${sid.value}/input`, { method: 'POST', body: { type: 'goto', url } });
-    else sid.value = (await api('/browser/sessions', { method: 'POST', body: { purpose: 'browse', start_url: url } })).id;
+    else {
+      starting.value = true;
+      sid.value = (await api('/browser/sessions', { method: 'POST', body: { purpose: 'browse', start_url: url } })).id;
+    }
     remote.refresh();
   } catch (e) {
     if (e.message === 'browser_unavailable') noBrowser.value = true;
     else fail.value = ['public_url_required', 'portal_off'].includes(e.message) ? notAllowed(e.message) : unreachable();
-  }
+  } finally { starting.value = false; }
 }
 let pageTimer;
 watch(() => remote.view.value.url, (url) => {
@@ -99,8 +98,8 @@ watch(() => remote.view.value.url, (url) => {
   if (!/^https?:/.test(url)) return (fail.value = unreachable());
   if (url !== job.url) { address.value = url; leave(url); }
   clearTimeout(pageTimer);
-  const mine = sid.value;
-  pageTimer = setTimeout(() => api(`/browser/sessions/${mine}/page`).then((page) => mine === sid.value && show(page)).catch(() => {}), 600);
+  const mine = sid.value, at = pageSeq(); // a late answer for the page before must not fill this one
+  pageTimer = setTimeout(() => api(`/browser/sessions/${mine}/page`).then((page) => mine === sid.value && show(page, at)).catch(() => {}), 600);
 });
 watch(remote.gone, (gone) => { if (gone) fail.value = { title: t('agentGone'), text: t('bwGoneText') }; });
 
@@ -141,7 +140,7 @@ const togglePane = () => { job.pane = job.pane === 'info' ? null : 'info'; };
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5" /></svg></button>
       <form class="bw-addr" role="search" @submit.prevent="go(address)">
         <label class="vh" for="bw-addr">{{ t('bwAddr') }}</label>
-        <input id="bw-addr" v-model="address" type="text" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go" :placeholder="t('bwAddrPh')" @focus="$event.target.select()" />
+        <input id="bw-addr" v-model="address" type="text" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go" :disabled="starting" :placeholder="t('bwAddrPh')" @focus="$event.target.select()" />
         <button v-if="job.page" type="button" class="bw-ib" :aria-pressed="saved" :aria-label="saved ? t('bwUnsave') : t('bwSave')" :title="saved ? t('bwUnsave') : t('bwSave')" @click="toggleSaved">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-6-4-6 4z" :fill="saved ? 'currentColor' : 'none'" /></svg></button>
         <button v-if="phase === 'start'" class="btn bw-sm">{{ t('bwOpen') }}</button>

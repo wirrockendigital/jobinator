@@ -4,6 +4,7 @@ import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 // Never "Application Support/Jobinator": that is where the Docker container keeps its data.
 const dataDir = path.resolve(process.env.JOBINATOR_DATA || path.join(app.getPath('appData'), 'Jobinator Desktop'));
@@ -40,15 +41,10 @@ function start() {
 }
 
 // The built-in browser (#/browser) shows outside pages in a <webview>, in a partition of their own.
-// They must not reach the Jobinator server or the home network: this computer, private, link-local and Tailscale addresses (100.64/10, *.ts.net) are refused.
-// shortcut: checks the address as written, not where a name resolves to (DNS rebinding); a resolver check would close that.
+// They must not reach the Jobinator server or the home network: server/local-url.js says which addresses are refused.
 const WEB = /^https?:/i;
-// web/src/modules/browser/Browser.vue has a copy, only to show the message at once
-function local(url) {
-  const host = (URL.parse(url)?.hostname ?? '').replace(/^\[|\]$/g, '').toLowerCase();
-  return host === 'localhost' || /\.(localhost|local|ts\.net)$/.test(host) || /^(0|10|127)\.|^169\.254\.|^192\.168\.|^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.|^172\.(1[6-9]|2\d|3[01])\./.test(host)
-    || (host.includes(':') && /^(::1?$|f[cd]|fe[89ab]|::ffff:)/.test(host));
-}
+// beside server/ like SERVER; awaited here, so it is loaded before the app is ready
+const { local } = await import(pathToFileURL(path.join(app.getAppPath(), app.isPackaged ? '.' : '..', 'server/local-url.js')).href);
 function browsePartition() {
   const browse = session.fromPartition('persist:browse');
   browse.webRequest.onBeforeRequest((details, callback) => callback({ cancel: /^file:/i.test(details.url) || (/^(https?|wss?):/i.test(details.url) && local(details.url)) }));

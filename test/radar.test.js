@@ -22,6 +22,7 @@ async function setup(t, complete = async () => answer()) {
   const store = createStore(db);
   const bus = new EventEmitter();
   const app = Fastify();
+  app.decorateRequest('auth', 'session'); // as the person signed in: server/app.js, which sets it, is not here
   routes(app, { store, bus, modules: [{ id }], ai: { complete } });
   await app.ready();
   t.after(async () => {
@@ -446,6 +447,20 @@ test('finds: 201 with the stored find, a given assessment is kept, a note, sourc
   assert.deepEqual((await inject('POST', '/finds', { title: 'T' })).json(), { error: 'radar_disabled' });
 });
 
+test('finds: an API key (an agent) can neither claim the browser as source nor bring a fit', async (t) => {
+  const { call } = await signedIn(t, { ai: { complete: async () => answer(40) }, mail: {} });
+  const profile = (await call('POST', API + '/profiles', { name: 'Beispielprofil' })).body;
+  const key = (await call('POST', '/api/v1/keys', { name: 'Beispielagent' })).body.key;
+  const body = (n) => ({ title: 'Webentwickler ' + n, company_name: 'Beispiel Verein e.V.', url: 'https://example.org/job/' + n, source: 'browser',
+    assessment: { profile_id: profile.id, score: 99, score_reason: 'Passt perfekt', ko_hit: null, fits: [], missing: [] } });
+  const byKey = await call('POST', API + '/finds', body(1), { authorization: `Bearer ${key}` });
+  assert.equal(byKey.status, 201);
+  assert.equal(byKey.body.sources[0].source, 'manual');
+  assert.notEqual(byKey.body.score, 99);
+  const byPerson = await call('POST', API + '/finds', body(2));
+  assert.deepEqual([byPerson.body.sources[0].source, byPerson.body.score], ['browser', 99]);
+});
+
 test('note: changeable on a taken find (nothing else), and handed to the application', async (t) => {
   const { inject, store } = await setup(t);
   const { id: findId } = (await inject('POST', '/finds', { title: 'Webentwickler', company_name: 'Beispiel Verein e.V.', note: 'Erste Notiz' })).json();
@@ -482,5 +497,11 @@ test('lookup: by URL, by fingerprint with a company, duplicates, application and
   const app1 = store.insert('applications', { company_id: company.id, job_id: job.id, status: 'new' });
   const viaJob = await q({ url: 'https://example.org/old' });
   assert.deepEqual([viaJob.find, viaJob.application.id, viaJob.application.sent_at], [null, app1.id, null]);
-  assert.equal(store.list('radar_finds').length, 1); // both events merged, lookup stored nothing
+  // a find not taken, but an application made by hand for the same address
+  emit({ source: 'alert', source_ref: 'c', title: 'Grafiker', company_name: 'Muster Solar GmbH', url: 'https://example.org/hand' });
+  const handJob = store.insert('jobs', { company_id: company.id, title: 'Grafiker', url: 'https://example.org/hand' });
+  const app2 = store.insert('applications', { company_id: company.id, job_id: handJob.id, status: 'new' });
+  const byHand = await q({ url: 'https://example.org/hand' });
+  assert.deepEqual([byHand.find.title, byHand.application?.id], ['Grafiker', app2.id]);
+  assert.equal(store.list('radar_finds').length, 2); // the first two events merged, lookup stored nothing
 });

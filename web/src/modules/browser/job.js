@@ -42,6 +42,7 @@ function fields(p) {
 }
 
 let seq = 0; // pages change faster than the answers come: only the newest counts
+export const pageSeq = () => seq; // taken before asking for a page, handed to show()
 export function leave(url) {
   seq++;
   Object.assign(job, { url, page: null, look: null, firmApp: '', fit: null, note: '', noteSaved: false, form: null, needCompany: false, company: '', error: '', toast: '', pane: job.pane === 'info' ? job.pane : null });
@@ -54,8 +55,8 @@ export async function read(raw) {
   const parsed = await api('/browser/parse', { method: 'POST', body: page });
   if (mine === seq) await show({ ...parsed, url: page.url }, mine);
 }
-// page: the parsed page (/browser/parse or /browser/sessions/:id/page)
-export async function show(page, mine = ++seq) {
+// page: the parsed page (/browser/parse or /browser/sessions/:id/page); mine: pageSeq() when it was asked for, a later page wins
+export async function show(page, mine) {
   const [, profiles] = await Promise.all([lookup(page, mine), api('/radar/profiles').catch(() => [])]);
   if (mine !== seq) return;
   job.profiles = profiles;
@@ -88,29 +89,41 @@ export async function check(profile_id) {
   }
 }
 
-let noteTimer;
+let noteTimer, notePending; // notePending: { id, note } until the server has it
+async function sendNote(pending) {
+  await api(`/radar/finds/${pending.id}`, { method: 'PATCH', body: { note: pending.note } });
+  if (notePending === pending) notePending = null;
+  if (job.look?.find?.id === pending.id) job.noteSaved = true;
+}
 // a find saves the note itself, a page without one keeps it as a draft on this device until "Übernehmen" or "Bewerben"
 export function noteChanged() {
   job.noteSaved = false;
-  clearTimeout(noteTimer);
   const find = job.look?.find, note = job.note;
   if (!find) return note.trim() ? localStorage.setItem(draftKey(), note) : localStorage.removeItem(draftKey());
-  noteTimer = setTimeout(() => api(`/radar/finds/${find.id}`, { method: 'PATCH', body: { note } })
-    .then(() => { if (job.look?.find?.id === find.id) job.noteSaved = true; }).catch((e) => { job.error = e.text; }), 800);
+  if (notePending?.id === find.id) clearTimeout(noteTimer); // the note of the page before still goes out
+  const pending = notePending = { id: find.id, note };
+  noteTimer = setTimeout(() => sendNote(pending).catch((e) => { job.error = e.text; }), 800);
 }
 
 async function act(work) {
   if (job.busy) return;
   job.busy = true;
   job.error = '';
-  try { await work(); } catch (e) { job.error = e.text ?? String(e); } finally { job.busy = false; }
+  // "Bewerben" copies the note: the server must have this page's newest first (another page's goes out by its timer)
+  const pending = notePending?.id === job.look?.find?.id && notePending;
+  if (pending) clearTimeout(noteTimer);
+  try {
+    if (pending) await sendNote(pending);
+    await work();
+  } catch (e) { job.error = e.text ?? String(e); } finally { job.busy = false; }
 }
 // the find for this page, made if there is none yet; a fit already shown goes with it, so the AI does not run again
 async function find(body) {
   if (!body && job.look?.find) return job.look.find;
   const assessment = !body && Number.isFinite(job.fit?.score) ? job.fit : undefined;
+  const draft = draftKey(); // this page's: another may be open when the answer comes
   const made = await api('/radar/finds', { method: 'POST', body: { ...(body ?? fields(job.page)), source: 'browser', ...(job.note.trim() && { note: job.note }), ...(assessment && { assessment }) } });
-  localStorage.removeItem(draftKey());
+  localStorage.removeItem(draft);
   return made;
 }
 async function apply(found) {
