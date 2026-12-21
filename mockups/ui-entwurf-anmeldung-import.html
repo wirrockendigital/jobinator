@@ -1,0 +1,404 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Jobinator – Entwurf: Anmeldung und Import</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<style>
+:root{--page:#ececee;--bg:#f6f6f7;--card:#fff;--fg:#1d1f23;--mut:#62666d;--line:#e6e6e9;--soft:#f0f0f2;--acc:#b53a0e;--onacc:#fff;--accs:#fde9e1;--warn:#7a5900;--warns:#fff3c9;--ok:#1e7a45;--oks:#e2f4e8;--err:#b3261e;--errs:#fde7e5;--scrim:rgba(20,20,24,.38);--shadow:rgba(0,0,0,.14);--line2:#b9bcc3}
+:root[data-theme=dark]{--page:#0e0e10;--bg:#141416;--card:#1d1e21;--fg:#eee;--mut:#9a9da3;--line:#2e3035;--soft:#26282c;--acc:#ff8150;--onacc:#141416;--accs:#3b1c10;--warn:#fdc420;--warns:#352b0b;--ok:#5ad08a;--oks:#143522;--err:#ff8a80;--errs:#3a1614;--scrim:rgba(5,5,6,.62);--shadow:rgba(0,0,0,.5);--line2:#4a4d55;color-scheme:dark}
+:root[data-theme=light]{color-scheme:light}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--page);color:var(--fg);font:14px/1.45 Figtree,-apple-system,"Segoe UI",sans-serif}
+h1,h2,h3,p,ul{margin:0}
+ul{padding:0;list-style:none}
+button,input,select{font:inherit;color:inherit}
+button{background:none;border:0;padding:0;cursor:pointer;text-align:left}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.ic{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.ic.s{width:16px;height:16px}
+.mut{color:var(--mut)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+/* Entwurfs-Leiste */
+.bar0{background:var(--card);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:50}
+.b0{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;padding:10px 20px}
+.grp{display:flex;flex-wrap:wrap;border:1px solid var(--line2);border-radius:8px;overflow:hidden}
+.grp button{font-size:13px;background:var(--bg);color:var(--fg);padding:6px 10px;border-right:1px solid var(--line2)}
+.grp button:last-child{border-right:0}
+.grp button.on{background:var(--fg);color:var(--bg);font-weight:700}
+.cap{max-width:1240px;padding:12px 20px 0;color:var(--mut)}
+.cap b{color:var(--fg)}
+.stage{padding:14px 20px 40px}
+
+/* App-Rahmen */
+.app{width:100%;max-width:1440px;min-height:880px;display:flex;background:var(--bg);position:relative;overflow:hidden;box-shadow:0 8px 30px var(--shadow)}
+.side{width:84px;flex:none;background:var(--card);border-right:1px solid var(--line);display:flex;flex-direction:column;padding:14px 0;gap:4px}
+.logo{width:40px;height:40px;border-radius:11px;background:var(--fg);color:var(--bg);font-weight:800;font-size:16px;display:grid;place-items:center;margin:0 auto 14px}
+.side button{display:flex;flex-direction:column;align-items:center;gap:3px;margin:0 3px;padding:9px 0 7px;border-radius:10px;color:var(--mut);font-size:11px;text-align:center}
+.side button.on,.p-bar button.on{background:var(--accs);color:var(--acc);font-weight:700}
+.side .bottom{margin-top:auto}
+.main{flex:1;min-width:0;position:relative}
+.page{max-width:1040px;margin:0 auto;padding:28px 32px 48px}
+.head{display:flex;gap:8px 16px;align-items:flex-start;flex-wrap:wrap;margin-bottom:20px}
+.head .h{flex:1;min-width:200px}
+.head h1{font-size:24px;line-height:1.25}
+.head .h p{color:var(--mut);margin-top:2px}
+.btn{font-size:13.5px;font-weight:500;color:var(--fg);background:var(--card);border:1px solid var(--line2);border-radius:8px;padding:0 14px;height:36px;display:inline-flex;align-items:center;justify-content:center;gap:7px;white-space:nowrap;text-decoration:none;cursor:pointer}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:var(--onacc);font-weight:700}
+.btn.big{height:44px;padding:0 20px;font-size:15px}
+.btn.full{width:100%}
+.link{color:var(--fg);text-decoration:underline;text-decoration-color:var(--mut);text-underline-offset:3px;font-weight:600;cursor:pointer}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px}
+.stt{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;border-radius:12px;padding:2px 10px;background:var(--soft);color:var(--mut)}
+.stt i{width:7px;height:7px;border-radius:50%;background:currentColor;flex:none}
+.stt.ok{background:var(--oks);color:var(--ok)}.stt.w{background:var(--warns);color:var(--warn)}.stt.e{background:var(--errs);color:var(--err)}
+
+/* Formulare */
+.field{margin-bottom:16px}
+.field>label,.lbl{display:block;font-size:13px;font-weight:600;margin-bottom:4px}
+.hint{color:var(--mut);font-size:12.5px;margin-bottom:6px}
+.opt{font-weight:400;color:var(--mut)}
+.in{color:var(--fg);background:var(--bg);border:1px solid var(--line2);border-radius:8px;padding:8px 12px;width:100%;max-width:480px;display:block;height:38px}
+.in.bad{border-color:var(--err);border-width:2px;padding:7px 11px}
+.err{color:var(--err);font-size:13px;font-weight:600;margin-top:4px}
+select.in{max-width:300px}
+.pw{position:relative;max-width:480px}
+.pw .in{padding-right:92px}
+.pw .show{position:absolute;right:4px;top:4px;height:30px;padding:0 10px;border-radius:6px;color:var(--fg);font-size:13px;font-weight:600;text-decoration:underline;text-underline-offset:3px}
+.code{font-size:32px;letter-spacing:.35em;font-variant-numeric:tabular-nums;text-align:center;height:60px;max-width:280px;padding:8px 12px 8px calc(12px + .35em)}
+.seg{display:flex;gap:4px;flex-wrap:wrap}
+.seg button{border:1px solid var(--line2);border-radius:8px;padding:6px 14px;background:var(--bg)}
+.seg button.on{border:2px solid var(--fg);padding:5px 13px;font-weight:700;background:var(--soft)}
+details.adv{margin:0 0 16px}
+details.adv summary{cursor:pointer;color:var(--mut);font-weight:600;padding:4px 0}
+details.adv .in{margin-top:8px}
+.esum{border:3px solid var(--err);border-radius:8px;padding:14px 16px;margin-bottom:20px}
+.esum h2{font-size:16px;color:var(--err);margin-bottom:4px}
+.esum ul{margin-top:6px}
+.esum li{padding:2px 0}
+.esum a{color:var(--err);font-weight:600;text-decoration:underline;cursor:pointer}
+.lock{background:var(--warns);border:1px solid var(--warn);color:var(--warn);border-radius:10px;padding:12px 14px;margin-bottom:20px}
+.lock p{font-weight:400;margin-top:2px}
+
+/* Anmeldung */
+.authwrap{width:100%;max-width:440px;margin:0 auto;padding:72px 16px 40px}
+.ac{padding:28px}
+.brand{display:flex;align-items:center;gap:12px;margin-bottom:20px}
+.brand .logo{margin:0}
+.brand b{font-size:20px}
+.ac h1{font-size:22px;line-height:1.3;margin-bottom:6px}
+.ac .lead{color:var(--mut);margin-bottom:20px}
+.ac .sub{margin-top:16px;display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+.note{background:var(--oks);color:var(--ok);border-radius:10px;padding:10px 14px;margin-bottom:20px;font-weight:600}
+
+/* Einrichten */
+.setup .sh{padding:14px 16px 10px;font-size:15px}
+.bar{height:6px;background:var(--soft);border-radius:3px;margin:0 16px 8px;overflow:hidden;border:1px solid var(--line)}
+.step{display:flex;gap:12px;align-items:center;padding:12px 16px;border-top:1px solid var(--line)}
+.step .t{flex:1;min-width:0}
+.step .t span{display:block;color:var(--mut);font-size:13px}
+.chk{width:22px;height:22px;border-radius:50%;border:2px solid var(--line2);flex:none}
+.rest{border:1px dashed var(--line2);border-radius:10px;padding:24px;color:var(--mut);margin-top:24px;text-align:center}
+
+/* Einstellungen + Import */
+.e-main{display:grid;grid-template-columns:230px minmax(0,1fr)}
+.snav{border-right:1px solid var(--line);padding:24px 14px}
+.snav .back{padding:5px 10px;font-size:13.5px;font-weight:600;margin-bottom:14px}
+.snav .g{font-size:11px;font-weight:700;letter-spacing:.08em;color:var(--mut);margin:16px 8px 5px}
+.snav .g.f{margin-top:0}
+.snav .i{display:block;width:100%;padding:5px 10px;border-radius:7px;color:var(--mut);font-size:13.5px}
+.snav .i.on{background:var(--soft);color:var(--fg);font-weight:600}
+.e-body{padding:24px 28px 48px;min-width:0;max-width:900px}
+.stp{margin-bottom:16px}
+.stp>h2{font-size:16px;display:flex;gap:10px;align-items:center;padding:14px 18px;margin:0}
+.stp .n{width:24px;height:24px;border-radius:50%;background:var(--soft);border:1px solid var(--line2);display:grid;place-items:center;font-size:13px;flex:none}
+.stp .bd{padding:0 18px 18px}
+.stp.off>h2{color:var(--mut)}
+.stp.off .bd{color:var(--mut)}
+.dz{border:2px dashed var(--line2);border-radius:10px;padding:28px 16px;text-align:center;background:var(--bg)}
+.dz.bad{border-color:var(--err)}
+.dz p{margin-bottom:12px}
+.dz.over{background:var(--soft);border-color:var(--fg)}
+.frow{display:flex;gap:12px;align-items:center;flex-wrap:wrap;border:1px solid var(--line);border-radius:10px;padding:10px 14px}
+.frow .t{flex:1;min-width:180px}
+.frow .t span{display:block;color:var(--mut);font-size:13px}
+.maph,.map{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px 20px;align-items:center}
+.maph{padding:0 0 6px;font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:var(--mut);font-weight:700}
+.map{padding:10px 0;border-top:1px solid var(--line)}
+.map .t b{display:block}
+.map .t .mut{display:block;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.map .t .stt{margin-top:4px}
+.map .field{margin:0}
+.map select.in{max-width:none}
+.tw{overflow-x:auto}
+.tbl{width:100%;border-collapse:collapse}
+.tbl th{font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:var(--mut);text-align:left;padding:8px 10px;border-bottom:1px solid var(--line)}
+.tbl td{padding:9px 10px;border-top:1px solid var(--line);vertical-align:top}
+.tbl tr:first-child td{border-top:0}
+.tbl tr.skip td:not(:last-child){color:var(--mut)}
+.pv{padding:10px 0;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:3px;align-items:flex-start}
+.pv:first-child{border-top:0}
+.done{padding:28px;text-align:center}
+.done .chk{width:44px;height:44px;margin:0 auto 12px;background:var(--ok);border-color:var(--ok);display:grid;place-items:center;color:var(--card)}
+.done h2{font-size:20px;margin-bottom:6px}
+.done p{color:var(--mut);margin:0 auto 6px;max-width:460px}
+.done .acts{display:flex;gap:16px;justify-content:center;align-items:center;flex-wrap:wrap;margin-top:18px}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:60;display:flex;gap:14px;align-items:center;background:var(--fg);color:var(--bg);border-radius:10px;padding:10px 12px 10px 16px;box-shadow:0 10px 30px var(--shadow);max-width:calc(100% - 32px)}
+.toast .x{color:var(--bg);width:26px;height:26px;font-size:18px;text-align:center}
+
+.stepn{font-size:12.5px;margin-bottom:4px}
+.qr{display:flex;margin:0 0 16px}
+.qrs{width:176px;height:176px;border:1px solid var(--line2);border-radius:8px}
+.key{font:600 15px ui-monospace,Menlo,monospace;letter-spacing:.05em;background:var(--soft);border:1px solid var(--line);border-radius:6px;padding:4px 8px}
+.stp.warn{border-color:var(--warn)}
+.map.unk{background:var(--warns);border-radius:8px;padding:10px 12px;margin-top:4px}
+select.in.warnb{border-color:var(--warn);border-width:2px;padding:7px 11px}
+.stp details>summary{cursor:pointer;font-weight:600;padding:2px 0 6px}
+/* Handy */
+.phone{width:min(390px,100%);min-height:844px;border:1px solid var(--line2);border-radius:40px;overflow:hidden;background:var(--bg);display:flex;flex-direction:column;position:relative;box-shadow:0 10px 30px var(--shadow);margin:0 auto}
+.phone .main{padding-top:34px;flex:1}
+.phone .page{padding:12px 16px 24px}
+.phone .head h1{font-size:22px}
+.phone .btn{height:44px}
+.phone .authwrap{padding:24px 16px}
+.phone .ac{padding:20px}
+.phone .e-body{padding:8px 16px 24px}
+.phone .stp>h2{padding:14px}
+.phone .stp .bd{padding:0 14px 14px}
+.phone .maph{display:none}
+.phone .map{grid-template-columns:1fr}
+.phone .done{padding:20px}
+.phone .toast{bottom:80px}
+.phone .back{padding:6px 0;font-weight:600;display:flex;gap:4px;align-items:center}
+.lb{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.phone .lb{position:static;width:auto;height:auto;clip:auto;display:block;font-size:13px;font-weight:600;margin-bottom:4px}
+.p-bar{display:grid;grid-template-columns:repeat(5,1fr);border-top:1px solid var(--line);background:var(--card);padding:6px 4px 22px;flex:none;position:sticky;bottom:0}
+.p-bar button{display:flex;flex-direction:column;align-items:center;gap:3px;font-size:11px;color:var(--mut);padding:4px 0;border-radius:10px;margin:0 4px;text-align:center}
+@media (max-width:430px){.stage{padding:8px 0 24px}.cap{padding:10px 12px 0}.phone{border-radius:0;border-left:0;border-right:0}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="i-home" viewBox="0 0 24 24"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/></symbol>
+<symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></symbol>
+<symbol id="i-file" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M16 13H8M16 17H8"/></symbol>
+<symbol id="i-user" viewBox="0 0 24 24"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></symbol>
+<symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></symbol>
+<symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/></symbol>
+<symbol id="i-bld" viewBox="0 0 24 24"><path d="M4 21V5l8-2v18M12 9h8v12M7 9h2M7 13h2M3 21h18"/></symbol>
+<symbol id="i-prof" viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></symbol>
+<symbol id="i-back" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></symbol>
+<symbol id="i-chk" viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></symbol>
+<symbol id="i-ext" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></symbol>
+<symbol id="i-cal" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></symbol>
+<symbol id="i-mail" viewBox="0 0 24 24"><path d="M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"/><path d="M22 6l-10 7L2 6"/></symbol>
+<symbol id="i-send" viewBox="0 0 24 24"><path d="M3 11l18-8-8 18-2-8z"/></symbol>
+<symbol id="i-redo" viewBox="0 0 24 24"><path d="M4 12a8 8 0 0114-5l2 2M20 4v5h-5M20 12a8 8 0 01-14 5l-2-2M4 20v-5h5"/></symbol>
+<symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+<symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4zM8 9h8M8 12h5"/></symbol>
+<symbol id="i-proben" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M9 9v11"/></symbol>
+<symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 20V4M4 20h16M8 16v-5M13 16V7M18 16v-8"/></symbol>
+<symbol id="i-down" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+<symbol id="i-right" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol>
+</defs></svg>
+
+<header class="bar0"><div class="b0"><b>Entwurf: Anmeldung und Import</b>
+<div class="grp" role="group" aria-label="Seite" data-g="page"></div>
+<div class="grp" role="group" aria-label="Zustand" data-g="st"></div>
+<div class="grp" role="group" aria-label="Ansicht" data-g="dev"></div>
+<div class="grp" role="group" aria-label="Thema" data-g="th"></div>
+</div></header>
+<div class="cap" id="cap"></div>
+<div class="stage"><div id="frame"></div></div>
+
+<script>
+const ic = (n, c = '') => `<svg class="ic ${c}" aria-hidden="true"><use href="#i-${n}"/></svg>`;
+const S = { page: 'login', st: 'normal', dev: 'desk', th: 'light', show: false, open2: false, form: { lang: 'de' }, errs: {}, toast: '', map: ['firma', 'stelle', 'datum', 'stand', 'quelle', 'notiz'] };
+const ph = () => S.dev === 'phone';
+const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+const val = (id, demo = '') => esc(S.form[id] ?? (S.st === 'err' || S.st === 'tferr' ? demo : ''));
+
+/* ---------- Bausteine ---------- */
+const fld = (id, label, ctl, hint, err, opt) => `<div class="field"><label for="${id}">${label}${opt ? ' <span class="opt">(freiwillig)</span>' : ''}</label>${hint ? `<div class="hint" id="${id}-h">${hint}</div>` : ''}${ctl}${err ? `<div class="err" id="${id}-e">${err}</div>` : ''}</div>`;
+const inp = (id, o = {}) => `<input class="in ${o.bad ? 'bad' : ''} ${o.cls || ''}" id="${id}" data-f="${id}" type="${o.type || 'text'}" value="${val(id, o.demo)}" ${o.ac ? `autocomplete="${o.ac}"` : ''} ${o.mode ? `inputmode="${o.mode}"` : ''} ${o.max ? `maxlength="${o.max}"` : ''} ${o.bad ? `aria-invalid="true" aria-describedby="${id}-e"` : ''}>`;
+const pwd = (id, o) => `<div class="pw">${inp(id, { ...o, type: S.show ? 'text' : 'password' })}<button type="button" class="show" data-a="show" aria-pressed="${S.show}" aria-label="Passwort ${S.show ? 'verbergen' : 'anzeigen'}">${S.show ? 'Verbergen' : 'Anzeigen'}</button></div>`;
+const sumBox = (list) => `<div class="esum" role="alert"><h2>Das musst du noch ändern</h2><ul>${list.map(([id, t]) => `<li><a data-a="jump" data-v="${id}">${t}</a></li>`).join('')}</ul></div>`;
+const lockBox = () => `<div class="lock" role="alert"><b>Zu viele Versuche, versuch es in 15 Minuten wieder.</b><p>Das schützt dein Konto, falls jemand Passwörter ausprobiert.</p></div>`;
+const brand = () => `<div class="brand"><div class="logo">j3</div><b>Jobinator</b></div>`;
+const auth = (inner) => `<main class="main"><div class="authwrap"><div class="card ac">${brand()}${inner}</div></div></main>`;
+
+/* ---------- Seite 1: Anmelden ---------- */
+function login() {
+  const e = S.errs, bad = S.st === 'err';
+  const top = S.st === 'lock' ? lockBox() : bad ? sumBox([['p', 'Das Passwort stimmt nicht.']]) : '';
+  return auth(`<h1>Anmelden</h1><p class="lead">Schön, dass du da bist.</p>${top}<form data-a="go" novalidate>
+    ${fld('p', 'Passwort', pwd('p', { bad: bad || e.p, demo: 'falsches-passwort', ac: 'current-password' }), '', bad ? 'Das Passwort stimmt nicht.' : e.p)}
+    <button class="btn pri big full" data-a="go">Anmelden</button></form>`);
+}
+
+/* ---------- Seite 3: Zwei-Faktor ---------- */
+function twofa() {
+  const e = S.errs, bad = S.st === 'err';
+  const msg = 'Der Code stimmt nicht oder ist abgelaufen. Gib den aktuellen Code aus der App ein, er wechselt alle 30 Sekunden.';
+  return auth(`<h1>Code bestätigen</h1><p class="lead">Öffne deine Authenticator-App und gib den 6-stelligen Code für Jobinator ein.</p>${S.st === 'lock' ? lockBox() : ''}<form data-a="go" novalidate>
+    ${fld('code', '6-stelliger Code', inp('code', { bad: bad || e.code, demo: '482913', mode: 'numeric', max: 6, ac: 'one-time-code', cls: 'code' }), '', bad ? msg : e.code)}
+    <button class="btn pri big full" data-a="go">Bestätigen</button></form>
+    <div class="sub"><a class="link" data-a="to" data-v="login">Zurück zur Anmeldung</a></div>`);
+}
+
+/* ---------- Seite 2: Erster Start (Konto, Zwei-Faktor, Heute) ---------- */
+const fe = () => S.st === 'err' ? { pw: 'Das Passwort braucht mindestens 10 Zeichen.', pw2: 'Die beiden Passwörter sind nicht gleich.' } : S.errs;
+function qr() { // nur eine Fläche im Entwurf, kein echter Code
+  let r = 7, o = '';
+  const fin = (x, y) => (x < 7 && y < 7) || (x > 17 && y < 7) || (x < 7 && y > 17);
+  for (let y = 0; y < 25; y++) for (let x = 0; x < 25; x++) {
+    r = (r * 1103515245 + 12345) & 0x7fffffff;
+    const cx = x > 17 ? x - 18 : x, cy = y > 17 ? y - 18 : y;
+    const dark = fin(x, y) ? (cx === 0 || cx === 6 || cy === 0 || cy === 6 || (cx > 1 && cx < 5 && cy > 1 && cy < 5)) : (x < 8 && y < 8) || (x > 16 && y < 8) || (x < 8 && y > 16) ? false : (r >> 16) & 1;
+    if (dark) o += `<rect x="${x}" y="${y}" width="1" height="1"/>`;
+  }
+  return `<svg class="qrs" viewBox="-1 -1 27 27" role="img" aria-label="QR-Code (im Entwurf nur eine Fläche)"><rect x="-1" y="-1" width="27" height="27" fill="#fff"/><g fill="#111">${o}</g></svg>`;
+}
+function first() {
+  if (S.st === 'done') return firstDone();
+  if (S.st === 'tf' || S.st === 'tferr') {
+    const bad = S.st === 'tferr', e = S.errs;
+    return auth(`<p class="mut stepn">Schritt 2 von 2</p><h1>Zwei-Faktor einrichten</h1><p class="lead">Scanne den Code mit deiner Authenticator-App (z. B. 2FAS oder Google Authenticator).</p>
+      <div class="qr">${qr()}</div>
+      <details class="adv"><summary>Code lässt sich nicht scannen?</summary><p class="mut" style="margin-top:6px">Tipp diesen Schlüssel in deiner App ein:</p><p><code class="key">JBSW Y3DP EHPK 3PXP</code></p></details>
+      <form data-a="go" novalidate>${fld('tcode', '6-stelliger Code', inp('tcode', { bad: bad || e.tcode, demo: '482913', mode: 'numeric', max: 6, ac: 'one-time-code', cls: 'code' }), 'Die App zeigt ihn nach dem Scannen an.', bad ? 'Code stimmt nicht. Gib den aktuellen Code aus der App ein.' : e.tcode)}
+      <button class="btn pri big full" data-a="go">Bestätigen und starten</button></form>`);
+  }
+  const e = fe(), keys = ['code', 'pw', 'pw2'].filter((k) => e[k]), lang = S.form.lang;
+  return auth(`<p class="mut stepn">Schritt 1 von 2</p><h1>Willkommen bei Jobinator</h1><p class="lead">Jobinator ist dein eigenes Werkzeug für die Jobsuche: Die KI schreibt Entwürfe, du schickst sie ab. Alles bleibt auf deinem Server. Leg jetzt dein Konto an.</p>
+    ${keys.length > 1 ? sumBox(keys.map((k) => [k === 'code' ? 'setup' : k, e[k]])) : ''}<form data-a="go" novalidate>
+    ${fld('setup', 'Einrichtungscode', inp('setup', { bad: e.code, ac: 'off' }), 'Steht in der Datei setup-code im Datenordner von Jobinator.', e.code)}
+    <details class="adv"><summary>Für Fortgeschrittene</summary><p class="mut" style="margin-top:6px">Der Datenordner liegt auf dem Server, auf dem Jobinator läuft. Öffne dort die Datei „setup-code“ mit einem Texteditor und kopiere den Code.</p></details>
+    ${fld('pw', 'Passwort', pwd('pw', { bad: e.pw, demo: 'kaya2026', ac: 'new-password' }), 'Mindestens 10 Zeichen. Ein langer Satz ist besser als ein kurzes Wort.', e.pw)}
+    ${fld('pw2', 'Passwort wiederholen', pwd('pw2', { bad: e.pw2, demo: 'kaya2025', ac: 'new-password' }), '', e.pw2)}
+    <div class="field"><span class="lbl" id="lg">Sprache</span><div class="seg" role="group" aria-labelledby="lg">${[['de', 'Deutsch'], ['en', 'English']].map(([k, l]) => `<button type="button" data-a="lang" data-v="${k}" aria-pressed="${lang === k}" class="${lang === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>
+    <button class="btn pri big full" data-a="go">Konto anlegen</button></form>`);
+}
+const NAVS = [['home', 'Heute'], ['search', 'Stellen'], ['file', 'Bewerbungen'], ['cal', 'Kalender'], ['chart', 'Berichte'], ['prof', 'Jobprofile'], ['proben', 'Arbeitsproben'], ['user', 'Ich'], ['mail', 'Postfach']];
+const nav = (on) => `<nav class="side" aria-label="Hauptmenü"><div class="logo">j3</div>${NAVS.map(([i, l]) => `<button data-a="nav" class="${l === on ? 'on' : ''}" ${l === on ? 'aria-current="page"' : ''}>${ic(i)}${l}</button>`).join('')}<button class="bottom ${on === 'Einstellungen' ? 'on' : ''}" data-a="nav" ${on === 'Einstellungen' ? 'aria-current="page"' : ''}>${ic('gear')}Einstellungen</button></nav>`;
+const pbar = (on) => `<nav class="p-bar" aria-label="Hauptmenü">${[['home', 'Heute'], ['user', 'Ich'], ['search', 'Stellen'], ['file', 'Bewerbungen'], ['more', 'Mehr']].map(([i, l]) => `<button data-a="nav" class="${l === on ? 'on' : ''}" ${l === on ? 'aria-current="page"' : ''}>${ic(i)}${l}</button>`).join('')}</nav>`;
+function firstDone() {
+  const STEPS = [['Lebenslauf einlesen', 'Lade deinen Lebenslauf hoch, dann kennt die KI deine Stationen.'], ['Jobprofil anlegen', 'Sag Jobinator, nach welcher Art Stelle du suchst.'], ['Quellen einrichten', 'Wo soll Jobinator nach Stellen schauen?'], ['Mailkonto verbinden', 'Damit Antworten ankommen und Bewerbungen rausgehen.'], ['KI verbinden', 'Damit Jobinator Entwürfe für dich schreiben kann.']];
+  return `<main class="main"><div class="page"><div class="note" role="status">Zwei-Faktor ist eingerichtet. Willkommen bei Jobinator!</div><div class="head"><div class="h"><h1>Heute</h1></div></div>
+  <div class="card setup"><div class="sh"><b>Einrichten · 0 von 5 erledigt</b></div><div class="bar"><i></i></div>
+  ${STEPS.map(([t, d], i) => `<div class="step"><span class="chk"></span><div class="t"><b>${t}</b><span>${d}</span></div>${i ? `<span class="mut">${ic('right', 's')}</span>` : `<button class="btn pri" data-a="toast" data-v="Entwurf: hier geht der Schritt „Lebenslauf einlesen“ auf.">${t}</button>`}</div>`).join('')}</div>
+  <div class="rest">Hier folgt der Rest von „Heute“ (Entwurf: ui-entwurf-heute-stellen-firmen.html).</div></div></main>`;
+}
+
+/* ---------- Seite 4: Import ---------- */
+const COLS = [['Unternehmen', 'Nordlicht Logistik GmbH', 'firma'], ['Tätigkeit', 'Disponent Transportlogistik', 'stelle'], ['Beworben am', '02.12.2026', 'datum'], ['Stand', 'Absage', 'stand'], ['Quelle', 'Karriereseite', 'quelle'], ['Bemerkung', 'Rückruf zugesagt', 'notiz']];
+const OPTS = [['', 'Bitte wählen'], ['firma', 'Firma'], ['stelle', 'Stelle'], ['datum', 'Datum gesendet'], ['stand', 'Stand'], ['quelle', 'Quelle'], ['notiz', 'In die Notizen'], ['nein', 'Nicht übernehmen']];
+const ROWS = [['Nordlicht Logistik GmbH', 'Disponent Transportlogistik', '02.12.2026', 'Gesendet', 'ok'], ['Elbtal Software GmbH', 'Projektleiter Logistiksoftware', '28.11.2026', 'Antwort', 'ok'], ['Möller Logistik AG', 'Teamleiter Disposition', '15.11.2026', 'Absage', 'skip'], ['Sonnenhof Transporte KG', 'Key Account Manager', 'nächste Woche', 'Gesendet', 'date'], ['Nordlicht Logistik GmbH', 'Prozessmanager', '09.11.2026', 'Gespräch', 'ok'], ['Elbtal Software GmbH', 'Customer Success Manager', '03.11.2026', 'Absage', 'ok']];
+const HINT = { ok: '<span class="stt ok"><i></i>wird übernommen</span>', skip: '<span class="stt"><i></i>schon vorhanden – wird übersprungen</span>', date: '<span class="stt w"><i></i>Datum unklar – kommt in die Notizen</span>' };
+const step = (n, title, body, off, badge = '') => `<section class="card stp ${off ? 'off' : ''} ${badge ? 'warn' : ''}" aria-labelledby="s${n}"><h2 id="s${n}"><span class="n">${n}</span>${title}${badge ? `<span style="margin-left:auto">${badge}</span>` : ''}</h2><div class="bd">${body}</div></section>`;
+
+function snav() {
+  const G = [['STELLEN FINDEN', ['Suchprofile', 'Quellen', 'Job-Alarme']], ['SCHREIBEN', ['KI', 'Firmen-Check']], ['KONTEN', ['E-Mail', 'Kalender & Kontakte']], ['APP', ['Allgemein', 'Funktionen', 'Sicherheit', 'Schlüssel']], ['DATEN', ['Import', 'Abgleich']]];
+  return `<nav class="snav" aria-label="Einstellungen"><button class="back" data-a="nav">‹ Alle Einstellungen</button>${G.map(([g, l], i) => `<div class="g ${i ? '' : 'f'}">${g}</div>${l.map((x) => `<button class="i ${x === 'Import' ? 'on' : ''}" data-a="nav" ${x === 'Import' ? 'aria-current="page"' : ''}>${x.replace('&', '&amp;')}</button>`).join('')}`).join('')}</nav>`;
+}
+function imp() {
+  const st = S.st, sel = S.map, e2 = st === 'err2', unk = st === 'unclear', has = st === 'normal' || e2 || unk;
+  const dz = (bad) => `<div class="dz ${bad ? 'bad' : ''}" data-a="pick" id="drop"><p>Excel- oder CSV-Tabelle hierher ziehen</p><button class="btn pri" data-a="pick">Datei wählen</button></div>`;
+  const hint = `<p class="hint">Gebraucht wird mindestens die Spalte <b>Firma</b>. Hilfreich sind Stelle, Datum gesendet, Stand und Quelle. Die Spaltennamen müssen nicht genau stimmen, Jobinator erkennt sie selbst.</p>`;
+  let s1;
+  if (has) s1 = `<span class="lbl">Tabelle als Excel (.xlsx) oder CSV</span>${hint}<div class="frow">${ic('file')}<div class="t"><b>Bewerbungen-2026.xlsx</b><span>14 Zeilen gefunden · 38 KB</span></div><span class="stt ok"><i></i>gelesen</span><button class="btn" data-a="pick">Andere Datei wählen</button></div>`;
+  else if (st === 'err') s1 = `<div class="field" style="margin:0"><span class="lbl">Tabelle als Excel (.xlsx) oder CSV</span>${hint}<div id="file-e" class="err" style="margin:0 0 8px">Die Datei „Bewerbungen.numbers“ konnte nicht gelesen werden. Speichere sie als Excel (.xlsx) oder CSV und wähl sie noch einmal.</div>${dz(1)}</div>`;
+  else s1 = `<span class="lbl">Tabelle als Excel (.xlsx) oder CSV</span>${hint}${dz()}`;
+  let body;
+  if (st === 'done') body = `<section class="card done" role="status"><div class="chk">${ic('chk')}</div><h2>12 übernommen, 2 übersprungen</h2><p>Die 2 übersprungenen Zeilen gab es schon, nichts ist doppelt.</p><p><span class="stt w"><i></i>1 Datum unklar – steht in den Notizen</span></p><div class="acts"><a class="btn pri big" data-a="toast" data-v="Entwurf: öffnet die Bewerbungen (fertiger Entwurf).">Zu den Bewerbungen</a><a class="link" data-a="again">Noch eine Datei übernehmen</a></div></section>`;
+  else {
+    const cols = COLS.map((c, i) => (unk && i === 5 ? ['Kürzel', 'NL-114', 'x'] : c));
+    const rows = cols.map(([n, ex, k], i) => {
+      const bad = i === 0 && e2, w = k === 'x', v = bad ? '' : sel[i];
+      return `<div class="map ${w ? 'unk' : ''}"><div class="t"><b>${n}</b><span class="mut">z. B. ${ex}</span>${w ? '<span class="stt w"><i></i>nicht erkannt</span>' : '<span class="stt ok"><i></i>erkannt</span>'}</div>
+      <div class="field"><label class="lb" for="m${i}">Wird zu</label><select class="in ${bad ? 'bad' : ''} ${w ? 'warnb' : ''}" id="m${i}" data-m="${i}" ${bad ? 'aria-invalid="true" aria-describedby="m0-e"' : ''}>${OPTS.map(([o, l]) => `<option value="${o}" ${v === o ? 'selected' : ''}>${l}</option>`).join('')}</select>${w ? '<div class="hint" style="margin:4px 0 0">Wenn du nichts änderst, kommt sie in die Notizen.</div>' : ''}${bad ? `<div class="err" id="m0-e">Wähl aus, welche Spalte die Firma enthält. Ohne Firma kann Jobinator keine Bewerbung anlegen.</div>` : ''}</div></div>`;
+    }).join('');
+    const map = `<div class="maph"><span>In deiner Datei</span><span>Wird in Jobinator zu</span></div>${rows}`;
+    const s2 = unk || e2 ? `<p class="hint">${e2 ? 'Jobinator hat die Spalte mit der Firma nicht erkannt.' : 'Eine Spalte hat Jobinator nicht erkannt. Sag, wohin sie gehört, oder lass sie weg.'}</p>${map}`
+      : `<details data-tg ${S.open2 ? 'open' : ''}><summary>Alle 6 Spalten erkannt · Zuordnung ansehen</summary>${map}</details>`;
+    const tbl = ph() ? ROWS.map(([f, t, d, s, h]) => `<div class="pv"><b>${f}</b><span>${t}</span><span class="mut">${d} · ${s}</span>${HINT[h]}</div>`).join('')
+      : `<div class="tw"><table class="tbl"><thead><tr><th>Firma</th><th>Stelle</th><th>Gesendet</th><th>Stand</th><th>Hinweis</th></tr></thead><tbody>${ROWS.map(([f, t, d, s, h]) => `<tr class="${h === 'skip' ? 'skip' : ''}"><td><b>${f}</b></td><td>${t}</td><td>${d}</td><td>${s}</td><td>${HINT[h]}</td></tr>`).join('')}</tbody></table></div>`;
+    const s3 = e2 ? `<p>Die Vorschau kommt, sobald du die Firma zugeordnet hast.</p>` : `<p class="hint">14 Zeilen gefunden: 12 werden übernommen, 2 gibt es schon. Hier die ersten 6.</p>${tbl}`;
+    const adv = `<details class="adv" style="margin:0"><summary>Für Fortgeschrittene</summary><p class="mut" style="padding:4px 0">Eine Zeile gilt als „schon vorhanden“, wenn ihr kompletter Inhalt schon einmal übernommen wurde. Änderst du eine Zeile in der Tabelle, kommt sie als neue Bewerbung. Bei mehreren Tabellenblättern sucht Jobinator die Kopfzeile in den ersten 30 Zeilen.</p></details>`;
+    const main = `<button class="btn pri big full" data-a="go">${e2 ? 'Bewerbungen übernehmen' : '12 Bewerbungen übernehmen'}</button>`;
+    body = step(1, 'Datei wählen', s1) + (has ? step(2, 'Spalten zuordnen', s2, 0, unk ? '<span class="stt w"><i></i>1 Spalte unklar</span>' : '') + step(3, 'Vorschau', s3 + (ph() ? `<div style="margin-top:12px">${main}</div>` : '') + `<div style="margin-top:12px">${adv}</div>`) : step(2, 'Spalten zuordnen', '<p>Das geht, sobald du eine Datei gewählt hast.</p>', 1) + step(3, 'Vorschau', '<p>Hier siehst du vorher, was übernommen wird.</p>', 1));
+  }
+  const showMain = !ph() && has;
+  const sum = e2 ? sumBox([['m0', 'Wähl die Spalte, in der die Firma steht.']]) : st === 'err' ? `<div class="esum" role="alert"><h2>Das musst du noch ändern</h2><ul><li><a data-a="jump" data-v="drop">Die Datei konnte nicht gelesen werden.</a></li></ul></div>` : '';
+  const head = `<div class="head"><div class="h"><h1>Bewerbungen übernehmen</h1><p>Hol deine bisherigen Bewerbungen aus einer Tabelle nach Jobinator.</p></div>${showMain ? `<button class="btn pri" data-a="go">${e2 ? 'Bewerbungen übernehmen' : '12 Bewerbungen übernehmen'}</button>` : ''}</div>`;
+  const inner = `<div class="e-body">${ph() ? '<button class="back" data-a="nav">' + ic('back', 's') + 'Einstellungen</button>' : ''}${head}${sum}${body}</div>`;
+  return `<main class="main ${ph() ? '' : 'e-main'}">${ph() ? '' : snav()}${inner}</main>`;
+}
+
+/* ---------- Rahmen ---------- */
+const PAGES = { login, first, twofa, import: imp };
+const ST = { login: [['normal', 'Normal'], ['err', 'Fehler'], ['lock', 'Gesperrt']], twofa: [['normal', 'Normal'], ['err', 'Fehler'], ['lock', 'Gesperrt']], first: [['normal', 'Konto'], ['err', 'Konto: Fehler'], ['tf', 'Zwei-Faktor'], ['tferr', 'Zwei-Faktor: Fehler'], ['done', 'Heute']], import: [['empty', 'Ohne Datei'], ['normal', 'Normal'], ['unclear', 'Spalte unklar'], ['err', 'Fehler: Datei'], ['err2', 'Fehler: Spalte Firma'], ['done', 'Ergebnis']] };
+function render() {
+  document.documentElement.dataset.theme = S.th;
+  const body = PAGES[S.page](), shell = S.page === 'import' || (S.page === 'first' && S.st === 'done');
+  const toast = S.toast ? `<div class="toast" role="status"><span>${S.toast}</span><button class="x" data-a="toastx" aria-label="Meldung schließen">×</button></div>` : '';
+  const on = S.page === 'import' ? 'Einstellungen' : 'Heute', pon = S.page === 'import' ? 'Mehr' : 'Heute';
+  document.getElementById('frame').innerHTML = ph() ? `<div class="phone">${body}${shell ? pbar(pon) : ''}${toast}</div>` : `<div class="app">${shell ? nav(on) : ''}${body}${toast}</div>`;
+  const G = { page: [['login', 'Anmelden'], ['first', 'Erster Start'], ['twofa', 'Zwei-Faktor'], ['import', 'Import']], st: ST[S.page], dev: [['desk', 'Desktop'], ['phone', 'Handy 390 px']], th: [['light', 'Hell'], ['dark', 'Dunkel']] };
+  document.querySelectorAll('[data-g]').forEach((g) => { const k = g.dataset.g; g.innerHTML = G[k].map(([v, l]) => `<button data-k="${k}" data-v="${v}" aria-pressed="${S[k] === v}" class="${S[k] === v ? 'on' : ''}">${l}</button>`).join(''); });
+  document.getElementById('cap').innerHTML = CAP[S.page];
+}
+const CAP = {
+  login: '<b>Anmelden:</b> Eine schmale Karte mit einem Feld und einem Knopf. Ein falsches Passwort bekommt eine klare Meldung, nach zu vielen Versuchen sagt die Karte, wie lange du warten musst (15 Minuten). Danach kommt der Zwei-Faktor-Code.',
+  first: '<b>Erster Start:</b> Drei Schritte, die du oben unter „Zustand“ umschaltest: Konto anlegen (Einrichtungscode, Passwort, Sprache), Zwei-Faktor einrichten (QR-Code, erster Code) und danach „Heute“ mit der Einrichtungskarte (0 von 5). Fehler stehen am Feld und bei mehreren oben als Liste mit Sprungmarken.',
+  twofa: '<b>Zwei-Faktor:</b> Nach dem Passwort ein einziges Feld mit großen Ziffern; auf dem Handy erscheint die Zahlentastatur. Ein falscher oder abgelaufener Code bekommt eine Erklärung in Klartext.',
+  import: '<b>Import:</b> Eine Unterseite von Einstellungen → Daten. Drei Schritte stehen untereinander: Datei wählen, Spalten zuordnen, Vorschau. Die Zuordnung klappt zu, wenn alles erkannt wurde, und öffnet sich gelb nur bei einer unklaren Spalte. <i>Neu gegenüber heute: CSV, die Vorschau und die Zuordnung bei unklaren Spalten.</i>'
+};
+let tt;
+const say = (m) => { S.toast = m; clearTimeout(tt); tt = setTimeout(() => { S.toast = ''; render(); }, 3500); };
+const ACT = {
+  show: () => { S.show = !S.show; }, 
+  lang: (v) => { S.form.lang = v; }, toast: (v) => say(v), toastx: () => { S.toast = ''; }, nav: () => say('Fertiger Entwurf oder nicht Teil dieser Seite.'),
+  to: (v) => { S.page = v; S.st = 'normal'; S.errs = {}; }, again: () => { S.st = 'empty'; },
+  jump: (v) => setTimeout(() => document.getElementById(v)?.focus(), 0),
+  pick: () => { if (!['normal', 'err2', 'unclear'].includes(S.st)) S.st = 'normal'; },
+  go: () => {
+    const F = S.form, e = {};
+    if (S.page === 'login') { if (!F.p) e.p = 'Trag dein Passwort ein.'; S.errs = e; if (S.st === 'normal' && !e.p) { S.page = 'twofa'; S.errs = {}; } }
+    else if (S.page === 'twofa') {
+      if (S.st !== 'normal') return;
+      if (!/^\d{6}$/.test(F.code || '')) e.code = 'Gib die 6 Ziffern aus deiner App ein.';
+      S.errs = e; if (!e.code) { if (F.code === '000000') S.st = 'err'; else say('Angemeldet. Weiter zu „Heute“ (fertiger Entwurf).'); }
+    } else if (S.page === 'first') {
+      if (S.st === 'tf' || S.st === 'tferr') {
+        if (!/^\d{6}$/.test(F.tcode || '')) e.tcode = 'Gib die 6 Ziffern aus deiner App ein.';
+        S.errs = e; if (!e.tcode) S.st = F.tcode === '000000' ? 'tferr' : 'done'; return;
+      }
+      if (S.st !== 'normal') return;
+      if (!F.setup) e.code = 'Trag den Einrichtungscode ein.';
+      if ((F.pw || '').length < 10) e.pw = 'Das Passwort braucht mindestens 10 Zeichen.'; if (F.pw2 !== F.pw) e.pw2 = 'Die beiden Passwörter sind nicht gleich.';
+      S.errs = e; if (!Object.keys(e).length) S.st = 'tf';
+    } else if (S.page === 'import') { if (S.st === 'normal' || S.st === 'unclear') S.st = 'done'; }
+  }
+};
+document.addEventListener('click', (ev) => {
+  const k = ev.target.closest('[data-k]');
+  if (k) { S[k.dataset.k] = k.dataset.v; if (k.dataset.k === 'st') S.open2 = ['unclear', 'err2'].includes(S.st); if (k.dataset.k === 'page') { S.open2 = false; S.st = ST[S.page][S.page === 'import' ? 1 : 0][0]; S.errs = {}; } render(); return; }
+  const b = ev.target.closest('[data-a]'); if (!b || b.tagName === 'FORM') return;
+  ev.preventDefault();
+  ACT[b.dataset.a]?.(b.dataset.v, b); render();
+});
+document.addEventListener('submit', (ev) => { ev.preventDefault(); ACT.go(); render(); });
+document.addEventListener('input', (ev) => { const f = ev.target.dataset.f; if (!f) return; S.form[f] = ev.target.value; if (S.errs[f]) { delete S.errs[f]; ev.target.classList.remove('bad'); ev.target.removeAttribute('aria-invalid'); document.getElementById(f + '-e')?.remove(); } });
+document.addEventListener('change', (ev) => { const m = ev.target.dataset.m; if (m === undefined) return; S.map[+m] = ev.target.value; if (+m === 0) { S.st = ev.target.value ? (S.st === 'err2' ? 'normal' : S.st) : 'err2'; if (S.st === 'err2') S.open2 = true; } render(); });
+document.addEventListener('toggle', (ev) => { if (ev.target.dataset.tg !== undefined) S.open2 = ev.target.open; }, true);
+document.addEventListener('dragover', (ev) => { const d = ev.target.closest('.dz'); if (d) { ev.preventDefault(); d.classList.add('over'); } });
+document.addEventListener('dragleave', (ev) => ev.target.closest?.('.dz')?.classList.remove('over'));
+document.addEventListener('drop', (ev) => { if (ev.target.closest('.dz')) { ev.preventDefault(); ACT.pick(); render(); } });
+render();
+</script>
+</body>
+</html>

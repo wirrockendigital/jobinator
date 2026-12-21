@@ -1,0 +1,528 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Jobinator – Entwurf: Heute, Stellen, Firmen</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<style>
+:root{--page:#ececee;--bg:#f6f6f7;--card:#fff;--fg:#1d1f23;--mut:#62666d;--line:#e6e6e9;--soft:#f0f0f2;--acc:#b53a0e;--onacc:#fff;--accs:#fde9e1;--warn:#7a5900;--warns:#fff3c9;--ok:#1e7a45;--oks:#e2f4e8;--err:#b3261e;--errs:#fde7e5;--scrim:rgba(20,20,24,.38);--shadow:rgba(0,0,0,.14);--line2:#b9bcc3}
+:root[data-theme=dark]{--page:#0e0e10;--bg:#141416;--card:#1d1e21;--fg:#eee;--mut:#9a9da3;--line:#2e3035;--soft:#26282c;--acc:#ff8150;--onacc:#141416;--accs:#3b1c10;--warn:#fdc420;--warns:#352b0b;--ok:#5ad08a;--oks:#143522;--err:#ff8a80;--errs:#3a1614;--scrim:rgba(5,5,6,.62);--shadow:rgba(0,0,0,.5);--line2:#4a4d55;color-scheme:dark}
+:root[data-theme=light]{color-scheme:light}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--page);color:var(--fg);font:14px/1.45 Figtree,-apple-system,"Segoe UI",sans-serif}
+h1,h2,h3,h4,p,ul{margin:0}
+ul{padding:0;list-style:none}
+button,input,select,textarea{font:inherit;color:inherit}
+button{background:none;border:0;padding:0;cursor:pointer;text-align:left}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.ic{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.ic.s{width:16px;height:16px}
+.mut{color:var(--mut)}
+
+/* Entwurfs-Leiste */
+.bar0{background:var(--card);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:50}
+.b0{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;padding:10px 20px}
+.grp{display:flex;flex-wrap:wrap;border:1px solid var(--line2);border-radius:8px;overflow:hidden}
+.grp button{font-size:13px;background:var(--bg);color:var(--fg);padding:6px 10px;border-right:1px solid var(--line2)}
+.grp button:last-child{border-right:0}
+.grp button.on{background:var(--fg);color:var(--bg);font-weight:700}
+.b0 small{color:var(--mut)}
+.cap{max-width:1240px;padding:12px 20px 0;color:var(--mut)}
+.cap b{color:var(--fg)}
+.cap button{color:var(--fg);text-decoration:underline;text-underline-offset:3px;font-weight:600}
+.stage{padding:14px 20px 40px;overflow-x:auto}
+
+/* App-Rahmen */
+.app{width:100%;max-width:1440px;height:880px;display:flex;background:var(--bg);position:relative;overflow:hidden;box-shadow:0 8px 30px var(--shadow)}
+.side{width:84px;flex:none;background:var(--card);border-right:1px solid var(--line);display:flex;flex-direction:column;padding:14px 0;gap:4px}
+.logo{width:40px;height:40px;border-radius:11px;background:var(--fg);color:var(--bg);font-weight:800;font-size:16px;display:grid;place-items:center;margin:0 auto 14px}
+.side a{display:flex;flex-direction:column;align-items:center;gap:3px;margin:0 8px;padding:9px 0 7px;border-radius:10px;color:var(--mut);font-size:11px;cursor:pointer}
+.side a.on,.p-bar a.on{background:var(--accs);color:var(--acc);font-weight:700}
+.side a.bottom{margin-top:auto}
+.main{flex:1;min-width:0;overflow:auto;position:relative}
+.page{max-width:1040px;margin:0 auto;padding:28px 32px 48px}
+.page.wide{max-width:1320px}
+.head{display:flex;gap:8px;align-items:flex-start;flex-wrap:wrap;margin-bottom:20px}
+.head .h{flex:1;min-width:200px}
+.head h1{font-size:24px;line-height:1.25}
+.head .h p{color:var(--mut);margin-top:2px}
+.btn{font-size:13.5px;font-weight:500;color:var(--fg);background:var(--card);border:1px solid var(--line2);border-radius:8px;padding:0 14px;height:36px;display:inline-flex;align-items:center;justify-content:center;gap:7px;white-space:nowrap;text-decoration:none}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:var(--onacc);font-weight:700}
+.btn.strong{background:var(--fg);border-color:var(--fg);color:var(--bg);font-weight:700}
+.btn.sm{height:30px;padding:0 10px;font-size:12.5px}
+.btn.big{height:44px;padding:0 20px;font-size:15px}
+.link{color:var(--fg);text-decoration:underline;text-decoration-color:var(--mut);text-underline-offset:3px;font-weight:600;cursor:pointer}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px}
+.sec{margin-bottom:24px}
+.sec>h3,.sech{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--mut);margin:0 0 8px 2px;display:flex;gap:10px;align-items:center;justify-content:space-between}
+.sech .link{text-transform:none;letter-spacing:0;font-size:13px}
+.row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:2px 14px;align-items:center;padding:12px 16px;border-top:1px solid var(--line);width:100%}
+.row:first-child{border-top:0}
+.row .t b{font-weight:600}
+.row .t .mut{display:block;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row>.ic{color:var(--mut)}
+.num{display:inline-block;min-width:22px;text-align:center;font-size:12px;font-weight:700;background:var(--soft);border:1px solid var(--line);border-radius:99px;padding:0 7px;margin-left:6px}
+.stt{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;border-radius:99px;padding:2px 10px;white-space:nowrap;background:var(--soft);color:var(--mut)}
+.stt i{width:7px;height:7px;border-radius:50%;background:currentColor}
+.stt.ok{background:var(--oks);color:var(--ok)}.stt.w{background:var(--warns);color:var(--warn)}.stt.e{background:var(--errs);color:var(--err)}
+.chip{background:var(--soft);border:1px solid var(--line);border-radius:99px;padding:2px 10px;white-space:nowrap;font-size:13px;display:inline-flex;gap:6px;align-items:center}
+.chip button{color:var(--mut);font-size:15px;line-height:1}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-bottom:12px;overflow-x:auto}
+.tabs button{padding:8px 12px;font-weight:500;color:var(--mut);border-bottom:2px solid transparent;margin-bottom:-1px;white-space:nowrap}
+.tabs button.on{color:var(--fg);font-weight:700;border-bottom-color:var(--fg)}
+.tabs .num{margin-left:4px}
+
+/* Einrichten */
+.setup{margin-bottom:24px}
+.setup .sh{display:flex;gap:12px;align-items:center;padding:14px 16px;flex-wrap:wrap}
+.setup .sh b{font-size:15px;flex:1;min-width:180px}
+.bar{height:6px;background:var(--soft);border-radius:3px;margin:0 16px 8px;overflow:hidden;border:1px solid var(--line)}
+.bar i{display:block;height:100%;background:var(--ok)}
+.step{display:flex;gap:12px;align-items:center;padding:10px 16px;border-top:1px solid var(--line)}
+.step .t{flex:1;min-width:0}
+.step .t span{display:block;color:var(--mut);font-size:13px}
+.chk{width:22px;height:22px;border-radius:50%;border:2px solid var(--line2);display:grid;place-items:center;flex:none;color:var(--card)}
+.chk.on{background:var(--ok);border-color:var(--ok)}
+.step.done .t b{color:var(--mut);text-decoration:line-through}
+
+/* Heute */
+.hero{padding:24px}
+.hero .lab{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--mut);margin-bottom:6px}
+.hero h2{font-size:22px;line-height:1.3;margin-bottom:6px}
+.hero p{color:var(--mut);margin-bottom:16px}
+.cols{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:24px;align-items:start}
+.day{display:grid;grid-template-columns:48px 1fr;gap:8px;padding:9px 16px;border-top:1px solid var(--line)}
+.day:first-child{border-top:0}
+.day>b{font-size:13px}
+.day.today>b{color:var(--acc)}
+.ev{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:2px 0}
+.ev .k{font-size:11px;font-weight:700;letter-spacing:.03em;text-transform:uppercase;color:var(--mut);min-width:68px}
+.ev.t .k{color:var(--warn)}
+.stand{display:flex;flex-wrap:wrap;gap:4px 22px;padding:14px 16px}
+.stand div b{font-size:18px;margin-right:6px}
+.recent .row{grid-template-columns:minmax(0,1fr) auto}
+.alldone{padding:28px 24px;text-align:center}
+.alldone .chk{width:40px;height:40px;margin:0 auto 10px}
+.alldone h2{font-size:18px;margin-bottom:4px}
+.alldone p{color:var(--mut)}
+
+/* Leer, Fehler */
+.empty{padding:32px 28px;text-align:center}
+.empty h2{font-size:18px;margin-bottom:6px}
+.empty p{color:var(--mut);margin:0 auto 16px;max-width:480px}
+.errc{padding:28px;border-color:var(--err)}
+.errc h2{font-size:18px;color:var(--err);margin-bottom:6px}
+.errc p{color:var(--mut);margin-bottom:16px}
+
+/* Stellen */
+.split{display:grid;grid-template-columns:410px minmax(0,1fr);gap:20px;align-items:start}
+.split .det{position:sticky;top:16px}
+.srow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;padding:12px 16px;border-top:1px solid var(--line);width:100%}
+.srow:first-child{border-top:0}
+.srow:hover{background:var(--soft)}
+.srow.sel{background:var(--soft);box-shadow:inset 3px 0 0 var(--fg)}
+.srow .t{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.srow .m{color:var(--mut);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.srow .r{grid-row:1/3;grid-column:2;text-align:right;font-size:13px;align-self:center}
+.sc{font-weight:700;white-space:nowrap}.sc.ok{color:var(--ok)}.sc.w{color:var(--warn)}.sc.m{color:var(--mut)}
+.sc b{font-size:15px;margin-right:3px}
+.det-b{padding:20px}
+.det-b h2{font-size:19px;line-height:1.3}
+.score{display:flex;align-items:baseline;gap:8px;margin:16px 0 0}
+.score .n{font-size:40px;font-weight:800;line-height:1}
+.meter{height:8px;border-radius:4px;background:var(--soft);margin:10px 0;overflow:hidden;border:1px solid var(--line)}
+.meter i{display:block;height:100%;background:currentColor}
+.ticks li{display:flex;gap:8px;padding:2px 0}
+.ticks li>b{flex:none;width:16px;text-align:center}
+.ko{background:var(--warns);border:1px solid var(--warn);color:var(--warn);border-radius:10px;padding:10px 14px;margin:14px 0;font-weight:600}
+.ko span{font-weight:400}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px;align-items:center}
+.why{margin-top:12px;padding:12px;border:1px dashed var(--line2);border-radius:10px}
+.why>b{display:block;margin-bottom:8px}
+.stack{padding:22px}
+.stack .no{color:var(--mut);font-size:13px;margin-bottom:10px}
+.hint2{color:var(--mut);font-size:12.5px;margin-top:10px}
+
+/* Formulare, Panels */
+.scrim{position:absolute;inset:0;background:var(--scrim);z-index:30}
+.pane{position:absolute;top:0;bottom:0;right:0;width:440px;max-width:100%;z-index:31;display:flex;flex-direction:column;background:var(--card);border-left:1px solid var(--line);box-shadow:-10px 0 30px var(--shadow)}
+.pane.sheet{left:0;width:auto;top:56px;border-left:0;border-radius:16px 16px 0 0}
+.ph{display:flex;align-items:center;gap:10px;padding:12px 14px 10px 20px;border-bottom:1px solid var(--line)}
+.ph>div{flex:1;min-width:0}
+.ph b{display:block;font-size:16px}
+.ph span{color:var(--mut);font-size:13px}
+.x{width:32px;height:32px;border-radius:8px;display:grid;place-items:center;font-size:20px;color:var(--mut);flex:none;text-align:center}
+.x:hover{background:var(--soft)}
+.pb{flex:1;overflow:auto;padding:16px 20px 20px}
+.pf{display:flex;gap:10px;justify-content:flex-end;padding:12px 16px;border-top:1px solid var(--line)}
+.field{margin-bottom:16px}
+.field>label{display:block;font-size:13px;font-weight:600;margin-bottom:4px}
+.hint{color:var(--mut);font-size:12.5px;margin-bottom:6px}
+.opt{font-weight:400;color:var(--mut)}
+.in{color:var(--fg);background:var(--bg);border:1px solid var(--line2);border-radius:8px;padding:7px 12px;width:100%;max-width:480px;display:block}
+.in.bad{border-color:var(--err)}
+.err{color:var(--err);font-size:12.5px;margin-top:4px}
+select.in{max-width:300px}
+textarea.in{height:84px;resize:vertical}
+.seg{display:flex;gap:4px;flex-wrap:wrap}
+.seg button{border:1px solid var(--line2);border-radius:8px;padding:5px 10px}
+.seg button.on{border:2px solid var(--fg);padding:4px 9px;font-weight:600;background:var(--soft)}
+.chipin{border:0;background:none;outline:0;width:110px}
+.psec{border-top:1px solid var(--line);padding:14px 0}
+.psec:first-child{border-top:0;padding-top:0}
+.psec h4{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--mut);margin-bottom:8px}
+.toast{position:absolute;left:50%;bottom:20px;transform:translateX(-50%);z-index:60;display:flex;gap:14px;align-items:center;background:var(--fg);color:var(--bg);border-radius:10px;padding:10px 12px 10px 16px;box-shadow:0 10px 30px var(--shadow);max-width:calc(100% - 32px)}
+.toast .x{color:var(--bg);width:26px;height:26px;font-size:18px}
+.dback{display:none}
+
+/* Handy */
+.phone{width:min(390px,100%);height:844px;border:1px solid var(--line2);border-radius:40px;overflow:hidden;background:var(--bg);display:flex;flex-direction:column;position:relative;box-shadow:0 10px 30px var(--shadow);margin:0 auto}
+.phone .main{padding-top:34px}
+.phone .page{padding:12px 16px 24px}
+.phone .head .h{min-width:0;flex:1 1 0}
+.phone .head .btn.sec{order:3;flex:1 1 100%}
+.phone .head h1{font-size:20px}.phone .head>.pri{flex:none}
+.phone .btn{height:44px}.phone .btn.sm{height:36px}
+.phone .cols,.phone .split{grid-template-columns:1fr}
+.phone .split .det{position:static}
+.phone .split.listonly .det{display:none}
+.phone .row{padding:12px}
+.phone .row .btn{grid-column:2;justify-self:start;margin-top:6px}
+.phone .row>.ic{grid-row:1/3}
+.phone .day{grid-template-columns:42px 1fr;padding:9px 12px}
+.phone .det-b{padding:16px}
+.phone .pane.sheet .pb{padding:14px 16px}
+.phone .hero{padding:18px}
+.phone .hero h2{font-size:19px}
+.phone .toast{bottom:80px}
+.phone .dfull{position:absolute;inset:0;z-index:25;background:var(--bg);overflow:auto;padding-top:34px}
+.phone .dback{display:flex;align-items:center;gap:6px;padding:10px 12px;font-weight:600}
+.p-bar{display:grid;grid-template-columns:repeat(5,1fr);border-top:1px solid var(--line);background:var(--card);padding:6px 4px 22px;flex:none}
+.p-bar a{display:flex;flex-direction:column;align-items:center;gap:3px;font-size:11px;color:var(--mut);padding:4px 0;border-radius:10px;margin:0 4px;cursor:pointer}
+@media (max-width:430px){.stage{padding:8px 0 24px}.cap{padding:10px 12px 0}.phone{border-radius:0;border-left:0;border-right:0}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="i-home" viewBox="0 0 24 24"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/></symbol>
+<symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></symbol>
+<symbol id="i-file" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M16 13H8M16 17H8"/></symbol>
+<symbol id="i-user" viewBox="0 0 24 24"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></symbol>
+<symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></symbol>
+<symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/></symbol>
+<symbol id="i-bld" viewBox="0 0 24 24"><path d="M4 21V5l8-2v18M12 9h8v12M7 9h2M7 13h2M3 21h18"/></symbol>
+<symbol id="i-prof" viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></symbol>
+<symbol id="i-back" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></symbol>
+<symbol id="i-chk" viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></symbol>
+<symbol id="i-ext" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></symbol>
+<symbol id="i-cal" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></symbol>
+<symbol id="i-mail" viewBox="0 0 24 24"><path d="M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"/><path d="M22 6l-10 7L2 6"/></symbol>
+<symbol id="i-send" viewBox="0 0 24 24"><path d="M3 11l18-8-8 18-2-8z"/></symbol>
+<symbol id="i-redo" viewBox="0 0 24 24"><path d="M4 12a8 8 0 0114-5l2 2M20 4v5h-5M20 12a8 8 0 01-14 5l-2-2M4 20v-5h5"/></symbol>
+<symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+<symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4zM8 9h8M8 12h5"/></symbol>
+</defs></svg>
+
+<header class="bar0"><div class="b0"><b>Entwurf: Heute · Stellen · Firmen</b>
+<div class="grp" role="group" aria-label="Seite" data-g="page"></div>
+<div class="grp" role="group" aria-label="Richtung" data-g="dir"></div>
+<div class="grp" role="group" aria-label="Zustand" data-g="st"></div>
+<div class="grp" role="group" aria-label="Ansicht" data-g="dev"></div>
+<div class="grp" role="group" aria-label="Thema" data-g="th"></div>
+</div></header>
+<div class="cap" id="cap"></div>
+<div class="stage"><div id="frame"></div></div>
+
+<script>
+const ic = (n, c = '') => `<svg class="ic ${c}" aria-hidden="true"><use href="#i-${n}"/></svg>`;
+const S = { page: 'heute', dir: 'A', st: 'full', dev: 'desk', th: 'light', panel: null, flt: 'neu', ffl: 'Recherche', sel: 1, dOpen: false, reasonFor: null, fixErr: null,
+  alldone: false, setupOpen: true, setupHide: false, steps: [true, true, false, false, false], hid: [], propHid: [], bview: 'gemerkt', via: 'StepStone', toast: '', fsel: null };
+
+/* ---------- Beispieldaten (alles erfunden) ---------- */
+const STELLEN = [
+  { id: 1, t: 'Disponent Transportlogistik (m/w/d)', f: 'Nordlicht Logistik GmbH', o: 'Hamburg', sc: 94, sal: '46.000–54.000 € / Jahr', src: ['Karriereseite', 'Arbeitsagentur'], gr: ['6 Jahre Disposition und Speditionssoftware passen genau', 'Dein Wohnort ist 12 km entfernt', 'Gehalt liegt in deinem Wunschbereich'], st: 'neu' },
+  { id: 2, t: 'Projektleiter Logistik-IT (m/w/d)', f: 'Elbtal Software GmbH', o: 'Hamburg (teils Homeoffice)', sc: 77, sal: '58.000–66.000 € / Jahr', src: ['Jobmail', 'Portal'], gr: ['Dein Projekt „Tourenplanung neu“ wird fast wörtlich verlangt', 'Du hast noch keine Scrum-Zertifizierung'], ko: 'verlangt Reisebereitschaft 80 %', st: 'neu' },
+  { id: 3, t: 'Disponent im Innendienst (m/w/d)', f: '', o: 'Buchholz in der Nordheide', sc: 72, sal: 'nicht genannt', src: ['Jobmail'], gr: ['Aufgaben passen zu deiner Erfahrung', 'Die Anzeige nennt keine Firma, nur eine Personalagentur'], st: 'neu' },
+  { id: 4, t: 'Teamleiter Lager & Versand (m/w/d)', f: 'Sonnenhof Transporte KG', o: 'Lüneburg', sc: 69, sal: '44.000–50.000 € / Jahr', src: ['Arbeitsagentur'], gr: ['Führungserfahrung 3 Jahre, verlangt werden 5', '55 km Pendeln, knapp im Umkreis'], st: 'neu' },
+  { id: 5, t: 'Key Account Manager Kontraktlogistik (m/w/d)', f: 'Möller Logistik AG', o: 'Hamburg-Harburg', sc: 64, sal: '52.000–60.000 € / Jahr', src: ['Portal'], gr: ['Vertrieb ist neu für dich', 'Branche und Kunden kennst du'], st: 'neu' },
+  { id: 6, t: 'Supply-Chain-Manager (m/w/d)', f: 'Brandt & Söhne Spedition', o: 'Hannover', sc: 59, sal: '60.000–70.000 € / Jahr', src: ['Karriereseite'], gr: ['Passt fachlich', '150 km entfernt, nur mit Umzug oder Wochenpendeln'], ko: 'verlangt 5 Jahre SAP EWM', st: 'neu' },
+  { id: 7, t: 'Einkäufer Transportdienstleistungen (m/w/d)', f: 'Lindemann Handelsgruppe', o: 'Bremen', sc: 49, sal: '48.000–55.000 € / Jahr', src: ['Portal'], gr: ['Einkauf ist nicht dein Schwerpunkt', 'Ort liegt außerhalb deines Umkreises'], ko: 'Standort Bremen: 120 km', st: 'neu' },
+  { id: 8, t: 'Operations Manager Land (m/w/d)', f: 'Fjordtor Spedition GmbH', o: 'Flensburg', sc: 83, sal: '55.000–63.000 € / Jahr', src: ['Karriereseite'], gr: ['Leitung eines Disposition-Teams, wie bisher', 'Nur Pendeln über 150 km, Umzug möglich?'], st: 'gemerkt' },
+  { id: 9, t: 'Disponent Seefracht (m/w/d)', f: 'Tideport Umschlag GmbH', o: 'Bremerhaven', sc: 71, sal: '45.000–52.000 € / Jahr', src: ['Arbeitsagentur', 'Portal'], gr: ['Seefracht ist neu für dich'], st: 'gemerkt' },
+  { id: 10, t: 'Fahrer / Disponent Teilzeit (m/w/d)', f: 'Rheinkai Umschlag GmbH', o: 'Duisburg', sc: 31, sal: '28.000 € / Jahr', src: ['Jobmail'], gr: ['Deutlich unter deinem Wunschgehalt'], st: 'aus', grund: 'Gehalt' },
+  { id: 11, t: 'Lagerleiter (m/w/d)', f: 'Weserland Transporte KG', o: 'Bremen', sc: 52, sal: '47.000 € / Jahr', src: ['Portal'], gr: ['Weit weg'], st: 'aus', grund: 'zu weit weg' }
+];
+const REASONS = ['passt nicht', 'zu weit weg', 'Gehalt', 'schon beworben', 'Sonstiges'];
+const FIRMEN = [
+  { id: 1, n: 'Fjordtor Spedition GmbH', o: 'Flensburg', st: 'Neu', web: 'fjordtor-spedition.example', grund: 'Stellt den Fuhrpark auf Elektro um und braucht Leute für die Disposition.', an: [{ t: 'Neue E-Lkw-Flotte angekündigt', q: 'Pressemitteilung, 12.12.2026' }], kon: '', note: '' },
+  { id: 2, n: 'Lindemann Handelsgruppe', o: 'Bremen', st: 'Neu', web: 'lindemann-handel.example', grund: 'Großer Logistikbereich, wächst seit Jahren.', an: [], kon: '', note: '' },
+  { id: 3, n: 'Hanseatische Kühllogistik AG', o: 'Hamburg', st: 'Recherche', web: 'hanse-kuehllogistik.example', grund: 'Kühlketten sind ein Thema, das dich reizt; kurzer Weg von zu Hause.', an: [{ t: 'eröffnet Standort Leipzig', q: 'Handelsblatt Regional, 03.12.2026' }, { t: 'sucht Verstärkung in der Disposition', q: 'Karriereseite' }], kon: 'Mara Stein (Hanseatische Kühllogistik)', note: 'Mara Stein im Dezember auf der Fachmesse getroffen.' },
+  { id: 4, n: 'Tideport Umschlag GmbH', o: 'Bremerhaven', st: 'Recherche', web: 'tideport.example', grund: 'Hafenumschlag, passt zu deiner Seefracht-Erfahrung aus dem Praktikum.', an: [{ t: 'Neue Halle 4 im Bau', q: 'Karriereseite' }], kon: '', note: '' },
+  { id: 5, n: 'Weserland Transporte KG', o: 'Bremen', st: 'Recherche', web: 'weserland-transporte.example', grund: 'Familienbetrieb mit 120 Fahrzeugen.', an: [{ t: 'Geschäftsführung wechselt', q: 'Jobmail, 08.12.2026' }], kon: '', note: '' },
+  { id: 6, n: 'Kranich Frachtkontor GmbH', o: 'Lübeck', st: 'Bereit', web: 'kranich-frachtkontor.example', grund: 'Kleines Team, du könntest viel gestalten.', an: [{ t: 'sucht Verstärkung im Disponenten-Team', q: 'Karriereseite' }], kon: 'Tom Westphal (Kranich Frachtkontor)', note: 'Anschreiben mit Bezug auf die Ausschreibung.' },
+  { id: 7, n: 'Brandt & Söhne Spedition', o: 'Hannover', st: 'Beworben', web: 'brandt-soehne.example', grund: 'Langjähriger Betrieb mit gutem Ruf.', an: [], kon: '', note: 'Beworben am 10.12.2026.' },
+  { id: 8, n: 'Sonnenhof Transporte KG', o: 'Lüneburg', st: 'Beworben', web: 'sonnenhof-transporte.example', grund: 'Nähe zu Hamburg.', an: [], kon: '', note: 'Beworben am 02.12.2026.' },
+  { id: 9, n: 'Rheinkai Umschlag GmbH', o: 'Duisburg', st: 'Verworfen', web: 'rheinkai.example', grund: 'Zu weit weg.', an: [], kon: '', note: '' }
+];
+const FST = ['Neu', 'Recherche', 'Bereit', 'Beworben', 'Verworfen'];
+const FCLS = { Neu: '', Recherche: 'w', Bereit: 'ok', Beworben: 'ok', Verworfen: '' };
+const PROPS = [
+  { id: 'p1', n: 'Hafenwerk Bremen GmbH', o: 'Bremen', sc: 88, gr: ['sucht gerade 3 Disponenten', 'eröffnet Standort Leipzig, Ausbau bis 2027'], q: 'Karriereseite, Handelsblatt Regional' },
+  { id: 'p2', n: 'Möller Logistik AG', o: 'Hamburg-Harburg', sc: 76, gr: ['Kontraktlogistik für Kunden, die du kennst', 'neue Geschäftsführerin seit November'], q: 'Handelsblatt Regional' },
+  { id: 'p3', n: 'Nordwind Express GmbH', o: 'Kiel', sc: 66, gr: ['Paketdienst mit 40 Standorten', 'bisher keine offene Stelle gefunden'], q: 'eigene Webseite' }
+];
+const KONTAKTE = ['– noch keine –', 'Mara Stein (Hanseatische Kühllogistik)', 'Tom Westphal (Kranich Frachtkontor)', 'Jana Roth (Möller Logistik)'];
+const TODO = [
+  { k: 'gespraech', i: 'chat', l: 'Gespräch vorbereiten', n: 1, names: 'Nordlicht Logistik GmbH · morgen 10:00', b: 'Spickzettel öffnen', go: 'spick', h: 'Gespräch morgen 10:00 bei Nordlicht Logistik', p: 'Disponent Transportlogistik · Videogespräch mit Jana Roth. Dein Spickzettel ist fertig.' },
+  { k: 'stellen', i: 'search', l: 'Neue Stellen prüfen', n: 7, names: 'Disponent Transportlogistik, Projektleiter Logistik-IT, …', b: 'Stellen prüfen', go: 'page:stellen' },
+  { k: 'firmen', i: 'bld', l: 'Firmenvorschläge prüfen', n: 3, names: 'Hafenwerk Bremen, Möller Logistik, Nordwind Express', b: 'Vorschläge prüfen', go: 'page:firmen' },
+  { k: 'senden', i: 'send', l: 'Mappe fertig, jetzt senden', n: 1, names: 'Elbtal Software GmbH', b: 'Mappe senden' },
+  { k: 'entw', i: 'file', l: 'Entwürfe offen', n: 2, names: 'Kranich Medien Verlag, Möller Logistik AG', b: 'Weiterschreiben' },
+  { k: 'frist', i: 'clock', l: 'Frist fällig', n: 1, names: 'Sonnenhof Transporte · bis Mi 23.12.', b: 'Öffnen' },
+  { k: 'nach', i: 'redo', l: 'Nachfassen', n: 2, names: 'Stadtwerke Lindau, Brandt & Söhne Spedition', b: 'Nachfassen' },
+  { k: 'mail', i: 'mail', l: 'Mails zuordnen', n: 3, names: 'von Jana Roth, Möller Personalabteilung, …', b: 'Zuordnen' }
+];
+const WEEK = [
+  { d: 'Mo 21.', today: 1, e: [{ t: 'Aufgabe', x: 'Mappe für Elbtal Software prüfen' }] },
+  { d: 'Di 22.', e: [{ t: 'Termin', time: '10:00', x: 'Gespräch bei Nordlicht Logistik GmbH', sp: 1 }, { t: 'Termin', time: '16:30', x: 'Telefonat mit Jana Roth, Möller Logistik', sp: 1 }] },
+  { d: 'Mi 23.', e: [{ t: 'Aufgabe', x: 'Frist: Sonnenhof Transporte' }, { t: 'Nachfassen', x: 'Stadtwerke Lindau' }] },
+  { d: 'Do 24.', e: [] }, { d: 'Fr 25.', e: [] }, { d: 'Sa 26.', e: [] },
+  { d: 'So 27.', e: [{ t: 'Nachfassen', x: 'Brandt & Söhne Spedition' }] }
+];
+const STAND = [['Entwurf', 3], ['Gesendet', 4], ['Gespräch', 2], ['Angebot', 0], ['Absage', 5]];
+const RECENT = [['Absage von Rheinkai Umschlag GmbH eingegangen', 'heute 08:12'], ['Mappe für Elbtal Software fertig geschrieben', 'gestern'], ['3 neue Firmenvorschläge vom Firmen-Check', 'gestern'], ['Termin bei Nordlicht Logistik GmbH bestätigt', 'Fr']];
+const SETUP = [['Lebenslauf hochladen', 'Dein Lebenslauf ist die Grundlage für jede Mappe.', 'Hochladen'], ['Profil ausfüllen', 'Wunschgehalt, Ort und Umkreis, damit Jobinator passend sucht.', 'Profil öffnen'], ['KI verbinden', 'Damit kann Jobinator Entwürfe schreiben.', 'KI verbinden'], ['Stellenquelle eintragen', 'Eine Karriereseite oder Jobmail, in der Jobinator nach Stellen schaut.', 'Quelle eintragen'], ['Erste Bewerbung anlegen', 'Firma und Stelle reichen für den Anfang.', 'Bewerbung anlegen']];
+
+/* ---------- Bausteine ---------- */
+const wort = (n) => n >= 85 ? 'sehr gut' : n >= 70 ? 'gut' : n >= 55 ? 'mittel' : 'gering';
+const scl = (n) => n >= 70 ? 'ok' : n >= 55 ? 'w' : 'm';
+const scTxt = (n) => `<span class="sc ${scl(n)}"><b>${n}</b>${wort(n)}</span>`;
+const stt = (c, w) => `<span class="stt ${c}"><i></i>${w}</span>`;
+const ph = () => S.dev === 'phone';
+const head = (title, sub, sec, pri) => `<div class="head"><div class="h"><h1>${title}</h1>${sub ? `<p>${sub}</p>` : ''}</div>${sec || ''}${pri}</div>`;
+const pri = (a, v, txt) => `<button class="btn pri" data-a="${a}" data-v="${v}">${txt}</button>`;
+const stateBox = (kind, h, p, btn, a, v) => kind === 'err'
+  ? `<div class="card errc" role="alert"><h2>${h}</h2><p>${p}</p><button class="btn" data-a="${a}" data-v="${v || ''}">${btn}</button></div>`
+  : `<div class="card empty"><h2>${h}</h2><p>${p}</p><button class="btn" data-a="${a}" data-v="${v || ''}">${btn}</button></div>`;
+const visibleTodo = () => TODO.filter((t) => !S.hid.includes(t.k));
+const isDone = () => S.alldone || !visibleTodo().length;
+
+/* ---------- Heute ---------- */
+function setupCard() {
+  if (S.setupHide) return '';
+  const n = S.steps.filter(Boolean).length, all = n === 5;
+  const steps = S.setupOpen ? SETUP.map((s, i) => `<div class="step ${S.steps[i] ? 'done' : ''}"><button class="chk ${S.steps[i] ? 'on' : ''}" data-a="step" data-v="${i}" role="checkbox" aria-checked="${S.steps[i]}" aria-label="${s[0]} abhaken">${S.steps[i] ? ic('chk', 's') : ''}</button><div class="t"><b>${s[0]}</b><span>${s[1]}</span></div>${S.steps[i] ? '' : `<button class="btn sm" data-a="step" data-v="${i}">${s[2]}</button>`}</div>`).join('') : '';
+  return `<section class="card setup" aria-label="Einrichten"><div class="sh"><b>${all ? 'Einrichten · alles erledigt' : `Einrichten · ${n} von 5 erledigt`}</b><button class="link" data-a="setupopen">${S.setupOpen ? 'Zuklappen' : 'Aufklappen'}</button><button class="link" data-a="setuphide">Ausblenden</button></div><div class="bar"><i style="width:${n * 20}%"></i></div>${steps}</section>`;
+}
+function todoRows(list) {
+  return list.map((t) => `<div class="row"><span>${ic(t.i)}</span><div class="t"><b>${t.l}</b><span class="num">${t.n}</span><span class="mut">${t.names}</span></div><button class="btn sm" data-a="todo" data-v="${t.k}">${t.b}</button></div>`).join('');
+}
+function weekFull(compact) {
+  const days = compact ? WEEK.filter((d) => d.e.length) : WEEK;
+  if (S.st === 'empty') return `<div class="card"><div class="day"><b></b><span class="mut">In den nächsten 7 Tagen steht nichts an. Sobald du einen Termin oder eine Frist einträgst, siehst du ihn hier.</span></div></div>`;
+  return `<div class="card">${days.map((d) => `<div class="day ${d.today ? 'today' : ''}"><b>${d.d}${d.today ? '<br><span class="mut" style="font-weight:400">heute</span>' : ''}</b><div>${d.e.length ? d.e.map((e) => `<div class="ev ${e.t === 'Termin' ? 't' : ''}"><span class="k">${e.t}</span><span>${e.time ? e.time + ' ' : ''}${e.x}</span>${e.sp ? '<button class="btn sm" data-a="open" data-v="spick">Spickzettel</button>' : ''}</div>`).join('') : '<span class="mut">–</span>'}</div></div>`).join('')}</div>`;
+}
+const standRow = () => `<div class="card stand">${STAND.map(([l, n]) => `<div><b>${S.st === 'empty' ? 0 : n}</b><span class="mut">${l}</span></div>`).join('')}</div>`;
+const recent = () => S.st === 'empty' ? `<div class="card empty" style="padding:18px"><p style="margin:0 auto">Noch nichts passiert. Hier siehst du, was Jobinator für dich erledigt hat.</p></div>` : `<div class="card recent">${RECENT.map(([x, w]) => `<div class="row"><span>${x}</span><span class="mut">${w}</span></div>`).join('')}</div>`;
+const doneBox = () => `<div class="card alldone"><div class="chk on">${ic('chk', 's')}</div><h2>${S.st === 'empty' ? 'Noch nichts zu tun' : 'Alles erledigt'}</h2><p>${S.st === 'empty' ? 'Sobald Jobinator Stellen findet oder etwas ansteht, steht es hier.' : 'Nichts wartet auf dich. Nächster Termin: morgen 10:00, Gespräch bei Nordlicht Logistik.'}</p></div>`;
+
+function heute() {
+  const h = head('Guten Morgen, Kaya', 'Montag, 21. Dezember 2026', '', pri('open', 'bewerbung', 'Bewerbung anlegen'));
+  if (S.st === 'err') return h + stateBox('err', 'Heute konnte nicht geladen werden', 'Die Verbindung zu deinem Jobinator ist unterbrochen. Deine Daten sind sicher.', 'Erneut versuchen', 'retry');
+  const setup = S.st === 'empty' ? setupCard() : '';
+  const vis = S.st === 'empty' ? [] : visibleTodo();
+  const done = S.st === 'empty' || isDone();
+  if (S.dir === 'A') {
+    return h + setup + `<section class="sec"><h3>Zu tun</h3>${done ? doneBox() : `<div class="card">${todoRows(vis)}</div>`}</section>
+      <section class="sec"><h3>Diese Woche</h3>${weekFull(true)}</section>
+      <section class="sec"><h3>Stand der Bewerbungen</h3>${standRow()}</section>
+      <section class="sec"><h3>Zuletzt passiert</h3>${recent()}</section>`;
+  }
+  const first = vis[0];
+  const heroC = done ? doneBox() : `<div class="card hero"><div class="lab">Als Nächstes</div><h2>${first.h || `${first.n} × ${first.l}`}</h2><p>${first.p || first.names}</p><button class="btn strong big" data-a="todo" data-v="${first.k}">${first.b}</button></div>`;
+  const queue = done ? '' : `<section class="sec" style="margin-top:24px"><h3>Danach</h3>${vis.length > 1 ? `<div class="card">${todoRows(vis.slice(1))}</div>` : '<div class="card empty" style="padding:16px"><p style="margin:0 auto">Sonst nichts mehr offen.</p></div>'}</section>`;
+  return h + setup + `<div class="cols"><div>${heroC}${queue}<section class="sec"><h3>Stand der Bewerbungen</h3>${standRow()}</section><section class="sec"><h3>Zuletzt passiert</h3>${recent()}</section></div><aside><section class="sec"><h3>Diese Woche</h3>${weekFull(false)}</section></aside></div>`;
+}
+
+/* ---------- Stellen ---------- */
+const byFlt = (f) => STELLEN.filter((s) => s.st === f);
+function detailBody(s, big) {
+  const kofix = !s.f;
+  const meter = `<div class="score"><span class="n sc ${scl(s.sc)}">${s.sc}</span><span class="sc ${scl(s.sc)}">von 100 · ${wort(s.sc)}</span></div><div class="meter sc ${scl(s.sc)}" role="img" aria-label="Passung ${s.sc} von 100"><i style="width:${s.sc}%"></i></div>`;
+  return `<h2>${s.t}</h2><p class="mut">${s.f || '<b class="sc w">Firma fehlt</b>'} · ${s.o} · ${s.sal}</p>${meter}
+    <ul class="ticks">${s.gr.map((g) => `<li><b>${/(nicht|fehlt|keine|neu|weit|knapp|noch|Nur|unter|außerhalb|Umkreis)/.test(g) ? '–' : '✓'}</b><span>${g}</span></li>`).join('')}</ul>
+    ${s.ko ? `<div class="ko">Möglicher Haken: <span>${s.ko}</span></div>` : ''}
+    <div class="chips" style="margin-top:12px">${s.src.map((x) => `<span class="chip">${x}</span>`).join('')}<a class="link" style="margin-left:4px">Anzeige öffnen ${ic('ext', 's')}</a></div>`;
+}
+function fixField(s) {
+  return `<div class="why" style="border-style:solid"><div class="field" style="margin:0"><label for="fx">Firma nachtragen</label><div class="hint">Ohne Firma kannst du die Stelle merken, aber noch nicht bewerben.</div><input id="fx" class="in ${S.fixErr === s.id ? 'bad' : ''}" data-fx="${s.id}" placeholder="z. B. Hansa Personal GmbH">${S.fixErr === s.id ? '<div class="err">Trag den Namen der Firma ein, dann kannst du bewerben.</div>' : ''}<button class="btn sm" style="margin-top:8px" data-a="fxsave" data-v="${s.id}">Firma speichern</button></div></div>`;
+}
+function whyBox(s) {
+  return S.reasonFor === s.id ? `<div class="why"><b>Warum sortierst du aus?</b><div class="seg">${REASONS.map((r) => `<button data-a="grund" data-v="${s.id}|${r}">${r}</button>`).join('')}</div></div>` : '';
+}
+function actionsFor(s) {
+  if (s.st === 'aus') return `<p class="mut" style="margin-top:12px">Aussortiert: ${s.grund}</p><div class="actions"><button class="btn" data-a="back2neu" data-v="${s.id}">Zurück zu „Neu“</button></div>`;
+  return `<div class="actions"><button class="btn strong" data-a="bew" data-v="${s.id}">Bewerben</button>${s.st === 'neu' ? `<button class="btn" data-a="merk" data-v="${s.id}">Merken</button>` : ''}<button class="btn" data-a="aus" data-v="${s.id}">Aussortieren</button></div>${!s.f ? fixField(s) : ''}${whyBox(s)}`;
+}
+const detail = (s) => s ? `<div class="card det"><div class="det-b">${detailBody(s)}${actionsFor(s)}</div></div>` : '<div class="card empty det"><p style="margin:0 auto">Wähle links eine Stelle.</p></div>';
+function srow(s) {
+  return `<button class="srow ${S.sel === s.id && !ph() ? 'sel' : ''}" data-a="sel" data-v="${s.id}"><span class="t">${s.t}</span><span class="m">${s.f || 'Firma fehlt'} · ${s.o}</span><span class="r">${scTxt(s.sc)}<br><span class="mut">${s.src[0]}</span></span></button>`;
+}
+const tabsS = () => `<div class="tabs" role="tablist">${[['neu', 'Neu'], ['gemerkt', 'Gemerkt'], ['aus', 'Aussortiert']].map(([k, l]) => `<button role="tab" class="${S.flt === k ? 'on' : ''}" aria-selected="${S.flt === k}" data-a="tab" data-v="${k}">${l}<span class="num">${byFlt(k).length}</span></button>`).join('')}</div>`;
+
+function stellen() {
+  const sec = `<button class="btn sec" data-a="open" data-v="portal">Im Portal suchen lassen</button>`;
+  const h = head('Stellen', 'Gefundene Stellen: merken, aussortieren oder bewerben.', sec, pri('open', 'stelle', 'Stelle erfassen'));
+  if (S.st === 'err') return h + stateBox('err', 'Stellen konnten nicht geladen werden', 'Jobinator erreicht seine Datenbank gerade nicht. Probier es gleich noch einmal.', 'Erneut versuchen', 'retry');
+  if (S.st === 'empty') return h + stateBox('empty', 'Erste Stellen finden', 'Trag eine Karriereseite oder dein Jobmail-Postfach ein. Jobinator schaut dann regelmäßig nach und bewertet jede Stelle für dich.', 'Quellen einrichten', 'toast', 'Weiter zu Einstellungen › Quellen (im Entwurf nicht verlinkt)');
+  if (S.dir === 'A') {
+    const list = byFlt(S.flt);
+    const sel = STELLEN.find((s) => s.id === S.sel && s.st === S.flt) || list[0];
+    const listHtml = list.length ? `<div class="card">${list.map(srow).join('')}</div>` : `<div class="card empty" style="padding:20px"><p style="margin:0 auto">Hier ist nichts mehr.</p></div>`;
+    const full = ph() && S.dOpen && sel ? `<div class="dfull"><button class="dback" data-a="back">${ic('back')} Zurück zur Liste</button><div style="padding:0 12px 24px">${detail(sel)}</div></div>` : '';
+    return h + tabsS() + `<div class="split ${ph() ? 'listonly' : ''}"><div>${listHtml}</div>${detail(sel)}</div>` + full;
+  }
+  /* B: Durchsehen */
+  const neu = byFlt('neu'), cur = neu[0];
+  let stack;
+  if (!cur) stack = `<div class="card alldone"><div class="chk on">${ic('chk', 's')}</div><h2>Alle durchgesehen</h2><p>Neue Stellen meldet Jobinator dir hier.</p></div>`;
+  else stack = `<div class="card stack"><div class="sech" style="margin:0 0 10px"><span>Durchsehen · ${neu.length} neue Stellen</span><button class="link" data-a="skip">Überspringen</button></div>${detailBody(cur)}
+    <div class="actions"><button class="btn strong big" data-a="bew" data-v="${cur.id}">Passt</button><button class="btn big" data-a="merk" data-v="${cur.id}">Merken</button><button class="btn big" data-a="aus" data-v="${cur.id}">Aussortieren</button></div>
+    <p class="hint2">„Passt“ macht eine Bewerbung aus der Stelle.</p>${!cur.f ? fixField(cur) : ''}${whyBox(cur)}</div>`;
+  const rest = byFlt(S.bview);
+  return h + `<section class="sec">${stack}</section><div class="sech"><span>Danach ansehen</span></div><div class="tabs">${[['gemerkt', 'Gemerkt'], ['aus', 'Aussortiert']].map(([k, l]) => `<button class="${S.bview === k ? 'on' : ''}" data-a="bview" data-v="${k}">${l}<span class="num">${byFlt(k).length}</span></button>`).join('')}</div>
+    <div class="card">${rest.length ? rest.map((s) => `<div class="row"><span></span><div class="t"><b>${s.t}</b><span class="mut">${s.f || 'Firma fehlt'} · ${s.o}${s.grund ? ' · aussortiert: ' + s.grund : ''}</span></div><span>${scTxt(s.sc)} ${s.st === 'aus' ? `<button class="btn sm" data-a="back2neu" data-v="${s.id}">Zurück</button>` : `<button class="btn sm" data-a="bew" data-v="${s.id}">Bewerben</button>`}</span></div>`).join('') : '<div class="empty" style="padding:20px"><p style="margin:0 auto">Hier ist nichts.</p></div>'}</div>`;
+}
+
+/* ---------- Firmen ---------- */
+function firmen() {
+  const h = head('Firmen', 'Firmen, bei denen du dich auch ohne Stellenanzeige meldest.', '', pri('open', 'firma-neu', 'Firma eintragen'));
+  if (S.st === 'err') return h + stateBox('err', 'Firmen konnten nicht geladen werden', 'Jobinator erreicht seine Datenbank gerade nicht. Deine Einträge sind sicher.', 'Erneut versuchen', 'retry');
+  if (S.st === 'empty') return h + stateBox('empty', 'Erste Zielfirma eintragen', 'Trag eine Firma ein, bei der du dich gern melden würdest. Jobinator sammelt Anlässe und schreibt dir einen Entwurf.', 'Firma eintragen', 'open', 'firma-neu') + `<p class="hint2" style="text-align:center"><a class="link" data-a="toast" data-v="Weiter zu Einstellungen › Firmen-Check">Firmen-Check einstellen</a> und dir Firmen vorschlagen lassen.</p>`;
+  const props = PROPS.filter((p) => !S.propHid.includes(p.id));
+  const propHtml = props.length ? `<section class="sec"><div class="sech"><span>${props.length} neue Vorschläge vom Firmen-Check</span><a class="link" data-a="toast" data-v="Weiter zu Einstellungen › Firmen-Check (im Entwurf nicht verlinkt)">Firmen-Check einstellen</a></div><div class="card">${props.map((p) => `<div class="row" style="grid-template-columns:minmax(0,1fr) auto"><div class="t"><b>${p.n}</b> <span class="mut" style="display:inline">· ${p.o}</span> ${scTxt(p.sc)}<span class="mut" style="white-space:normal">${p.gr.join('; ')} · Quelle: ${p.q}</span></div><span class="acts2" style="display:flex;gap:6px"><button class="btn sm" data-a="padd" data-v="${p.id}">Übernehmen</button><button class="btn sm" data-a="pno" data-v="${p.id}">Verwerfen</button></span></div>`).join('')}</div></section>` : '';
+  const cnt = (s) => FIRMEN.filter((f) => f.st === s).length;
+  const list = FIRMEN.filter((f) => f.st === S.ffl);
+  const act = (f) => f.st === 'Neu' ? `<button class="btn sm" data-a="fstat" data-v="${f.id}|Recherche">Recherchieren</button>` : f.st === 'Recherche' ? `<button class="btn sm" data-a="fstat" data-v="${f.id}|Bereit">Bereit</button>` : f.st === 'Bereit' ? `<button class="btn sm" data-a="fbew" data-v="${f.id}">Bewerbung anlegen</button>` : `<button class="btn sm" data-a="fsel" data-v="${f.id}">Ansehen</button>`;
+  const rows = list.map((f) => `<div class="row" style="grid-template-columns:minmax(0,1fr) auto auto"><button class="t" data-a="fsel" data-v="${f.id}" style="min-width:0"><b>${f.n}</b> <span class="mut" style="display:inline">· ${f.o}</span><span class="mut">${f.an.length ? 'Anlass: ' + f.an[0].t : f.grund}</span></button>${stt(FCLS[f.st], f.st)}${act(f)}</div>`).join('');
+  return h + propHtml + `<div class="tabs" role="tablist">${FST.map((s) => `<button role="tab" class="${S.ffl === s ? 'on' : ''}" aria-selected="${S.ffl === s}" data-a="ffl" data-v="${s}">${s}<span class="num">${cnt(s)}</span></button>`).join('')}</div><div class="card">${rows || '<div class="empty" style="padding:20px"><p style="margin:0 auto">Keine Firma mit diesem Status.</p></div>'}</div>`;
+}
+
+/* ---------- Panels ---------- */
+const field = (l, inner, hint, opt) => `<div class="field"><label>${l}${opt ? ' <span class="opt">(freiwillig)</span>' : ''}</label>${hint ? `<div class="hint">${hint}</div>` : ''}${inner}</div>`;
+const inp = (ph2, v = '') => `<input class="in" placeholder="${ph2}" value="${v}">`;
+const chipsIn = (arr) => `<div class="chips">${arr.map((c) => `<span class="chip">${c}<button data-a="chipx" aria-label="${c} entfernen">×</button></span>`).join('')}<input class="chipin" placeholder="+ Begriff" aria-label="Begriff hinzufügen"></div>`;
+function panel() {
+  const p = S.panel; if (!p) return '';
+  let title, sub = '', body, foot = `<button class="btn" data-a="close">Abbrechen</button><button class="btn strong" data-a="save" data-v="SAVE">Speichern</button>`;
+  if (p === 'bewerbung') { title = 'Bewerbung anlegen'; sub = 'Firma und Stelle reichen für den Anfang.'; body = field('Firma', inp('z. B. Nordlicht Logistik GmbH')) + field('Stellentitel', inp('z. B. Disponent Transportlogistik (m/w/d)')) + field('Adresse der Anzeige', inp('https://…'), 'Jobinator liest die Anzeige und füllt den Rest vor.', 1); foot = foot.replace('SAVE', 'Bewerbung angelegt.').replace('Speichern', 'Bewerbung anlegen'); }
+  else if (p === 'stelle') { title = 'Stelle erfassen'; sub = 'Eine Anzeige, die du selbst gefunden hast.'; body = field('Adresse der Anzeige', inp('https://…'), 'Jobinator liest Titel und Firma, wenn es geht.') + field('Stellentitel', inp('z. B. Disponent Transportlogistik (m/w/d)')) + field('Firma', inp('z. B. Nordlicht Logistik GmbH'), 'Ohne Firma kannst du die Stelle merken, aber noch nicht bewerben.', 1); foot = foot.replace('SAVE', 'Stelle erfasst. Jobinator bewertet sie jetzt.').replace('Speichern', 'Stelle speichern'); }
+  else if (p === 'portal') {
+    title = 'Im Portal suchen lassen'; sub = 'Jobinator schaut langsam und ohne Anmeldung nach.';
+    body = field('Was suchst du?', chipsIn(['Disponent', 'Logistikleiter'])) + field('Wo?', `<input class="in" value="Hamburg" style="max-width:220px">`) + field('Umkreis', `<div style="display:flex;gap:8px;align-items:center"><input class="in" value="40" style="width:90px"> km</div>`) +
+      field('Über welches Portal?', `<div class="seg">${['StepStone', 'Eigene Adresse'].map((v) => `<button class="${S.via === v ? 'on' : ''}" data-a="via" data-v="${v}">${v}</button>`).join('')}</div>`, 'Nur Portale, die du in den Einstellungen erlaubt hast.') +
+      (S.via === 'Eigene Adresse' ? field('Adresse der Suchseite', inp('https://…')) : `<p class="hint">StepStone ist erlaubt. Jobinator beachtet die Regeln der Seite und umgeht keine Sicherheitsabfragen.</p>`);
+    foot = foot.replace('SAVE', 'Suche läuft. Neue Funde erscheinen unter „Neu“.').replace('Speichern', 'Suche starten');
+  } else if (p === 'spick') {
+    title = 'Spickzettel'; sub = 'Gespräch · Di 22.12., 10:00 · Nordlicht Logistik GmbH';
+    body = `<div class="psec"><h4>Das solltest du wissen</h4><ul class="ticks"><li><b>✓</b><span>Rund 180 Mitarbeitende, Sitz in Hamburg-Altona</span></li><li><b>✓</b><span>Neues Lager in Harburg seit Oktober</span></li><li><b>✓</b><span>Gesprächspartnerin: Jana Roth, Personalleitung</span></li></ul></div><div class="psec"><h4>Deine besten Argumente</h4><ul class="ticks"><li><b>✓</b><span>Tourenplanung bei Sonnenhof: 14 % weniger Leerfahrten</span></li><li><b>✓</b><span>Erfahrung mit der Speditionssoftware, die sie nutzen</span></li></ul></div><div class="psec"><h4>Deine Fragen an sie</h4><ul class="ticks"><li><b>?</b><span>Wie ist das Disposition-Team aufgebaut?</span></li><li><b>?</b><span>Wie sieht die Schichtplanung aus?</span></li></ul></div>`;
+    foot = `<button class="btn strong" data-a="close">Schließen</button>`;
+  } else if (p === 'firma-neu') { title = 'Firma eintragen'; sub = 'Eine Firma, bei der du dich gern melden würdest.'; body = field('Name', inp('z. B. Hanseatische Kühllogistik AG')) + field('Website', inp('https://…'), '', 1) + field('Warum diese Firma?', '<textarea class="in" placeholder="Was reizt dich an ihr?"></textarea>', 'Jobinator nutzt das später für dein Anschreiben.'); foot = foot.replace('SAVE', 'Firma eingetragen, Status „Neu“.').replace('Speichern', 'Firma speichern'); }
+  else if (p.startsWith('firma:')) {
+    const f = FIRMEN.find((x) => x.id === +p.slice(6)); title = f.n; sub = `${f.o} · ${f.st}`;
+    body = `<div class="psec"><div class="chips">${stt(FCLS[f.st], f.st)}</div><p style="margin-top:8px"><a class="link">${f.web} ${ic('ext', 's')}</a></p></div>
+      <div class="psec"><h4>Warum diese Firma?</h4><p>${f.grund}</p></div>
+      <div class="psec"><h4>Anlässe</h4>${f.an.length ? `<ul class="ticks">${f.an.map((a) => `<li><b>•</b><span>${a.t}<br><span class="mut">Quelle: ${a.q}</span></span></li>`).join('')}</ul>` : '<p class="mut">Noch kein Anlass gefunden.</p>'}</div>
+      ${field('Ansprechperson', `<select class="in">${KONTAKTE.map((k) => `<option${k.startsWith(f.kon || '–') && (f.kon || k[0] === '–') ? ' selected' : ''}>${k}</option>`).join('')}</select>`, 'Aus deinen Kontakten.', 1)}
+      ${field('Notizen', `<textarea class="in">${f.note}</textarea>`, '', 1)}
+      <div class="actions" style="margin:0"><button class="btn" data-a="fstat" data-v="${f.id}|Bereit">Bereit</button><button class="btn" data-a="fstat" data-v="${f.id}|Verworfen">Verwerfen</button><button class="btn strong" data-a="fbew" data-v="${f.id}">Bewerbung anlegen</button></div>`;
+    foot = foot.replace('SAVE', 'Änderungen gespeichert.');
+  }
+  return `<div class="scrim" data-a="close"></div><aside class="pane ${ph() ? 'sheet' : ''}" role="dialog" aria-label="${title}"><div class="ph"><div><b>${title}</b>${sub ? `<span>${sub}</span>` : ''}</div><button class="x" data-a="close" aria-label="Schließen">×</button></div><div class="pb">${body}</div><div class="pf">${foot}</div></aside>`;
+}
+
+/* ---------- Rahmen ---------- */
+const NAVS = [['heute', 'home', 'Heute'], ['stellen', 'search', 'Stellen'], ['firmen', 'bld', 'Firmen'], [null, 'file', 'Bewerbungen'], [null, 'prof', 'Jobprofile'], [null, 'user', 'Ich']];
+const nav = () => `<nav class="side" aria-label="Hauptmenü"><div class="logo">j3</div>${NAVS.map(([k, i, l]) => `<a ${k ? `data-k="page" data-v="${k}"` : ''} class="${S.page === k ? 'on' : ''}" ${S.page === k ? 'aria-current="page"' : ''}>${ic(i)}${l}</a>`).join('')}<a class="bottom">${ic('gear')}Einstellungen</a></nav>`;
+const pbar = () => `<nav class="p-bar" aria-label="Hauptmenü">${[['heute', 'home', 'Heute'], ['stellen', 'search', 'Stellen'], ['firmen', 'bld', 'Firmen'], [null, 'file', 'Bewerbungen'], [null, 'more', 'Mehr']].map(([k, i, l]) => `<a ${k ? `data-k="page" data-v="${k}"` : ''} class="${S.page === k ? 'on' : ''}">${ic(i)}${l}</a>`).join('')}</nav>`;
+function render() {
+  document.documentElement.dataset.theme = S.th;
+  const body = { heute, stellen, firmen }[S.page]();
+  const wide = S.page === 'stellen' && S.dir === 'A';
+  const main = `<main class="main"><div class="page ${wide ? 'wide' : ''}">${body}</div></main>`;
+  const toast = S.toast ? `<div class="toast" role="status"><span>${S.toast}</span><button class="x" data-a="toastx" aria-label="Meldung schließen">×</button></div>` : '';
+  document.getElementById('frame').innerHTML = ph() ? `<div class="phone">${main}${pbar()}${panel()}${toast}</div>` : `<div class="app">${nav()}${main}${panel()}${toast}</div>`;
+  const G = {
+    page: [['heute', 'Heute'], ['stellen', 'Stellen'], ['firmen', 'Firmen']],
+    dir: S.page === 'firmen' ? [] : [['A', 'A'], ['B', 'B']],
+    st: [['full', 'Gefüllt'], ['empty', 'Erster Start / leer'], ['err', 'Fehler']],
+    dev: [['desk', 'Desktop'], ['phone', 'Handy 390 px']],
+    th: [['light', 'Hell'], ['dark', 'Dunkel']]
+  };
+  document.querySelectorAll('[data-g]').forEach((g) => {
+    const k = g.dataset.g, o = G[k];
+    g.style.display = o.length ? '' : 'none';
+    g.innerHTML = o.map(([v, l]) => `<button data-k="${k}" data-v="${v}" aria-pressed="${S[k] === v}" class="${S[k] === v ? 'on' : ''}">${l}${k === 'dir' ? ' ' + (S.page === 'heute' ? (v === 'A' ? 'Liste' : 'Als Nächstes') : (v === 'A' ? 'Liste + Detail' : 'Durchsehen')) : ''}</button>`).join('');
+  });
+  document.getElementById('cap').innerHTML = caption();
+}
+function caption() {
+  const P = S.page, D = S.dir;
+  if (P === 'heute') return D === 'A'
+    ? '<b>A · Liste (wie die Startseite bei Polaris):</b> Eine Spalte von oben nach unten. Zuerst, was auf dich wartet, eine Zeile je Art mit Anzahl, ersten Namen und einem Knopf. Dann die Woche, nur Tage mit Einträgen, und der Stand deiner Bewerbungen als schmale Zeile. Im ersten Start steht oben die Einrichten-Karte. ' + (S.st === 'full' ? `<button data-a="alldone">${S.alldone ? 'Wieder Aufgaben zeigen' : '„Alles erledigt“ ansehen'}</button>. Die Knöpfe in „Zu tun“ blenden die Zeile aus (nur Demo).` : '')
+    : '<b>B · Als Nächstes:</b> Eine große Karte nennt die eine wichtigste Sache; der Knopf darin erledigt sie. Darunter wartet der Rest in Reihenfolge. Die Woche steht als schmale Spalte rechts (auf dem Handy darunter). ' + (S.st === 'full' ? `<button data-a="alldone">${S.alldone ? 'Wieder Aufgaben zeigen' : '„Alles erledigt“ ansehen'}</button>. Knöpfe blenden die Zeile aus (nur Demo).` : '');
+  if (P === 'stellen') return D === 'A'
+    ? '<b>A · Liste + Detail (wie ein Mailprogramm):</b> Links die kompakte Liste mit Passung, rechts die gewählte Stelle mit Begründung, Haken und Aktionen. Auf dem Handy öffnet ein Tipp das Detail als Vollbild. Nichts wird still erledigt: Merken, Aussortieren (mit Grund) und Bewerben sind eigene Knöpfe. „Disponent im Innendienst“ hat keine Firma, dort ist Bewerben erst nach dem Nachtragen möglich.'
+    : '<b>B · Durchsehen:</b> Oben ein Stapel: immer eine neue Stelle groß, dazu „Passt“, „Merken“ oder „Aussortieren“, dann kommt die nächste. Darunter liegen Gemerkt und Aussortiert als normale Liste. Gut, wenn viele neue Stellen auf einmal kommen. Bei der dritten Stelle fehlt die Firma.';
+  return '<b>Eine Richtung:</b> Die Liste der Zielfirmen mit Statusfilter. Oben stehen die Vorschläge des Firmen-Checks, jeder mit Übernehmen oder Verwerfen. Nichts landet ungefragt in deiner Liste. Ein Klick auf eine Firma öffnet das Detail im Seitenpanel. Die Suchprofile selbst gehören in die Einstellungen und sind nur verlinkt.';
+}
+
+/* ---------- Klicks ---------- */
+let tt;
+const say = (m) => { S.toast = m; clearTimeout(tt); tt = setTimeout(() => { S.toast = ''; render(); }, 3500); };
+const rm = (k) => { const s = STELLEN.find((x) => x.id === +k); if (s) { s.st = 'bew'; } };
+const ACT = {
+  open: (v) => { S.panel = v; }, close: () => { S.panel = null; },
+  save: (v) => { S.panel = null; say(v); }, toast: (v) => say(v), toastx: () => { S.toast = ''; },
+  retry: () => { S.st = 'full'; },
+  alldone: () => { S.alldone = !S.alldone; if (!S.alldone) S.hid = []; },
+  step: (v) => { S.steps[+v] = !S.steps[+v]; },
+  setupopen: () => { S.setupOpen = !S.setupOpen; }, setuphide: () => { S.setupHide = true; say('Einrichten ausgeblendet (im Entwurf nur bis zum Neuladen).'); },
+  todo: (v) => { const t = TODO.find((x) => x.k === v); if (t.go === 'spick') S.panel = 'spick'; else if (t.go?.startsWith('page:')) { S.page = t.go.slice(5); S.panel = null; } else { S.hid.push(v); say(`„${t.l}“ erledigt.`); } },
+  tab: (v) => { S.flt = v; S.sel = byFlt(v)[0]?.id; S.dOpen = false; S.reasonFor = null; },
+  sel: (v) => { S.sel = +v; S.dOpen = true; S.reasonFor = null; }, back: () => { S.dOpen = false; },
+  merk: (v) => { STELLEN.find((s) => s.id === +v).st = 'gemerkt'; S.sel = byFlt(S.flt)[0]?.id; S.dOpen = false; say('Gemerkt.'); },
+  aus: (v) => { S.reasonFor = +v; },
+  grund: (v) => { const [id, g] = v.split('|'); const s = STELLEN.find((x) => x.id === +id); s.st = 'aus'; s.grund = g; S.reasonFor = null; S.sel = byFlt(S.flt)[0]?.id; S.dOpen = false; say(`Aussortiert: ${g}.`); },
+  bew: (v) => { const s = STELLEN.find((x) => x.id === +v); if (!s.f) { S.fixErr = s.id; say('Trag zuerst die Firma nach.'); return; } rm(v); S.sel = byFlt(S.flt)[0]?.id; S.dOpen = false; say(`Bewerbung bei ${s.f} angelegt.`); },
+  fxsave: (v) => { const val = document.querySelector('[data-fx]').value.trim(); const s = STELLEN.find((x) => x.id === +v); if (!val) S.fixErr = s.id; else { s.f = val; S.fixErr = null; say('Firma gespeichert. Jetzt kannst du bewerben.'); } },
+  skip: () => { const n = byFlt('neu')[0]; STELLEN.push(STELLEN.splice(STELLEN.indexOf(n), 1)[0]); },
+  back2neu: (v) => { const s = STELLEN.find((x) => x.id === +v); s.st = 'neu'; delete s.grund; S.sel = byFlt(S.flt)[0]?.id; S.dOpen = false; },
+  bview: (v) => { S.bview = v; }, via: (v) => { S.via = v; },
+  ffl: (v) => { S.ffl = v; }, fsel: (v) => { S.panel = 'firma:' + v; },
+  fstat: (v) => { const [id, st] = v.split('|'); const f = FIRMEN.find((x) => x.id === +id); f.st = st; S.ffl = st; S.panel = null; say(`${f.n}: ${st}.`); },
+  fbew: (v) => { const f = FIRMEN.find((x) => x.id === +v); f.st = 'Beworben'; S.ffl = 'Beworben'; S.panel = null; say(`Bewerbung bei ${f.n} angelegt.`); },
+  padd: (v) => { const p = PROPS.find((x) => x.id === v); S.propHid.push(v); FIRMEN.push({ id: 100 + FIRMEN.length, n: p.n, o: p.o, st: 'Neu', web: '', grund: p.gr[0] + '.', an: [{ t: p.gr[1], q: p.q }], kon: '', note: '' }); S.ffl = 'Neu'; say(`${p.n} steht jetzt unter „Neu“.`); },
+  pno: (v) => { S.propHid.push(v); say('Vorschlag verworfen.'); }
+};
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-k],[data-a]'); if (!b) return;
+  if (b.dataset.a === 'chipx') { b.closest('.chip').remove(); return; }
+  if (b.dataset.k) { S[b.dataset.k] = b.dataset.v; S.panel = null; S.dOpen = false; S.reasonFor = null; if (b.dataset.k === 'page') { S.sel = byFlt(S.flt)[0]?.id; } }
+  else ACT[b.dataset.a]?.(b.dataset.v);
+  render();
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && S.panel) { S.panel = null; render(); }
+  if (e.key === 'Enter' && e.target.classList.contains('chipin') && e.target.value.trim()) {
+    e.preventDefault(); const c = document.createElement('span'); c.className = 'chip';
+    c.innerHTML = `${e.target.value.trim()}<button data-a="chipx" aria-label="entfernen">×</button>`; e.target.before(c); e.target.value = '';
+  }
+});
+render();
+</script>
+</body>
+</html>

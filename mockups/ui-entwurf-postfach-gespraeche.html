@@ -1,0 +1,827 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Jobinator – Entwurf: Postfach, Senden, Gespräche</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<style>
+:root{--page:#ececee;--bg:#f6f6f7;--card:#fff;--fg:#1d1f23;--mut:#62666d;--line:#e6e6e9;--soft:#f0f0f2;--acc:#b53a0e;--onacc:#fff;--accs:#fde9e1;--warn:#7a5900;--warns:#fff3c9;--ok:#1e7a45;--oks:#e2f4e8;--err:#b3261e;--errs:#fde7e5;--scrim:rgba(20,20,24,.38);--shadow:rgba(0,0,0,.14);--line2:#b9bcc3}
+:root[data-theme=dark]{--page:#0e0e10;--bg:#141416;--card:#1d1e21;--fg:#eee;--mut:#9a9da3;--line:#2e3035;--soft:#26282c;--acc:#ff8150;--onacc:#141416;--accs:#3b1c10;--warn:#fdc420;--warns:#352b0b;--ok:#5ad08a;--oks:#143522;--err:#ff8a80;--errs:#3a1614;--scrim:rgba(5,5,6,.62);--shadow:rgba(0,0,0,.5);--line2:#4a4d55;color-scheme:dark}
+:root[data-theme=light]{color-scheme:light}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--page);color:var(--fg);font:14px/1.45 Figtree,-apple-system,"Segoe UI",sans-serif}
+h1,h2,h3,h4,p,ul{margin:0}
+ul{padding:0;list-style:none}
+button,input,select,textarea{font:inherit;color:inherit}
+button{background:none;border:0;padding:0;cursor:pointer;text-align:left}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.ic{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.ic.s{width:16px;height:16px}
+.mut{color:var(--mut)}
+
+/* Entwurfs-Leiste */
+.bar0{background:var(--card);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:50}
+.b0{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;padding:10px 20px}
+.grp{display:flex;flex-wrap:wrap;border:1px solid var(--line2);border-radius:8px;overflow:hidden}
+.grp button{font-size:13px;background:var(--bg);color:var(--fg);padding:6px 10px;border-right:1px solid var(--line2)}
+.grp button:last-child{border-right:0}
+.grp button.on{background:var(--fg);color:var(--bg);font-weight:700}
+.b0 small{color:var(--mut)}
+.cap{max-width:1240px;padding:12px 20px 0;color:var(--mut)}
+.cap b{color:var(--fg)}
+.cap button{color:var(--fg);text-decoration:underline;text-underline-offset:3px;font-weight:600}
+.stage{padding:14px 20px 40px;overflow-x:auto}
+
+/* App-Rahmen */
+.app{width:100%;max-width:1440px;height:880px;display:flex;background:var(--bg);position:relative;overflow:hidden;box-shadow:0 8px 30px var(--shadow)}
+.side{width:84px;flex:none;background:var(--card);border-right:1px solid var(--line);display:flex;flex-direction:column;padding:14px 0;gap:4px}
+.logo{width:40px;height:40px;border-radius:11px;background:var(--fg);color:var(--bg);font-weight:800;font-size:16px;display:grid;place-items:center;margin:0 auto 14px}
+.side a{display:flex;flex-direction:column;align-items:center;gap:3px;margin:0 8px;padding:9px 0 7px;border-radius:10px;color:var(--mut);font-size:11px;cursor:pointer}
+.side a.on,.p-bar a.on{background:var(--accs);color:var(--acc);font-weight:700}
+.side a.bottom{margin-top:auto}
+.main{flex:1;min-width:0;overflow:auto;position:relative}
+.page{max-width:1040px;margin:0 auto;padding:28px 32px 48px}
+.page.wide{max-width:1320px}
+.head{display:flex;gap:8px;align-items:flex-start;flex-wrap:wrap;margin-bottom:20px}
+.head .h{flex:1;min-width:200px}
+.head h1{font-size:24px;line-height:1.25}
+.head .h p{color:var(--mut);margin-top:2px}
+.btn{font-size:13.5px;font-weight:500;color:var(--fg);background:var(--card);border:1px solid var(--line2);border-radius:8px;padding:0 14px;height:36px;display:inline-flex;align-items:center;justify-content:center;gap:7px;white-space:nowrap;text-decoration:none}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:var(--onacc);font-weight:700}
+.btn.strong{background:var(--fg);border-color:var(--fg);color:var(--bg);font-weight:700}
+.btn.sm{height:30px;padding:0 10px;font-size:12.5px}
+.btn.big{height:44px;padding:0 20px;font-size:15px}
+.link{color:var(--fg);text-decoration:underline;text-decoration-color:var(--mut);text-underline-offset:3px;font-weight:600;cursor:pointer}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px}
+.sec{margin-bottom:24px}
+.sec>h3,.sech{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--mut);margin:0 0 8px 2px;display:flex;gap:10px;align-items:center;justify-content:space-between}
+.sech .link{text-transform:none;letter-spacing:0;font-size:13px}
+.row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:2px 14px;align-items:center;padding:12px 16px;border-top:1px solid var(--line);width:100%}
+.row:first-child{border-top:0}
+.row .t b{font-weight:600}
+.row .t .mut{display:block;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row>.ic{color:var(--mut)}
+.num{display:inline-block;min-width:22px;text-align:center;font-size:12px;font-weight:700;background:var(--soft);border:1px solid var(--line);border-radius:99px;padding:0 7px;margin-left:6px}
+.stt{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;border-radius:99px;padding:2px 10px;white-space:nowrap;background:var(--soft);color:var(--mut)}
+.stt i{width:7px;height:7px;border-radius:50%;background:currentColor}
+.stt.ok{background:var(--oks);color:var(--ok)}.stt.w{background:var(--warns);color:var(--warn)}.stt.e{background:var(--errs);color:var(--err)}
+.chip{background:var(--soft);border:1px solid var(--line);border-radius:99px;padding:2px 10px;white-space:nowrap;font-size:13px;display:inline-flex;gap:6px;align-items:center}
+.chip button{color:var(--mut);font-size:15px;line-height:1}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-bottom:12px;overflow-x:auto}
+.tabs button{padding:8px 12px;font-weight:500;color:var(--mut);border-bottom:2px solid transparent;margin-bottom:-1px;white-space:nowrap}
+.tabs button.on{color:var(--fg);font-weight:700;border-bottom-color:var(--fg)}
+.tabs .num{margin-left:4px}
+
+/* Einrichten */
+.setup{margin-bottom:24px}
+.setup .sh{display:flex;gap:12px;align-items:center;padding:14px 16px;flex-wrap:wrap}
+.setup .sh b{font-size:15px;flex:1;min-width:180px}
+.bar{height:6px;background:var(--soft);border-radius:3px;margin:0 16px 8px;overflow:hidden;border:1px solid var(--line)}
+.bar i{display:block;height:100%;background:var(--ok)}
+.step{display:flex;gap:12px;align-items:center;padding:10px 16px;border-top:1px solid var(--line)}
+.step .t{flex:1;min-width:0}
+.step .t span{display:block;color:var(--mut);font-size:13px}
+.chk{width:22px;height:22px;border-radius:50%;border:2px solid var(--line2);display:grid;place-items:center;flex:none;color:var(--card)}
+.chk.on{background:var(--ok);border-color:var(--ok)}
+.step.done .t b{color:var(--mut);text-decoration:line-through}
+
+/* Heute */
+.hero{padding:24px}
+.hero .lab{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--mut);margin-bottom:6px}
+.hero h2{font-size:22px;line-height:1.3;margin-bottom:6px}
+.hero p{color:var(--mut);margin-bottom:16px}
+.cols{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:24px;align-items:start}
+.day{display:grid;grid-template-columns:48px 1fr;gap:8px;padding:9px 16px;border-top:1px solid var(--line)}
+.day:first-child{border-top:0}
+.day>b{font-size:13px}
+.day.today>b{color:var(--acc)}
+.ev{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:2px 0}
+.ev .k{font-size:11px;font-weight:700;letter-spacing:.03em;text-transform:uppercase;color:var(--mut);min-width:68px}
+.ev.t .k{color:var(--warn)}
+.stand{display:flex;flex-wrap:wrap;gap:4px 22px;padding:14px 16px}
+.stand div b{font-size:18px;margin-right:6px}
+.recent .row{grid-template-columns:minmax(0,1fr) auto}
+.alldone{padding:28px 24px;text-align:center}
+.alldone .chk{width:40px;height:40px;margin:0 auto 10px}
+.alldone h2{font-size:18px;margin-bottom:4px}
+.alldone p{color:var(--mut)}
+
+/* Leer, Fehler */
+.empty{padding:32px 28px;text-align:center}
+.empty h2{font-size:18px;margin-bottom:6px}
+.empty p{color:var(--mut);margin:0 auto 16px;max-width:480px}
+.errc{padding:28px;border-color:var(--err)}
+.errc h2{font-size:18px;color:var(--err);margin-bottom:6px}
+.errc p{color:var(--mut);margin-bottom:16px}
+
+/* Stellen */
+.split{display:grid;grid-template-columns:410px minmax(0,1fr);gap:20px;align-items:start}
+.split .det{position:sticky;top:16px}
+.srow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;padding:12px 16px;border-top:1px solid var(--line);width:100%}
+.srow:first-child{border-top:0}
+.srow:hover{background:var(--soft)}
+.srow.sel{background:var(--soft);box-shadow:inset 3px 0 0 var(--fg)}
+.srow .t{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.srow .m{color:var(--mut);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.srow .r{grid-row:1/3;grid-column:2;text-align:right;font-size:13px;align-self:center}
+.sc{font-weight:700;white-space:nowrap}.sc.ok{color:var(--ok)}.sc.w{color:var(--warn)}.sc.m{color:var(--mut)}
+.sc b{font-size:15px;margin-right:3px}
+.det-b{padding:20px}
+.det-b h2{font-size:19px;line-height:1.3}
+.score{display:flex;align-items:baseline;gap:8px;margin:16px 0 0}
+.score .n{font-size:40px;font-weight:800;line-height:1}
+.meter{height:8px;border-radius:4px;background:var(--soft);margin:10px 0;overflow:hidden;border:1px solid var(--line)}
+.meter i{display:block;height:100%;background:currentColor}
+.ticks li{display:flex;gap:8px;padding:2px 0}
+.ticks li>b{flex:none;width:16px;text-align:center}
+.ko{background:var(--warns);border:1px solid var(--warn);color:var(--warn);border-radius:10px;padding:10px 14px;margin:14px 0;font-weight:600}
+.ko span{font-weight:400}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px;align-items:center}
+.why{margin-top:12px;padding:12px;border:1px dashed var(--line2);border-radius:10px}
+.why>b{display:block;margin-bottom:8px}
+.stack{padding:22px}
+.stack .no{color:var(--mut);font-size:13px;margin-bottom:10px}
+.hint2{color:var(--mut);font-size:12.5px;margin-top:10px}
+
+/* Formulare, Panels */
+.scrim{position:absolute;inset:0;background:var(--scrim);z-index:30}
+.pane{position:absolute;top:0;bottom:0;right:0;width:440px;max-width:100%;z-index:31;display:flex;flex-direction:column;background:var(--card);border-left:1px solid var(--line);box-shadow:-10px 0 30px var(--shadow)}
+.pane.sheet{left:0;width:auto;top:56px;border-left:0;border-radius:16px 16px 0 0}
+.ph{display:flex;align-items:center;gap:10px;padding:12px 14px 10px 20px;border-bottom:1px solid var(--line)}
+.ph>div{flex:1;min-width:0}
+.ph b{display:block;font-size:16px}
+.ph span{color:var(--mut);font-size:13px}
+.x{width:32px;height:32px;border-radius:8px;display:grid;place-items:center;font-size:20px;color:var(--mut);flex:none;text-align:center}
+.x:hover{background:var(--soft)}
+.pb{flex:1;overflow:auto;padding:16px 20px 20px}
+.pf{display:flex;gap:10px;justify-content:flex-end;padding:12px 16px;border-top:1px solid var(--line)}
+.field{margin-bottom:16px}
+.field>label{display:block;font-size:13px;font-weight:600;margin-bottom:4px}
+.hint{color:var(--mut);font-size:12.5px;margin-bottom:6px}
+.opt{font-weight:400;color:var(--mut)}
+.in{color:var(--fg);background:var(--bg);border:1px solid var(--line2);border-radius:8px;padding:7px 12px;width:100%;max-width:480px;display:block}
+.in.bad{border-color:var(--err)}
+.err{color:var(--err);font-size:12.5px;margin-top:4px}
+select.in{max-width:300px}
+textarea.in{height:84px;resize:vertical}
+.seg{display:flex;gap:4px;flex-wrap:wrap}
+.seg button{border:1px solid var(--line2);border-radius:8px;padding:5px 10px}
+.seg button.on{border:2px solid var(--fg);padding:4px 9px;font-weight:600;background:var(--soft)}
+.chipin{border:0;background:none;outline:0;width:110px}
+.psec{border-top:1px solid var(--line);padding:14px 0}
+.psec:first-child{border-top:0;padding-top:0}
+.psec h4{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--mut);margin-bottom:8px}
+.toast{position:absolute;left:50%;bottom:20px;transform:translateX(-50%);z-index:60;display:flex;gap:14px;align-items:center;background:var(--fg);color:var(--bg);border-radius:10px;padding:10px 12px 10px 16px;box-shadow:0 10px 30px var(--shadow);max-width:calc(100% - 32px)}
+.toast .x{color:var(--bg);width:26px;height:26px;font-size:18px}
+.dback{display:none}
+
+/* Handy */
+.phone{width:min(390px,100%);height:844px;border:1px solid var(--line2);border-radius:40px;overflow:hidden;background:var(--bg);display:flex;flex-direction:column;position:relative;box-shadow:0 10px 30px var(--shadow);margin:0 auto}
+.phone .main{padding-top:34px}
+.phone .page{padding:12px 16px 24px}
+.phone .head .h{min-width:0;flex:1 1 0}
+.phone .head .btn.sec{order:3;flex:1 1 100%}
+.phone .head h1{font-size:20px}.phone .head>.pri{flex:none}
+.phone .btn{height:44px}.phone .btn.sm{height:36px}
+.phone .cols,.phone .split{grid-template-columns:1fr}
+.phone .split .det{position:static}
+.phone .split.listonly .det{display:none}
+.phone .row{padding:12px}
+.phone .row .btn{grid-column:2;justify-self:start;margin-top:6px}
+.phone .row>.ic{grid-row:1/3}
+.phone .day{grid-template-columns:42px 1fr;padding:9px 12px}
+.phone .det-b{padding:16px}
+.phone .pane.sheet .pb{padding:14px 16px}
+.phone .hero{padding:18px}
+.phone .hero h2{font-size:19px}
+.phone .toast{bottom:80px}
+.phone .dfull{position:absolute;inset:0;z-index:25;background:var(--bg);overflow:auto;padding-top:34px}
+.phone .dback{display:flex;align-items:center;gap:6px;padding:10px 12px;font-weight:600}
+.p-bar{display:grid;grid-template-columns:repeat(5,1fr);border-top:1px solid var(--line);background:var(--card);padding:6px 4px 22px;flex:none}
+.p-bar a{display:flex;flex-direction:column;align-items:center;gap:3px;font-size:11px;color:var(--mut);padding:4px 0;border-radius:10px;margin:0 4px;cursor:pointer}
+@media (max-width:430px){.stage{padding:8px 0 24px}.cap{padding:10px 12px 0}.phone{border-radius:0;border-left:0;border-right:0}}
+:root{--bl:#1f5fa8;--bls:#e1ecfa}
+:root[data-theme=dark]{--bl:#8ab8f2;--bls:#14263d}
+.stt.bl{background:var(--bls);color:var(--bl)}
+.hs{margin-left:auto}
+.grp.hs button{background:var(--card)}
+.grp button.on{background:var(--fg);color:var(--bg)}
+.head .grp{align-self:center}
+.fbar{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:16px}
+.fchips{display:flex;gap:6px;flex-wrap:wrap}
+.fc{border:1px solid var(--line2);border-radius:99px;padding:4px 12px;background:var(--card);font-size:13px}
+.fc.on{border:2px solid var(--fg);padding:3px 11px;font-weight:700;background:var(--soft)}
+.fc .n{color:var(--mut);font-weight:400;margin-left:4px}
+.board{display:grid;gap:12px;align-items:start;overflow-x:auto;padding-bottom:8px}
+.col{background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:8px;display:flex;flex-direction:column;gap:8px;min-height:150px}
+.col.drop{outline:2px dashed var(--fg);outline-offset:-4px}
+.ch{display:flex;justify-content:space-between;align-items:center;padding:4px 4px 2px;font-weight:700;font-size:13.5px;width:100%}
+.ch .num{background:var(--card);margin-left:0}
+.ch .cv{color:var(--mut)}
+.bc{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px 12px;display:flex;flex-direction:column;gap:6px;cursor:grab}
+.bc:hover{border-color:var(--line2)}
+.bc.due{border-left:3px solid var(--warn)}
+.bt{display:flex;gap:6px;justify-content:space-between;align-items:flex-start}
+.bt>div{min-width:0}.bt b{display:block;font-weight:600}.bt .mut{display:block;font-size:13px}
+.mb{width:28px;height:28px;border-radius:6px;display:grid;place-items:center;color:var(--mut);flex:none;text-align:center;margin:-4px -6px 0 0}
+.mb:hover{background:var(--soft)}
+.bm{display:flex;gap:4px 8px;align-items:center;flex-wrap:wrap;font-size:12.5px}
+.bm .chip{font-size:12px;padding:1px 8px}
+.bn{display:flex;flex-direction:column;gap:4px;align-items:flex-start;font-size:12.5px}
+.colempty{color:var(--mut);font-size:13px;padding:8px 4px}
+.sg{margin-bottom:20px}
+.sgh{display:flex;align-items:center;gap:8px;width:100%;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--mut);margin-bottom:8px;font-weight:700}
+.sgh .num{text-transform:none;letter-spacing:0;margin-left:0}
+.brow{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr) minmax(0,1.2fr) 32px;gap:4px 14px;align-items:center;padding:12px 16px;border-top:1px solid var(--line);width:100%;cursor:pointer}
+.brow:first-child{border-top:0}.brow:hover{background:var(--soft)}
+.brow .t b{display:block;font-weight:600}.brow .t .mut{display:block;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.brow .nx{display:flex;flex-direction:column;gap:2px;align-items:flex-start;font-size:12.5px}
+.tw{overflow-x:auto}
+.tbl{width:100%;border-collapse:collapse}
+.tbl th{font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:var(--mut);text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);white-space:nowrap}
+.tbl th button{font:inherit;text-transform:inherit;letter-spacing:inherit;color:inherit;font-weight:700}
+.tbl th[aria-sort] button{color:var(--fg)}
+.tbl td{padding:10px 12px;border-top:1px solid var(--line);vertical-align:top}
+.tbl tbody tr:first-child td{border-top:0}
+.tbl tbody tr{cursor:pointer}.tbl tbody tr:hover{background:var(--soft)}
+.tbl td b{font-weight:600}
+.due-t{color:var(--warn);font-weight:700}
+.menu{position:fixed;z-index:70;width:240px;max-height:calc(100vh - 16px);overflow:auto;background:var(--card);border:1px solid var(--line2);border-radius:10px;box-shadow:0 10px 30px var(--shadow);padding:6px}
+.menu .mh{font-size:12px;color:var(--mut);padding:6px 10px 4px}
+.menu button{display:flex;gap:8px;align-items:center;width:100%;padding:6px 10px;border-radius:6px;min-height:32px}
+.menu button:hover{background:var(--soft)}
+.menu .sp{width:16px;flex:none}
+.menu hr{border:0;border-top:1px solid var(--line);margin:6px 0}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:24px}
+.kpi{padding:16px}.kpi b{font-size:28px;line-height:1.1;display:block}.kpi span{color:var(--mut)}
+.fun{display:grid;grid-template-columns:132px minmax(0,1fr) 150px;gap:8px 12px;align-items:center;padding:6px 16px}
+.bar2{height:14px;background:var(--soft);border:1px solid var(--line);border-radius:4px;overflow:hidden}
+.bar2 i{display:block;height:100%;background:var(--mut)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start}
+.card.pad{padding:12px 0}
+.zt{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:16px}
+.paper{background:#fff;color:#111;border:1px solid var(--line2);box-shadow:0 8px 24px var(--shadow);padding:32px 36px;max-width:820px;margin:0 auto}
+.paper h2{font-size:20px;margin-bottom:4px}.paper p{color:#444;margin-bottom:2px}
+.paper table{width:100%;border-collapse:collapse;font-size:13px;margin-top:16px}
+.paper th,.paper td{border-bottom:1px solid #ccc;padding:6px 8px;text-align:left;vertical-align:top;color:#111}
+.paper th{font-size:11.5px;text-transform:uppercase;letter-spacing:.04em;color:#444}
+.paper .sig{margin-top:40px;border-top:1px solid #111;width:260px;padding-top:4px;font-size:12px;color:#444}
+.pbar2{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:16px}
+.pbar2 span{flex:1;min-width:200px;color:var(--mut)}
+.pl{padding:8px 0;border-bottom:1px solid #ccc}.pl b{font-weight:600}.pl div{font-size:12.5px;color:#444}
+.kt{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:12px}
+.kt h2{font-size:18px}
+.mon{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--card)}
+.mon .dh{padding:8px;font-size:12px;font-weight:700;color:var(--mut);text-transform:uppercase;letter-spacing:.05em;border-bottom:1px solid var(--line);background:var(--soft)}
+.mon .dc{min-height:104px;padding:6px;border-right:1px solid var(--line);border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:3px;min-width:0}
+.mon .dc:nth-child(7n){border-right:0}
+.dc.out{background:var(--bg);color:var(--mut)}
+.dc .dn{font-size:12.5px;font-weight:600;width:24px;height:24px;display:grid;place-items:center;border-radius:50%}
+.dc.today .dn{background:var(--fg);color:var(--bg)}
+.ek{display:block;width:100%;font-size:12px;padding:2px 6px;border-radius:5px;border-left:3px solid var(--line2);background:var(--soft);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ek b{font-weight:700}
+.ek.gespraech{border-color:var(--ok);background:var(--oks)}
+.ek.frist{border-color:var(--warn);background:var(--warns)}
+.ek.nachfassen{border-color:var(--bl);background:var(--bls)}
+.more{font-size:12px;color:var(--mut);padding:0 6px}
+.leg{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+.wk{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px}
+.wd{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px;display:flex;flex-direction:column;gap:6px;min-height:240px;min-width:0}
+.wd.today{border:2px solid var(--fg)}
+.wd>b{font-size:13px}
+.we{display:flex;flex-direction:column;gap:4px;align-items:flex-start;width:100%;font-size:12.5px;padding:6px 8px;border-radius:6px;border-left:3px solid var(--line2);background:var(--soft)}
+.we.gespraech{border-color:var(--ok);background:var(--oks)}.we.frist{border-color:var(--warn);background:var(--warns)}.we.nachfassen{border-color:var(--bl);background:var(--bls)}
+.we b{font-weight:700}
+.agd{padding:8px 16px 2px;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--mut);font-weight:700;border-top:1px solid var(--line)}
+.agd:first-child{border-top:0}
+.ar{display:flex;flex-direction:column;gap:4px;align-items:flex-start;padding:8px 16px 12px;width:100%}
+.dl{display:grid;grid-template-columns:110px 1fr;gap:6px 12px;margin:12px 0}
+.dl dt{color:var(--mut)}.dl dd{margin:0}
+.phone .hs{order:3;flex:1 1 100%;margin-left:0}
+.phone .hs button{flex:1;text-align:center}
+.phone .kpis{grid-template-columns:1fr 1fr}
+.phone .two{grid-template-columns:1fr}
+.phone .fun{grid-template-columns:90px minmax(0,1fr) 74px;padding:6px 12px;font-size:12.5px}
+.phone .brow{grid-template-columns:minmax(0,1fr) 32px}
+.phone .brow .mb{grid-row:1;grid-column:2}
+.phone .col{margin-bottom:12px}
+.phone .paper{padding:16px}
+.phone .menu{width:min(280px,calc(100vw - 16px))}
+.phone .fbar{gap:8px}
+.phone .wd{min-height:0}
+.phone .mon .dc{min-height:70px}
+.app .grp button.on,.phone .grp button.on{background:var(--soft);color:var(--fg);box-shadow:inset 0 -2px 0 var(--fg)}
+.we{min-width:0;overflow:hidden;overflow-wrap:break-word;hyphens:auto;cursor:pointer}
+.dockd .page{padding:24px 16px 32px}
+.dockd .wk{gap:4px}
+.dockd .wd{padding:6px 4px}
+.dockd .we{padding:5px;font-size:12px}
+.dockd .we .link{display:none}
+.we .btn.sm{padding:0 6px;font-size:12px;max-width:100%}
+.we .link{font-size:12px}
+.pane.dock{position:static;flex:none;box-shadow:none;height:auto}
+.phone .brow>*{grid-column:1}
+.phone .brow>.mb{grid-column:2;grid-row:1}
+/* Neu in diesem Entwurf */
+.num.k{background:var(--soft)}
+.mrow{display:flex;flex-direction:column;gap:2px;padding:12px 16px;border-top:1px solid var(--line);width:100%}
+.mrow:first-child{border-top:0}.mrow:hover{background:var(--soft)}
+.mrow.sel{background:var(--soft);box-shadow:inset 3px 0 0 var(--fg)}
+.mrow .l1{display:flex;justify-content:space-between;gap:8px}.mrow .l1 b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mrow .l1 span{color:var(--mut);font-size:12.5px;white-space:nowrap}
+.mrow .l2{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mrow .l3{color:var(--mut);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mrow .l4{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:4px;font-size:12.5px;color:var(--mut)}
+.mbody{white-space:pre-line;margin:14px 0}
+.mhead h2{font-size:19px;line-height:1.3;margin:8px 0 2px}
+.mhead .mut{display:block}
+.ck{display:flex;gap:8px;align-items:flex-start;margin:12px 0 0;cursor:pointer}
+.ck input{margin-top:3px;width:16px;height:16px;accent-color:var(--fg)}
+.why .actions{margin-top:12px}
+.why select.in{margin-top:10px}
+.stackl{display:flex;flex-direction:column;gap:12px;max-width:760px}
+.mc{padding:16px 18px}
+.mc .l1{display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap}
+.mc .sub{font-weight:600;margin-top:6px}
+.mc .pv{color:var(--mut);margin-top:2px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.mc .mbody{border-left:3px solid var(--line2);padding-left:12px;margin:10px 0}
+.mc .actions{margin-top:12px}
+.dlg{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:660px;max-width:calc(100% - 32px);max-height:calc(100% - 40px);z-index:31;display:flex;flex-direction:column;background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:0 20px 50px var(--shadow)}
+.dlg.sm{width:460px;z-index:41}
+.scrim.top{z-index:40}
+.dlg .pb{overflow:auto}
+.errs{border:1px solid var(--err);background:var(--errs);border-radius:10px;padding:12px 14px;margin-bottom:16px}
+.errs b{color:var(--err);display:block;margin-bottom:4px}.errs ul{padding-left:18px;list-style:disc}.errs a{color:var(--fg);font-weight:600;text-decoration:underline;cursor:pointer}
+.att{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:2px 12px;align-items:center;border:1px solid var(--line2);border-radius:8px;padding:10px 12px;max-width:480px}
+.att.bad{border-color:var(--err)}
+.att>.ic{color:var(--mut)}.att .mut{font-size:13px}
+.crow{display:grid;grid-template-columns:130px minmax(0,1fr) auto;gap:4px 12px;align-items:center;padding:10px 16px;border-top:1px solid var(--line)}
+.crow:first-child{border-top:0}.crow .v{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.crow .v.wrap{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.stp{display:flex;gap:10px;align-items:center;margin:20px 0 8px}
+.stp:first-child{margin-top:0}
+.stp i{width:24px;height:24px;border-radius:50%;background:var(--soft);border:1px solid var(--line2);display:grid;place-items:center;font-style:normal;font-weight:700;font-size:12.5px;flex:none}
+.stp h4{font-size:15px}
+.done1{text-align:center;padding:12px 8px}
+.done1 .chk{width:44px;height:44px;margin:0 auto 12px}
+.done1 h2{font-size:20px;margin-bottom:6px}.done1 p{color:var(--mut);margin-bottom:4px}
+.done1 dl{display:inline-grid;grid-template-columns:auto auto;gap:6px 14px;text-align:left;margin:12px 0}
+.done1 dt{color:var(--mut)}.done1 dd{margin:0;font-weight:600}
+.ts{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.grow{display:grid;grid-template-columns:96px minmax(0,1.3fr) minmax(0,1fr) auto;gap:6px 16px;align-items:center;padding:14px 16px;border-top:1px solid var(--line)}
+.grow:first-child{border-top:0}
+.grow .gd b{display:block;font-size:15px}.grow .gd span{color:var(--mut);font-size:13px}
+.grow .gt b{font-weight:600;display:block}.grow .gt .mut{display:block;font-size:13px}
+.grow .gw{display:flex;flex-direction:column;gap:4px;align-items:flex-start;font-size:13px;color:var(--mut)}
+.grow .gv{display:flex;flex-direction:column;gap:6px;align-items:flex-end}
+.past{background:var(--bg)}
+.nlist li{padding:6px 0 6px 18px;position:relative}.nlist li:before{content:"";width:6px;height:6px;border-radius:50%;background:var(--mut);position:absolute;left:4px;top:13px}
+.spk h3{font-size:15px;margin:0 0 6px}
+.spk .sec2{padding:14px 0;border-top:1px solid var(--line)}
+.spk .sec2:first-of-type{border-top:0}
+.spk .k{color:var(--mut);font-size:12.5px;margin-top:4px}
+.spk .big{font-size:16px;line-height:1.5}
+.spk .ex{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.3fr);gap:6px 14px}
+.spk .ex .a{font-weight:600}.spk .ex .b{color:var(--fg)}
+.spk .ex>div:nth-child(4n+1),.spk .ex>div:nth-child(4n+2){}
+.spk .src a{color:var(--fg);text-decoration:underline;text-underline-offset:3px;font-weight:600;font-size:12.5px;cursor:pointer;margin-right:10px}
+.head2{padding-bottom:12px}
+.head2 h2{font-size:18px;line-height:1.3}
+.head2 .mut{display:block}
+.head2 .meta{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:6px;font-size:13.5px}
+.spk textarea.in{max-width:none;height:120px}
+.saved{color:var(--ok);font-size:12.5px;font-weight:600}
+.qrbox{display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap;border:1px solid var(--line2);border-radius:10px;padding:14px;margin-bottom:12px}
+.qrbox svg{width:132px;height:132px;flex:none;border:1px solid var(--line)}
+.qrbox>div{flex:1;min-width:160px}
+.qrbox.off svg{opacity:.25}
+.win{width:100%;max-width:960px;height:880px;margin:0 auto;border:1px solid var(--line2);border-radius:12px;overflow:hidden;display:flex;flex-direction:column;background:var(--bg);box-shadow:0 8px 30px var(--shadow)}
+.wt{display:flex;gap:6px;align-items:center;padding:10px 14px;background:var(--card);border-bottom:1px solid var(--line)}
+.wt i{width:11px;height:11px;border-radius:50%;background:var(--line2)}
+.wt b{flex:1;text-align:center;font-size:13px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wb{flex:1;overflow:auto}
+.wb .in-w{max-width:760px;margin:0 auto;padding:20px 24px 40px}
+.fbtn{margin-top:16px}
+.dback{display:none}
+.phone .dlg{left:0;right:0;top:44px;bottom:0;transform:none;width:auto;max-width:none;max-height:none;border-radius:16px 16px 0 0}
+.phone .dlg.sm{top:auto;bottom:0;border-radius:16px 16px 0 0}
+.phone .grow{grid-template-columns:1fr;gap:4px}
+.phone .grow .gv{flex-direction:row;align-items:center;justify-content:space-between;margin-top:6px}
+.phone .crow{grid-template-columns:1fr auto}.phone .crow .k0{grid-column:1/3}
+.phone .spk .ex{grid-template-columns:1fr}
+.phone .mhead h2{font-size:17px}
+.phone .split{grid-template-columns:minmax(0,1fr)}
+.split>*{min-width:0}
+.phone .actions .btn{flex:1}
+.phone .dfull .page{padding:0 16px 24px}
+.phone .hs{order:3;flex:1 1 100%;margin-left:0}.phone .hs button{flex:1;text-align:center}
+.phone .head .btn.sec{order:3;flex:1 1 100%}
+.dockd .pane.dock{width:460px}
+.dockd .page{padding:20px 16px 32px}
+.dockd .tabs button{padding:8px 8px}
+
+.main.mm{display:flex;flex-direction:column;overflow:hidden}
+.mm .mh0{padding:24px 32px 16px;flex:none}.mm .mh0 .head{margin:0}
+.mail{flex:1;min-height:0;display:grid;grid-template-columns:420px minmax(0,1fr);border-top:1px solid var(--line);background:var(--card)}
+.mcol{display:flex;flex-direction:column;min-height:0;min-width:0}.mcol.l{border-right:1px solid var(--line)}
+.mtb{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:8px 12px;min-height:52px;border-bottom:1px solid var(--line);background:var(--bg);flex-wrap:wrap}
+.mtb .fc{padding:3px 10px}.mtb .fc.on{padding:2px 9px}.cnt{font-size:12.5px;white-space:nowrap}
+.ts0{display:flex;gap:8px;flex-wrap:wrap}
+.mscroll{flex:1;min-height:0;overflow:auto}
+.mw{position:relative}.menu.pop{position:absolute;right:0;top:36px;left:auto;width:230px}
+.mrow.sel{background:var(--line);box-shadow:inset 3px 0 0 var(--fg)}
+.mrow.unread .l1 b,.mrow.unread .l2{font-weight:800}
+.mrow .l4 .stt{font-size:11.5px;padding:1px 8px}
+.etk{display:inline-flex;align-items:center;gap:4px;border:1px solid var(--line2);background:var(--soft);color:var(--fg);border-radius:6px;padding:1px 8px;font-size:12.5px;font-weight:600;max-width:100%}
+.etk.dash{border-style:dashed;background:none;color:var(--mut);font-weight:500}
+.etkx{font-size:16px;line-height:1;color:var(--mut);padding:0 2px}.etkx:hover{color:var(--fg)}
+.rd{padding:20px 28px 32px;max-width:900px}.rh{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.rh h2{font-size:21px;line-height:1.3}
+.phone .rd{padding:16px}.phone .mtb{padding:8px 12px}
+.phone .dfull{padding-top:34px}
+.phone .l4{margin-top:4px}
+.pkbar{position:relative;justify-content:flex-start;min-height:44px;background:var(--card)}
+.pkpop{position:absolute;left:12px;top:42px;width:380px;max-width:calc(100% - 24px);max-height:380px;overflow:auto;z-index:20;background:var(--card);border:1px solid var(--line2);border-radius:10px;box-shadow:0 10px 30px var(--shadow);padding:10px}
+.pkl{margin-top:8px;display:flex;flex-direction:column}
+.pki{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:8px 10px;border-radius:6px;width:100%}
+.pki:hover{background:var(--soft)}.pki.on{background:var(--line);box-shadow:inset 3px 0 0 var(--fg)}
+.pksheet .pb{max-height:60vh}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="i-home" viewBox="0 0 24 24"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/></symbol>
+<symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></symbol>
+<symbol id="i-file" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M16 13H8M16 17H8"/></symbol>
+<symbol id="i-user" viewBox="0 0 24 24"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></symbol>
+<symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></symbol>
+<symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/></symbol>
+<symbol id="i-bld" viewBox="0 0 24 24"><path d="M4 21V5l8-2v18M12 9h8v12M7 9h2M7 13h2M3 21h18"/></symbol>
+<symbol id="i-prof" viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></symbol>
+<symbol id="i-back" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></symbol>
+<symbol id="i-chk" viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></symbol>
+<symbol id="i-ext" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></symbol>
+<symbol id="i-cal" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></symbol>
+<symbol id="i-mail" viewBox="0 0 24 24"><path d="M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"/><path d="M22 6l-10 7L2 6"/></symbol>
+<symbol id="i-send" viewBox="0 0 24 24"><path d="M3 11l18-8-8 18-2-8z"/></symbol>
+<symbol id="i-redo" viewBox="0 0 24 24"><path d="M4 12a8 8 0 0114-5l2 2M20 4v5h-5M20 12a8 8 0 01-14 5l-2-2M4 20v-5h5"/></symbol>
+<symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+<symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4zM8 9h8M8 12h5"/></symbol>
+<symbol id="i-proben" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M9 9v11"/></symbol>
+<symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 20V4M4 20h16M8 16v-5M13 16V7M18 16v-8"/></symbol>
+<symbol id="i-down" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+<symbol id="i-right" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol>
+</defs></svg>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></symbol>
+<symbol id="i-dl" viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></symbol>
+<symbol id="i-phone" viewBox="0 0 24 24"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></symbol>
+<symbol id="i-win" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/></symbol>
+<symbol id="i-pip" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><rect x="12" y="12" width="7" height="5" rx="1"/></symbol>
+<symbol id="i-pdf" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></symbol>
+</defs></svg>
+<header class="bar0"><div class="b0"><b>Entwurf: Postfach · Senden · Gespräche</b>
+<div class="grp" role="group" aria-label="Seite" data-g="page"></div>
+<div class="grp" role="group" aria-label="Richtung" data-g="dir"></div>
+<div class="grp" role="group" aria-label="Zustand" data-g="st"></div>
+<div class="grp" role="group" aria-label="Form des Spickzettels" data-g="form"></div>
+<div class="grp" role="group" aria-label="Ansicht" data-g="dev"></div>
+<div class="grp" role="group" aria-label="Thema" data-g="th"></div>
+</div></header>
+<div class="cap" id="cap"></div>
+<div class="stage"><div id="frame"></div></div>
+
+<script>
+const ic = (n, c = '') => `<svg class="ic ${c}" aria-hidden="true"><use href="#i-${n}"/></svg>`;
+const TODAY = '2026-12-21';
+const S = { pf: 'open', pb: null, pbo: false, pq: '', menu0: false, page: 'post', dir: 'A', st: 'full', dev: 'desk', th: 'light', form: 'seite', mid: 1, exp: {}, more: false, toast: '', pan: null,
+  way: 'mail', dl: null, tried: 0, f: null, cp: {}, cm: 'datei', past: false, tool: null, locked: false, note: 'Frage nach dem Team nicht vergessen. Frau Roth hat zuletzt die Lübecker Halle erwähnt.', saved: '' };
+
+/* ---------- Beispieldaten (alles erfunden) ---------- */
+const BW = { 1: ['Nordlicht Logistik GmbH', 'Disponent Transportlogistik'], 2: ['Elbtal Software GmbH', 'Projektleiter Logistik-IT'], 3: ['Kranich Medien Verlag', 'Projektmanager Digital'], 4: ['Möller Logistik AG', 'Key Account Manager Kontraktlogistik'], 5: ['Sonnenhof Transporte KG', 'Teamleiter Lager & Versand'], 7: ['Brandt & Söhne Spedition', 'Supply-Chain-Manager'], 11: ['Hanseatische Kühllogistik AG', 'Key Account Manager Kühlkette'], 12: ['Kranich Frachtkontor GmbH', 'Disponent Stückgut'], 13: ['Rheinkai Umschlag GmbH', 'Fahrer / Disponent Teilzeit'] };
+const KD = { inv: ['Einladung', 'ok'], conf: ['Eingangsbestätigung', ''], abs: ['Absage', ''], q: ['Rückfrage', 'w'], oth: ['Sonstiges', ''] };
+const mails = () => [
+  { id: 1, n: 'Jana Roth', a: 'jana.roth@moeller-logistik.example', s: 'Einladung zum Telefonat am 22.12.', d: 'heute, 08:41', k: 'inv', sug: 4, why: 'Absender, Firma und Stelle passen zu deiner Bewerbung.', fol: 'Termin übernehmen', fh: 'Telefonat · Di 22.12.2026, 16:30 Uhr', fd: 'Der Termin steht im Kalender.', f: true,
+    b: 'Guten Tag Frau Brandt,\n\nvielen Dank für Ihre Bewerbung als Key Account Manager Kontraktlogistik. Wir würden Sie gern am Dienstag, 22.12., um 16:30 Uhr telefonisch kennenlernen. Passt Ihnen der Termin?\n\nViele Grüße\nJana Roth' },
+  { id: 2, n: 'Personalabteilung Nordlicht', a: 'karriere@nordlicht-logistik.example', s: 'Eingangsbestätigung Ihrer Bewerbung', d: 'gestern, 14:03', k: 'conf', sug: 1, why: 'Die Mail nennt die Stelle „Disponent Transportlogistik“.',
+    b: 'Guten Tag Frau Brandt,\n\nwir haben Ihre Bewerbung erhalten und melden uns innerhalb von zwei Wochen bei Ihnen.\n\nFreundliche Grüße\nIhr Nordlicht-Team' },
+  { id: 3, n: 'Kai Sonnenhof', a: 'personal@sonnenhof-transporte.example', s: 'Rückfrage: Haben Sie noch ein Zeugnis?', d: 'Sa 19.12.', k: 'q', sug: 5, why: 'Antwort auf deine Bewerbung vom 02.12.', fol: 'Antwort vorbereiten', fh: 'Jobinator legt einen Entwurf an. Gesendet wird nichts ohne dich.', fd: 'Der Entwurf liegt bei den Mails der Bewerbung.', f: false,
+    b: 'Guten Tag Frau Brandt,\n\nIhre Unterlagen sind vollständig bis auf das Zeugnis Ihrer letzten Stelle. Können Sie es bis Mittwoch nachreichen?\n\nBeste Grüße\nKai Sonnenhof' },
+  { id: 4, n: 'Rheinkai Umschlag', a: 'bewerbung@rheinkai-umschlag.example', s: 'Ihre Bewerbung bei Rheinkai Umschlag GmbH', d: 'heute, 07:12', k: 'abs', sug: 13, why: 'Die Mail nennt „Fahrer / Disponent Teilzeit“.', fol: 'Grund festhalten', fh: 'Du kannst eintragen, warum es nicht geklappt hat.', fd: 'Bei der Bewerbung steht jetzt ein Notizfeld für den Grund.', f: true,
+    b: 'Guten Tag Frau Brandt,\n\nleider haben wir uns für eine andere Bewerbung entschieden. Wir wünschen Ihnen für Ihren weiteren Weg alles Gute.\n\nMit freundlichen Grüßen\nRheinkai Umschlag GmbH' },
+  { id: 5, n: 'Stellenmarkt Nord', a: 'newsletter@stellenmarkt-nord.example', s: 'Neue Stellen für dich: 12 Treffer', d: 'Fr 18.12.', k: 'oth', sug: null,
+    b: 'Hallo Kaya,\n\n12 neue Stellen passen zu deiner Suche. Jetzt ansehen!' },
+  { id: 6, n: 'Kranich Medien Verlag', a: 'jobs@kranich-medien.example', s: 'Wir haben Ihre Unterlagen erhalten', d: 'Mi 16.12.', k: 'conf', sug: 3, why: 'Absender passt zu deiner Bewerbung beim Kranich Medien Verlag.',
+    b: 'Guten Tag Frau Brandt,\n\nvielen Dank für Ihr Interesse. Wir prüfen Ihre Unterlagen und melden uns.\n\nHerzliche Grüße\nKranich Medien Verlag' }
+];
+const fresh = () => { const L = mails(); L.forEach((m) => { m.sel = m.sug; m.unread = [1, 4, 5].includes(m.id); m.ago = { 1: 'vor 34 Minuten', 2: 'vor 1 Tag', 3: 'vor 2 Tagen', 4: 'vor 2 Stunden', 5: 'vor 3 Tagen', 6: 'vor 5 Tagen' }[m.id]; }); return L; };
+const KB = { conf: 'wir haben Ihre Bewerbung erhalten und melden uns bald bei Ihnen.', inv: 'wir laden Sie gern zu einem Gespräch ein. Den Termin finden Sie in der Einladung.', q: 'wir haben noch eine kurze Rückfrage zu Ihren Unterlagen.', oth: 'anbei die besprochenen Unterlagen.' };
+const archs = () => [[4, 'Jana Roth', 'jana.roth@moeller-logistik.example', 'Danke für Ihre Unterlagen', 'Fr 11.12.', 'conf'], [4, 'Jana Roth', 'jana.roth@moeller-logistik.example', 'Kurze Rückfrage zum Eintrittstermin', 'Mo 14.12.', 'q'], [2, 'Personal Elbtal', 'personal@elbtal-software.example', 'Wir haben Ihre Anfrage erhalten', 'Do 10.12.', 'conf'], [2, 'Mara Lindner', 'personal@elbtal-software.example', 'Rückfrage zu Ihrem Profil', 'Fr 11.12.', 'q'], [5, 'Kai Sonnenhof', 'personal@sonnenhof-transporte.example', 'Eingangsbestätigung', 'Mi 02.12.', 'conf'], [5, 'Kai Sonnenhof', 'personal@sonnenhof-transporte.example', 'Bitte nennen Sie Ihren Gehaltswunsch', 'Mo 07.12.', 'q'], [7, 'Dirk Aalbers', 'personal@brandt-spedition.example', 'Ihre Bewerbung ist eingegangen', 'Fr 11.12.', 'conf'], [11, 'Lena Voss', 'lena.voss@hanseatische-kuehl.example', 'Einladung zum Erstgespräch', 'Fr 11.12.', 'inv'], [11, 'Lena Voss', 'lena.voss@hanseatische-kuehl.example', 'Terminbestätigung 17.12., 14:00', 'Mo 14.12.', 'inv'], [11, 'Lena Voss', 'lena.voss@hanseatische-kuehl.example', 'Unterlagen zum Angebot', 'Do 17.12.', 'oth'], [12, 'Uwe Kranich', 'u.kranich@kranich-frachtkontor.example', 'Zusage und Vertrag', 'Mo 21.09.', 'oth'], [12, 'Uwe Kranich', 'u.kranich@kranich-frachtkontor.example', 'Einladung zum Gespräch am 15.09.', 'Mo 07.09.', 'inv'], [13, 'Rheinkai Umschlag', 'bewerbung@rheinkai-umschlag.example', 'Eingangsbestätigung', 'Di 03.11.', 'conf'], [13, 'Rheinkai Umschlag', 'bewerbung@rheinkai-umschlag.example', 'Einladung zum Telefonat', 'Mo 09.11.', 'inv'], [3, 'Kranich Medien Verlag', 'jobs@kranich-medien.example', 'Eingangsbestätigung der zweiten Stelle', 'Mo 14.12.', 'conf'], [1, 'Personalabteilung Nordlicht', 'karriere@nordlicht-logistik.example', 'Einladung zum Videogespräch', 'Do 17.12.', 'inv'], [1, 'Personalabteilung Nordlicht', 'karriere@nordlicht-logistik.example', 'Link zum Videogespräch am 22.12.', 'Fr 18.12.', 'inv']].map(([bw, n, a, sj, d, k], i) => ({ id: 101 + i, arch: true, bw, n, a, s: sj, d, k, sug: null, sel: bw, b: `Guten Tag Frau Brandt,\n\n${KB[k]}\n\nViele Grüße\n${n}` }));
+let MAILS = fresh(), ARCH = archs();
+const TALK = [
+  { d: '2026-12-22', t: '10:00', b: 1, art: 'Video', o: 'Video-Link in der Einladung', w: 'Jana Roth, Personalleitung', ok: 1 },
+  { d: '2026-12-22', t: '16:30', b: 4, art: 'Telefon', o: 'Frau Roth ruft dich an', w: 'Jana Roth, Key Account', ok: 0 },
+  { d: '2027-01-07', t: '10:00', b: 7, art: 'Vor Ort', o: 'Hafenstraße 12, 20457 Hamburg', w: 'Dirk Aalbers, Leitung Supply Chain', ok: 0 }
+];
+const PAST = [
+  { d: '2026-12-17', t: '14:00', b: 11, art: 'Telefon', o: 'Telefon', w: 'Lena Voss, Vertriebsleitung', danke: 'Guten Tag Frau Voss,\n\nvielen Dank für das nette Gespräch am Donnerstag. Ich freue mich auf die nächsten Schritte.\n\nViele Grüße\nKaya Brandt' },
+  { d: '2026-09-15', t: '09:30', b: 12, art: 'Vor Ort', o: 'Frachthof 3, Hamburg', w: 'Uwe Kranich, Disposition', danke: 'Guten Tag Herr Kranich,\n\nvielen Dank für das Gespräch. Ich freue mich auf Ihre Rückmeldung.\n\nViele Grüße\nKaya Brandt' }
+];
+const TXT = 'Guten Tag Frau Lindner,\n\nmit großem Interesse habe ich Ihre Anzeige als Projektleiter Logistik-IT gelesen. Seit acht Jahren plane ich Touren und Abläufe in der Logistik und habe zuletzt die Einführung eines neuen Dispositionssystems geleitet. Das möchte ich bei Elbtal Software einbringen.\n\nMeine Unterlagen finden Sie im Anhang. Über ein Gespräch freue ich mich.\n\nViele Grüße\nKaya Brandt';
+const MAPPE = ['Bewerbungsmappe-Kaya-Brandt-Elbtal.pdf', '1,4 MB · 6 Seiten'];
+const WT = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
+function resetSend() { S.f = { to: S.st === 'err' ? '' : 'personal@elbtal-software.example', subj: 'Bewerbung als Projektleiter Logistik-IT – Kaya Brandt', text: TXT, fu: '2026-12-28' }; S.tried = 0; S.cp = {}; S.way = 'mail'; S.dl = 'form'; }
+resetSend();
+
+/* ---------- Bausteine ---------- */
+const ph = () => S.dev === 'phone';
+const live = () => MAILS.filter((m) => !m.done);
+const byId = (id) => MAILS.find((m) => m.id === id) || ARCH.find((m) => m.id === id);
+const fid = (m) => (m.arch ? m.bw : m.done && m.sel ? m.sel : null);
+const asg = () => MAILS.filter((m) => m.done && m.sel && !m.hid).concat(ARCH);
+const lst = () => (S.pb ? asg().filter((m) => fid(m) === S.pb) : S.pf === 'all' ? MAILS.filter((m) => !m.hid).concat(ARCH) : live());
+const pickList = () => { const q = S.pq.toLowerCase(), cnt = (id) => asg().filter((m) => fid(m) === id).length; const it = Object.entries(BW).filter(([, [f, t]]) => (f + ' ' + t).toLowerCase().includes(q)); return `<button class="pki ${!S.pb ? 'on' : ''}" data-a="pbs" data-v=""><b>Alle Bewerbungen</b></button>` + (it.map(([k, [f, t]]) => `<button class="pki ${S.pb === +k ? 'on' : ''}" data-a="pbs" data-v="${k}"><span><b>${f}</b> <span class="mut">· ${t}</span></span><span class="mut">${cnt(+k)}</span></button>`).join('') || '<p class="colempty" style="padding:12px">Nichts gefunden.</p>'); };
+const pickBox = () => `<div class="pks"><label class="hint" for="pq" style="display:block;margin-bottom:4px">Bewerbung suchen</label><input class="in" id="pq" data-pq type="search" placeholder="Firma oder Stelle" value="${esc(S.pq)}" style="max-width:none"><div id="pklist" class="pkl">${pickList()}</div></div>`;
+const pickBar = () => `<div class="mtb pkbar"><button class="btn sm" data-a="pbo" aria-haspopup="listbox" aria-expanded="${S.pbo}">Bewerbung: ${S.pb ? 'eine' : 'alle'} ${ic('down', 's')}</button>${S.pb ? `<span class="etk">${BW[S.pb][0]}<button class="etkx" data-a="pbs" data-v="" aria-label="Filter entfernen">×</button></span>` : ''}${S.pbo && !ph() ? `<div class="pkpop" role="listbox">${pickBox()}</div>` : ''}</div>`;
+const pickSheet = () => `<div class="scrim" data-a="close"></div><aside class="pane sheet pksheet" style="top:auto;max-height:80%" role="dialog" aria-label="Bewerbung wählen"><div class="ph"><div><b>Bewerbung wählen</b></div><button class="x" data-a="close" aria-label="Schließen">×</button></div><div class="pb">${pickBox()}</div></aside>`;
+const firma = (m) => (m.arch ? BW[m.bw][0] : m.done && m.sel ? BW[m.sel][0] : null);
+const sd = (d) => (d.startsWith('heute') ? d.slice(7) : d.startsWith('gestern') ? 'gestern' : d);
+const prev = (m) => m.b.split('\n').filter(Boolean)[1] || '';
+const etk = (m, x) => { const f = firma(m); return f ? `<span class="etk">${f}${x ? `<button class="etkx" data-a="unassign" data-v="${m.id}" aria-label="Von der Bewerbung lösen">×</button>` : ''}</span>` : m.sug ? `<span class="etk dash">wohl: ${BW[m.sug][0]}?</span>` : ''; };
+const fdy = (iso) => `${iso.slice(8)}.${iso.slice(5, 7)}.${iso.slice(0, 4)}`;
+const wd = (iso) => WT[new Date(iso + 'T12:00:00').getDay()];
+const stt = (c, w) => `<span class="stt ${c}"><i></i>${w}</span>`;
+const pri = (a, v, t) => `<button class="btn pri" data-a="${a}" data-v="${v}">${t}</button>`;
+const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+const stateBox = (kind, h, p, btn, a, v) => `<div class="card ${kind === 'err' ? 'errc' : 'empty'}" ${kind === 'err' ? 'role="alert"' : ''}><h2>${h}</h2><p>${p}</p><button class="btn" data-a="${a}" data-v="${v || ''}">${btn}</button></div>`;
+const head = (title, sub, main, extra) => `<div class="head"><div class="h"><h1>${title}</h1>${sub ? `<p>${sub}</p>` : ''}</div>${extra || ''}${main}</div>`;
+const field = (id, label, ctl, hint, opt, err) => `<div class="field"><label for="${id}">${label}${opt ? ' <span class="opt">(freiwillig)</span>' : ''}</label>${hint ? `<div class="hint">${hint}</div>` : ''}${ctl}${err ? `<div class="err" id="${id}-e">${err}</div>` : ''}</div>`;
+const inp = (id, v, bad, type = 'text') => `<input class="in ${bad ? 'bad' : ''}" id="${id}" data-f="${id}" type="${type}" value="${esc(v)}" ${bad ? `aria-invalid="true" aria-describedby="${id}-e"` : ''}>`;
+
+/* ---------- Seite 1: Postfach ---------- */
+const bwOpts = (sel) => `<option value="">Bewerbung wählen</option>${Object.entries(BW).map(([k, [f, t]]) => `<option value="${k}" ${+sel === +k ? 'selected' : ''}>${f} · ${t}</option>`).join('')}`;
+function assign(m, long) {
+  const nm = m.sel ? BW[m.sel][0] : '', show = !m.sug || m.other;
+  const lab = long ? (m.sel ? `Zuordnen zu ${nm}` : 'Zuordnen') : 'Zuordnen';
+  return `<div class="why">${m.sug ? `<b>Gehört wohl zu ${BW[m.sug][0]}</b><span class="mut">${m.why}</span>` : `<b>Keine passende Bewerbung gefunden</b><span class="mut">Das sieht nicht nach einer Antwort einer Firma aus. Wähl eine Bewerbung oder blende die Mail aus.</span>`}
+  ${show ? `<select class="in" data-m="${m.id}" aria-label="Bewerbung wählen">${bwOpts(m.sel)}</select>` : ''}
+  ${m.fol ? `<label class="ck"><input type="checkbox" data-mf="${m.id}" ${m.f ? 'checked' : ''}><span><b>${m.fol}</b> <span class="mut">· ${m.fh}</span></span></label>` : ''}
+  <div class="actions"><button class="btn strong" data-a="zu" data-v="${m.id}">${lab}</button>${m.sug && !m.other ? `<button class="link" data-a="other" data-v="${m.id}">Andere Bewerbung wählen</button>` : ''}${!m.sug ? `<button class="link" data-a="hide" data-v="${m.id}">Ausblenden</button>` : ''}</div>
+  ${m.err ? '<div class="err" role="alert">Wähl zuerst eine Bewerbung aus.</div>' : ''}</div>`;
+}
+const kind = (m) => stt(KD[m.k][1], KD[m.k][0]);
+const mrow = (m) => `<button class="mrow ${m.id === S.mid ? 'sel' : ''} ${m.unread ? 'unread' : ''}" data-a="sel" data-v="${m.id}" aria-current="${m.id === S.mid}"><div class="l1"><b>${m.n}</b><span>${sd(m.d)}</span></div><div class="l2">${m.s}</div><div class="l3">${prev(m)}</div><div class="l4">${etk(m)}${kind(m)}</div></button>`;
+const boxA = (m) => {
+  const f = firma(m), show = m.other || (!f && !m.sug);
+  if (f && !show) return '';
+  return `<div class="why" style="margin:14px 0">${f ? '<b>Andere Bewerbung wählen</b>' : m.sug ? `<b>Gehört wohl zu ${BW[m.sug][0]}</b><span class="mut">${m.why}</span>` : '<b>Keine passende Bewerbung gefunden</b><span class="mut">Wähl eine Bewerbung oder blende die Mail aus.</span>'}
+  ${show ? `<select class="in" data-m="${m.id}" aria-label="Bewerbung wählen">${bwOpts(m.arch ? m.bw : m.sel)}</select>` : ''}
+  ${!f && m.fol ? `<label class="ck"><input type="checkbox" data-mf="${m.id}" ${m.f ? 'checked' : ''}><span><b>${m.fol}</b> <span class="mut">· ${m.fh}</span></span></label>` : ''}
+  ${m.err ? '<div class="err" role="alert">Wähl zuerst eine Bewerbung aus.</div>' : ''}</div>`;
+};
+const readPane = (m) => `<div class="rd"><div class="rh"><h2>${m.s}</h2>${etk(m, true)}</div><div style="margin-top:8px">${kind(m)}</div><div style="margin-top:8px">${m.n} <span class="mut">&lt;${m.a}&gt;</span></div><div class="mut">${m.d} · ${m.ago || 'vor mehr als einer Woche'}</div>${boxA(m)}<div class="mbody">${esc(m.b)}</div></div>`;
+const acts = (m) => `<div class="mtb"><div class="ts0">${firma(m) ? '' : '<button class="btn sm strong" data-a="zu" data-v="' + m.id + '">Zuordnen</button>'}<button class="btn sm" data-a="other" data-v="${m.id}" aria-pressed="${!!m.other}">Andere Bewerbung</button><button class="btn sm" data-a="toast" data-v="Antworten öffnet einen Entwurf (nicht Teil dieses Entwurfs). Gesendet wird nichts ohne dich.">Antworten</button></div><div class="mw"><button class="btn sm" data-a="menu0" aria-haspopup="menu" aria-expanded="${S.menu0}" aria-label="Mehr zu dieser Mail">${ic('more', 's')}</button>${S.menu0 ? `<div class="menu pop" role="menu"><button role="menuitem" data-a="toast" data-v="Mail-Datei geladen (nur im Entwurf).">${ic('dl', 's')}Mail-Datei herunterladen</button><button role="menuitem" data-a="toast" data-v="Gelöscht (nur im Entwurf).">Löschen</button></div>` : ''}</div></div>`;
+const filt = () => `<div class="fchips" role="group" aria-label="Filter">${[['open', 'Nicht zugeordnet', live().length], ['all', 'Alle', MAILS.filter((m) => !m.hid).length + ARCH.length]].map(([k, l, n]) => `<button class="fc ${S.pf === k ? 'on' : ''}" data-a="pf" data-v="${k}" aria-pressed="${S.pf === k}">${l}<span class="n">${n}</span></button>`).join('')}</div>`;
+function postA(h) {
+  const L = lst(), n = L.length; if (!L.find((x) => x.id === S.mid)) S.mid = L[0]?.id;
+  const m = L.find((x) => x.id === S.mid);
+  return `<main class="main mm"><div class="mh0">${h}</div><div class="mail"><section class="mcol l" aria-label="Mails"><div class="mtb">${filt()}<span class="mut cnt">${n ? `1–${n} von ${n}` : '0 von 0'}</span></div>${pickBar()}<div class="mscroll" role="list">${L.map(mrow).join('') || `<p class="colempty" style="padding:16px">${S.pb ? 'Zu dieser Bewerbung liegt noch keine Mail.' : 'Alles zugeordnet.'}</p>`}</div></section><section class="mcol" aria-label="Lesebereich">${m ? acts(m) + `<div class="mscroll">${readPane(m)}</div>` : '<div class="mtb"></div><div class="mscroll"><p class="colempty" style="padding:24px">Keine Mail ausgewählt.</p></div>'}</section></div></main>`;
+}
+function cardB(m) {
+  const open = S.exp[m.id];
+  return `<article class="card mc"><div class="l1"><b>${m.n}</b><span class="mut">${m.d}</span></div><div class="sub">${m.s}</div>
+  ${open ? `<div class="mbody">${esc(m.b)}</div>` : `<div class="pv">${esc(m.b.split('\n').filter(Boolean)[1] || '')}</div>`}
+  <div class="l1" style="margin-top:8px">${kind(m)}<button class="link" data-a="lesen" data-v="${m.id}" aria-expanded="${!!open}">${open ? 'Zuklappen' : 'Lesen'}</button></div>${assign(m, true).replace('class="why"', 'class="why" style="margin-top:12px"')}</article>`;
+}
+function post() {
+  const L = live(), main = pri('abruf', '', 'Mails abrufen'), more = `<button class="btn" data-a="open" data-v="file">${ic('file', 's')}Mail-Datei hinzufügen</button>`;
+  const sub = S.dir === 'B' ? 'Mails, die noch zu keiner Bewerbung gehören' : S.pb ? 'Mails zu ' + BW[S.pb][0] : S.pf === 'all' ? 'Alle Mails zu deinen Bewerbungen' : 'Mails, die noch zu keiner Bewerbung gehören';
+  const h = head('Postfach', sub + '. Zuletzt abgerufen: heute, 08:50.', main, ph() ? '' : more);
+  if (S.st === 'err') return h + `<div class="card errc" role="alert"><h2>Abruf fehlgeschlagen: Passwort abgelehnt</h2><p>Dein Mailserver hat das Passwort nicht angenommen. Deine bisherigen Mails sind sicher. Prüf das App-Passwort unter Einstellungen → Mailkonten und ruf dann noch einmal ab.</p><div class="actions" style="margin:0"><button class="btn strong" data-a="toast" data-v="Öffnet Einstellungen → Mailkonten (nicht Teil dieses Entwurfs).">Einstellungen → Mailkonten öffnen</button><button class="btn" data-a="retry">Nochmal versuchen</button></div><details style="margin-top:14px"><summary class="link" style="display:inline">Für Fortgeschrittene</summary><p class="mut" style="margin:8px 0 0">Antwort des Servers: Anmeldung abgelehnt (Code 535) · Server mail.kaya-brandt.example, Port 993.</p></details></div>` + (ph() ? `<div style="margin-top:12px">${more}</div>` : '');
+  if (S.st === 'nokonto') return h + `<div class="card empty"><h2>Mailkonto verbinden</h2><p>Verbinde deine Bewerbungs-Adresse, dann holt Jobinator die Antworten der Firmen ab und legt sie zu deinen Bewerbungen. Du gibst nur Adresse und App-Passwort an. Ohne Konto geht es auch von Hand: mit „Mail-Datei hinzufügen“.</p><button class="btn" data-a="toast" data-v="Öffnet Einstellungen → Mailkonten (nicht Teil dieses Entwurfs).">Mailkonto verbinden</button></div>` + (ph() ? `<div style="margin-top:12px">${more}</div>` : '');
+  if (S.st === 'empty' || (!L.length && S.dir === 'B')) return h + stateBox('empty', 'Alles zugeordnet', 'Alle abgerufenen Mails liegen bei ihren Bewerbungen. Neue holst du mit „Mails abrufen“.', 'Zu den Bewerbungen', 'toast', 'Öffnet die Bewerbungen (fertiger Entwurf, nicht Teil dieser Seite).') + (ph() ? `<div style="margin-top:12px">${more}</div>` : '');
+  const mobile = ph() ? `<div style="margin-bottom:12px">${more}</div>` : '';
+  if (S.dir === 'B') return h + mobile + `<div class="stackl">${L.map(cardB).join('')}</div>`;
+  if (!ph()) return { postA: 1, h };
+  return h + mobile + `<div class="card" style="margin-bottom:12px"><div class="mtb" style="border-radius:10px 10px 0 0">${filt()}</div>${pickBar()}</div>` + `<div class="card" role="list">${lst().map(mrow).join('') || `<p class="colempty" style="padding:16px">${S.pb ? 'Zu dieser Bewerbung liegt noch keine Mail.' : 'Alles zugeordnet.'}</p>`}</div>`;
+}
+const phoneDetail = () => {
+  if (!ph() || S.page !== 'post' || S.dir !== 'A' || !S.mopen || S.st !== 'full') return '';
+  const m = byId(S.mid); if (!m) return '';
+  return `<div class="dfull"><button class="dback" data-a="mback">${ic('back', 's')}Postfach</button>${acts(m)}${readPane(m)}</div>`;
+};
+
+/* ---------- Bewerbung dahinter (freigegebene Reiter, nur als Rahmen) ---------- */
+function bewPage(b, tab, main, content, sub) {
+  const tabs = [['ueb', 'Übersicht'], ['unt', 'Unterlagen'], ['mail', 'Mails', '2'], ['ter', 'Termine', '1'], ['not', 'Notizen']];
+  return `<div class="head"><div class="h"><button class="link" data-a="toast" data-v="Zurück zur Liste (fertiger Entwurf, nicht Teil dieser Seite).">‹ Bewerbungen</button><h1>${BW[b][1]} · ${BW[b][0]}</h1><p>${sub}</p></div>${main}</div>
+  <div class="tabs" role="tablist">${tabs.map(([k, l, n]) => `<button role="tab" aria-selected="${k === tab}" class="${k === tab ? 'on' : ''}" data-a="toast" data-v="Dieser Reiter ist schon freigegeben (nicht Teil dieser Seite).">${l}${n ? `<span class="num">${n}</span>` : ''}</button>`).join('')}</div>${content}`;
+}
+function unterlagen() {
+  const ok = S.st !== 'err', sent = S.sent;
+  const r = (i, t, m, st, btn) => `<div class="row" style="grid-template-columns:auto minmax(0,1fr) auto auto">${ic(i)}<div class="t"><b>${t}</b><span class="mut">${m}</span></div>${st}${btn}</div>`;
+  return `<div class="card">${r('file', 'Anschreiben', 'Kurzfassung für die Mail ist fertig', stt('ok', 'geprüft'), '<button class="btn sm" data-a="toast" data-v="Öffnet das Anschreiben (nicht Teil dieser Seite).">Öffnen</button>')}
+  ${r('file', 'Lebenslauf', 'Vorlage Klar (Salbei), Schwerpunkt Projekte', stt('ok', 'fertig'), '<button class="btn sm" data-a="toast" data-v="Öffnet den Lebenslauf (nicht Teil dieser Seite).">Öffnen</button>')}
+  ${ok ? r('pdf', 'Bewerbungsmappe', MAPPE[0] + ' · ' + MAPPE[1], sent ? stt('ok', 'gesendet ' + fdy(TODAY)) : stt('ok', 'fertig'), '<button class="btn sm" data-a="toast" data-v="Öffnet die PDF (nur im Entwurf).">Ansehen</button>') : r('pdf', 'Bewerbungsmappe', 'Noch nicht erstellt', stt('w', 'fehlt noch'), '<button class="btn sm" data-a="toast" data-v="Erstellt die Mappe (nicht Teil dieser Seite).">Mappe erstellen</button>')}</div>`;
+}
+function senden() {
+  const main = S.sent ? `<button class="btn" data-a="toast" data-v="Öffnet „Mail schreiben“ (freigegeben, nicht Teil dieser Seite).">Mail schreiben</button>` : pri('open', 'send', 'Bewerbung senden');
+  return bewPage(2, 'unt', main, unterlagen(), 'Jobprofil: Projekt & Prozesse · Nächster Schritt: Mappe senden, bis 23.12.');
+}
+function sendDlg() {
+  if (S.dl === null) return '';
+  const F = S.f, mail = S.way === 'mail', noacc = S.st === 'nokonto';
+  const bad = (S.tried || S.st === 'err');
+  const eTo = bad && !F.to.trim() ? 'Trag die Adresse ein, an die die Bewerbung gehen soll.' : bad && !/.+@.+\..+/.test(F.to) ? 'Die Adresse braucht ein @ und einen Punkt.' : '';
+  const eMap = S.st === 'err';
+  const way = `<div class="seg" role="group" aria-label="Weg" style="margin-bottom:16px">${[['mail', 'Per Mail'], ['portal', 'Über ein Portal']].map(([k, l]) => `<button data-a="way" data-v="${k}" aria-pressed="${S.way === k}" class="${S.way === k ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+  let body, foot;
+  if (S.dl === 'sent') {
+    const pm = S.way === 'mail';
+    body = `<div class="done1"><div class="chk on">${ic('chk')}</div><h2>${pm ? 'Die Bewerbung ist raus' : 'Gut, die Bewerbung ist als gesendet eingetragen'}</h2><dl><dt>Gesendet am</dt><dd>${wd(TODAY)} ${fdy(TODAY)}${pm ? ', 14:32 Uhr' : ''}</dd>${pm ? `<dt>An</dt><dd>${esc(F.to)}</dd>` : '<dt>Weg</dt><dd>Über das Portal von Elbtal Software</dd>'}<dt>Nachfassen am</dt><dd>${F.fu ? wd(F.fu) + ' ' + fdy(F.fu) : 'nicht vorgemerkt'}</dd></dl><p class="mut">${pm ? 'Die Mail liegt bei der Bewerbung unter „Mails“. ' : ''}Jobinator erinnert dich zum Nachfassen am ${F.fu ? fdy(F.fu) : '–'}.</p></div>`;
+    foot = `<button class="btn strong" data-a="close">Schließen</button>`;
+    return dlg('Gesendet', 'Elbtal Software GmbH · Projektleiter Logistik-IT', body, foot);
+  }
+  if (mail && noacc) {
+    body = way + `<div class="card empty" style="padding:20px"><h2>Mailkonto verbinden</h2><p>Zum Senden per Mail brauchst du ein verbundenes Mailkonto. Verbinde es unter Einstellungen → Mailkonten, oder nimm den Weg über ein Portal.</p><div class="actions" style="justify-content:center;margin:0"><button class="btn strong" data-a="toast" data-v="Öffnet Einstellungen → Mailkonten (nicht Teil dieses Entwurfs).">Mailkonto verbinden</button><button class="btn" data-a="way" data-v="portal">Über ein Portal</button></div></div>`;
+    foot = `<button class="btn" data-a="close">Schließen</button>`;
+  } else if (mail) {
+    const errs = [eTo && '<a data-a="focus" data-v="to">Empfänger fehlt oder ist nicht lesbar</a>', eMap && '<a data-a="focus" data-v="map">Die Bewerbungsmappe fehlt noch</a>'].filter(Boolean);
+    body = way + (errs.length ? `<div class="errs" role="alert"><b>So kann die Bewerbung noch nicht raus</b><ul>${errs.map((e) => `<li>${e}</li>`).join('')}</ul></div>` : '') +
+      field('to', 'An', inp('to', F.to, eTo, 'email'), 'Vorgeschlagen: Mara Lindner, Personalabteilung (aus der Anzeige). Gesendet wird von bewerbung@kaya-brandt.example.', 0, eTo) +
+      field('subj', 'Betreff', inp('subj', F.subj)) +
+      field('text', 'Text', `<textarea class="in" id="text" data-f="text" style="height:150px">${esc(F.text)}</textarea>`, 'Kurzfassung deines Anschreibens. Das ganze Anschreiben liegt in der Mappe.') +
+      field('map', 'Anhang', eMap ? `<div class="att bad" id="map">${ic('pdf')}<div><b>Keine Bewerbungsmappe</b><div class="mut">Ohne Mappe geht nichts raus.</div></div><button class="btn sm" data-a="toast" data-v="Erstellt die Mappe (nicht Teil dieser Seite).">Mappe erstellen</button></div>` : `<div class="att">${ic('pdf')}<div><b>${MAPPE[0]}</b><div class="mut">${MAPPE[1]}</div></div><button class="link" data-a="toast" data-v="Öffnet die PDF (nur im Entwurf).">ansehen</button></div>`, '', 0, eMap ? 'Die Bewerbungsmappe fehlt noch. Erstelle sie unter „Unterlagen“.' : '') +
+      field('fu', 'Nachfassen am', `<input class="in" style="max-width:200px" id="fu" data-f="fu" type="date" value="${F.fu}">`, 'Vorgeschlagen: in 7 Tagen. Dann erinnert dich Jobinator. Du kannst das Datum ändern.', 1);
+    foot = `<button class="btn" data-a="close">Abbrechen</button><button class="btn strong" data-a="tosend">Bewerbung senden</button>`;
+  } else {
+    const row = (k, l, v, wrap) => `<div class="crow"><span class="mut k0">${l}</span><span class="v ${wrap ? 'wrap' : ''}">${esc(v)}</span><button class="btn sm" data-a="cp" data-v="${k}">${S.cp[k] ? ic('chk', 's') + 'Kopiert' : ic('copy', 's') + 'Kopieren'}</button></div>`;
+    body = way + `<div class="stp"><i>1</i><h4>Angaben kopieren</h4></div><div class="card">${row('n', 'Name', 'Kaya Brandt')}${row('m', 'E-Mail', 'bewerbung@kaya-brandt.example')}${row('t', 'Telefon', '0151 2345 6789')}${row('g', 'Gehaltswunsch', '54.000 € pro Jahr')}${row('fr', 'Frei ab', '01.03.2027')}${row('a', 'Anschreiben-Text', F.text.replace(/\n+/g, ' '), 1)}</div>
+    <div class="stp"><i>2</i><h4>Bewerbungsmappe herunterladen</h4></div>${eMap ? `<div class="att bad">${ic('pdf')}<div><b>Keine Bewerbungsmappe</b><div class="mut">Erstelle sie unter „Unterlagen“.</div></div><button class="btn sm" data-a="toast" data-v="Erstellt die Mappe (nicht Teil dieser Seite).">Mappe erstellen</button></div><div class="err">Die Bewerbungsmappe fehlt noch.</div>` : `<div class="att">${ic('pdf')}<div><b>${MAPPE[0]}</b><div class="mut">${MAPPE[1]}</div></div><button class="btn sm" data-a="cp" data-v="dl">${S.cp.dl ? ic('chk', 's') + 'Geladen' : ic('dl', 's') + 'Herunterladen'}</button></div>`}
+    <div class="stp"><i>3</i><h4>Portal öffnen und einfügen</h4></div><button class="btn" data-a="toast" data-v="Öffnet karriere.elbtal-software.example in einem neuen Tab (nur im Entwurf).">${ic('ext', 's')}Portal öffnen</button><div class="hint2">Das Portal von Elbtal Software öffnet in einem neuen Tab. Füg dort die kopierten Angaben ein und lade die Mappe hoch.</div>
+    <div class="stp"><i>4</i><h4>Abschicken und hier bestätigen</h4></div><div class="hint2" style="margin:0">Erst wenn du im Portal auf „Absenden“ geklickt hast. „Gesendet“ setzt nur du, Jobinator macht das nie von allein.</div>
+    ${field('fu', 'Nachfassen am', `<input class="in" style="max-width:200px;margin-top:12px" id="fu" data-f="fu" type="date" value="${F.fu}">`, '', 1)}`;
+    foot = `<button class="btn" data-a="close">Abbrechen</button><button class="btn strong" data-a="done">Ich habe es abgeschickt</button>`;
+  }
+  const confirm = S.dl === 'confirm' ? `<div class="scrim top"></div><section class="dlg sm" role="alertdialog" aria-modal="true" aria-label="Bewerbung senden?"><div class="ph"><div><b>An ${esc(F.to)} senden?</b></div></div><div class="pb"><p>Die Mail geht sofort raus, mit der Bewerbungsmappe als Anhang. Das lässt sich nicht zurücknehmen.</p></div><div class="pf"><button class="btn" data-a="back">Zurück</button><button class="btn strong" data-a="send">Jetzt senden</button></div></section>` : '';
+  return dlg('Bewerbung senden', 'Elbtal Software GmbH · Projektleiter Logistik-IT', body, foot) + confirm;
+}
+const dlg = (t, sub, body, foot) => `<div class="scrim" data-a="close"></div><section class="dlg" role="dialog" aria-modal="true" aria-label="${t}"><div class="ph"><div><b>${t}</b><span>${sub}</span></div><button class="x" data-a="close" aria-label="Schließen">×</button></div><div class="pb">${body}</div><div class="pf">${foot}</div></section>`;
+
+/* ---------- Seite 3: Gespräche ---------- */
+const grow = (g) => `<div class="grow"><div class="gd"><b>${wd(g.d)} ${g.d.slice(8)}.${g.d.slice(5, 7)}.</b><span>${g.t} Uhr</span></div><div class="gt"><b>${BW[g.b][0]}</b><span class="mut">${BW[g.b][1]}</span><span class="mut">mit ${g.w}</span></div><div class="gw"><span class="chip">${g.art}</span><span>${g.o}</span></div><div class="gv">${g.ok ? stt('ok', 'Spickzettel fertig') : stt('w', 'noch vorbereiten')}<button class="btn sm" data-a="${g.ok ? 'spick' : 'toast'}" data-v="${g.ok ? '' : 'Für dieses Gespräch gibt es noch keinen Spickzettel. Der Knopf würde ihn erstellen (siehe Spickzettel, Zustand Leer).'}">Spickzettel</button></div></div>`;
+function gesp() {
+  const h = head('Gespräche', '', pri('open', 'cal', 'Alle in meinen Kalender'), `<div class="grp hs" role="group" aria-label="Bereich"><button data-a="toast" data-v="Der Kalender ist freigegeben (nicht Teil dieser Seite).">Kalender</button><button class="on" aria-pressed="true">Gespräche</button></div>`);
+  if (S.st === 'err') return h + stateBox('err', 'Deine Gespräche konnten nicht geladen werden', 'Deine Termine sind nicht verloren. Versuch es gleich noch einmal.', 'Nochmal versuchen', 'retry');
+  if (S.st === 'empty') return h + stateBox('empty', 'Noch kein Gespräch geplant', 'Sobald eine Firma dich einlädt und du den Termin übernimmst, steht er hier, mit Spickzettel zur Vorbereitung.', 'Zu den Bewerbungen', 'toast', 'Öffnet die Bewerbungen (fertiger Entwurf, nicht Teil dieser Seite).');
+  const op = S.past;
+  return h + `<section class="sec"><h3>Kommende Gespräche <span class="num">${TALK.length}</span></h3><div class="card">${TALK.map(grow).join('')}</div></section>
+  <section class="sec"><button class="sgh" data-a="past" aria-expanded="${op}">${ic(op ? 'down' : 'right', 's')}Vergangene Gespräche <span class="num">${PAST.length}</span></button>${op ? `<div class="card past">${PAST.map((g, i) => `<div class="grow"><div class="gd"><b>${wd(g.d)} ${g.d.slice(8)}.${g.d.slice(5, 7)}.</b><span>${g.t} Uhr</span></div><div class="gt"><b>${BW[g.b][0]}</b><span class="mut">${BW[g.b][1]}</span><span class="mut">mit ${g.w}</span></div><div class="gw"><span class="chip">${g.art}</span></div><div class="gv"><button class="btn sm" data-a="open" data-v="wie${i}">Wie lief es?</button></div></div>`).join('')}</div>` : ''}</section>`;
+}
+function calDlg() {
+  const dat = S.cm === 'datei';
+  return dlg('In meinen Kalender', 'Alle kommenden Gespräche', `<div class="seg" role="group" aria-label="Art" style="margin-bottom:16px">${[['datei', 'Einmalig: Datei laden'], ['abo', 'Dauerhaft: abonnieren']].map(([k, l]) => `<button data-a="cm" data-v="${k}" aria-pressed="${S.cm === k}" class="${S.cm === k ? 'on' : ''}">${l}</button>`).join('')}</div>${dat ? `<p>Du bekommst eine Kalenderdatei mit den ${TALK.length} kommenden Gesprächen. Öffne sie in deinem Kalenderprogramm. Später dazugekommene Gespräche fehlen darin.</p>` : `<p>Dein Kalender holt sich neue Gespräche von selbst. Füg diese Adresse in deinem Kalenderprogramm als Abo ein.</p>${field('abo', 'Abo-Adresse', `<input class="in" id="abo" readonly value="https://jobinator.kaya-brandt.example/kalender/gespraeche-7f3a91.ics">`, 'Wer die Adresse kennt, sieht deine Gesprächstermine. Gib sie nicht weiter.')}`}`, `<button class="btn" data-a="close">Abbrechen</button><button class="btn strong" data-a="calok">${dat ? 'Kalenderdatei laden' : 'Adresse kopieren'}</button>`).replace('class="dlg"', 'class="dlg" style="width:520px"');
+}
+function wiePanel(i) {
+  const g = PAST[i];
+  return `<div class="scrim" data-a="close"></div><aside class="pane ${ph() ? 'sheet' : ''}" role="dialog" aria-modal="true" aria-label="Wie lief es?"><div class="ph"><div><b>Wie lief es?</b><span>${BW[g.b][0]} · ${wd(g.d)} ${fdy(g.d)}</span></div><button class="x" data-a="close" aria-label="Schließen">×</button></div><div class="pb">
+  ${field('wn', 'Deine Notiz', `<textarea class="in" id="wn" data-f="wn" style="height:120px"></textarea>`, 'Was war gut? Was wurde versprochen? Was kommt als Nächstes?')}
+  <div class="why"><b>Vorschlag: Danke-Mail</b><span class="mut">Eine kurze Mail am Tag danach hinterlässt einen guten Eindruck.</span><div class="mbody" style="margin:10px 0">${esc(g.danke)}</div><div class="actions" style="margin-top:0"><button class="btn sm strong" data-a="danke">Übernehmen</button><button class="btn sm" data-a="toast" data-v="Vorschlag verworfen.">Verwerfen</button></div></div></div>
+  <div class="pf"><button class="btn" data-a="close">Abbrechen</button><button class="btn strong" data-a="wsave">Notiz speichern</button></div></aside>`;
+}
+
+/* ---------- Seite 4: Spickzettel ---------- */
+const qr = () => { let r = ''; for (let y = 0; y < 21; y++) for (let x = 0; x < 21; x++) { let on; const c = [[0, 0], [14, 0], [0, 14]].find(([ox, oy]) => x >= ox && x < ox + 7 && y >= oy && y < oy + 7); if (c) { const dx = x - c[0], dy = y - c[1]; on = dx % 6 === 0 || dy % 6 === 0 || (dx >= 2 && dx <= 4 && dy >= 2 && dy <= 4); } else on = (x * 7 + y * 13 + x * y) % 5 < 2; if (on) r += `<rect x="${x}" y="${y}" width="1" height="1"/>`; } return `<svg viewBox="-1 -1 23 23" role="img" aria-label="QR-Code zum Spickzettel"><rect x="-1" y="-1" width="23" height="23" fill="#fff"/><g fill="#111">${r}</g></svg>`; };
+function tools(win) {
+  if (ph()) return '';
+  const t = S.tool;
+  return `<div class="ts">${win ? `<button class="btn sm" data-a="form" data-v="seite">${ic('win', 's')}Als Seitenbereich</button>` : `<button class="btn sm" data-a="form" data-v="fenster">${ic('win', 's')}Eigenes Fenster</button>`}<button class="btn sm" data-a="toast" data-v="Bild im Bild: ein kleines Fenster schwebt über anderen Programmen (nur im Entwurf).">${ic('pip', 's')}Bild im Bild</button><button class="btn sm" data-a="tool" data-v="phone" aria-expanded="${t === 'phone'}">${ic('phone', 's')}Aufs Handy</button></div>` +
+    (t === 'phone' ? `<div class="qrbox ${S.locked ? 'off' : ''}">${qr()}<div><b>${S.locked ? 'Link gesperrt' : 'Scan mit dem Handy'}</b><p class="mut" style="margin:4px 0 8px">${S.locked ? 'Mit dem alten Code kommt niemand mehr rein.' : 'Der Spickzettel öffnet dort ohne Anmeldung. Nur lesen, nichts ändern.'}</p><p>${S.locked ? stt('e', 'gesperrt') : stt('ok', 'Link gilt bis 22.12.2026, 12:00')}</p><div class="actions" style="margin-top:10px">${S.locked ? '<button class="btn sm" data-a="lock">Neuen Link erzeugen</button>' : '<button class="btn sm" data-a="lock">Link sperren</button>'}<button class="btn sm" data-a="tool" data-v="">Schließen</button></div></div></div>` : '');
+}
+function spickBody(win) {
+  const hd = `<div class="head2"><h2>Nordlicht Logistik GmbH · Disponent Transportlogistik</h2><div class="meta"><span><b>${wd('2026-12-22')} 22.12.2026</b></span><span>10:00 Uhr</span><span>Video, Link in der Einladung</span><span>mit Jana Roth, Personalleitung</span></div></div>`;
+  if (S.st === 'empty') return hd + `<div class="card empty" style="padding:24px"><h2>Spickzettel erstellen</h2><p>Jobinator legt dir einen Zettel mit Firma, Beispielen und Fragen an. Das ist ein Vorschlag, du prüfst ihn vorher.</p><button class="btn strong" data-a="toast" data-v="Erstellt einen Entwurf des Spickzettels (nur im Entwurf).">Spickzettel erstellen</button></div>`;
+  if (S.st === 'err') return hd + `<div class="card errc" role="alert" style="padding:24px"><h2>Der Spickzettel konnte nicht erstellt werden</h2><p>Die KI hat nicht geantwortet. Dein Lebenslauf und deine Notizen sind unverändert. Prüf unter Einstellungen → KI, ob sie angemeldet ist.</p><div class="actions" style="margin:0"><button class="btn strong" data-a="retry">Nochmal versuchen</button><button class="btn" data-a="toast" data-v="Öffnet Einstellungen → KI (nicht Teil dieses Entwurfs).">Einstellungen → KI</button></div></div>`;
+  const ex = [['Touren wirtschaftlich planen', 'Bei Sonnenhof 14 % weniger Leerfahrten in einem Jahr.'], ['Mit Dispositionssoftware arbeiten', 'Seit 2021 täglich im Einsatz, 2024 ein neues System eingeführt.'], ['Kunden bei Störungen halten', 'Beschwerden von 6 % auf 2 % gesenkt, mit festen Ansprechzeiten.']];
+  return hd + `<div class="spk">${win ? '' : tools(false)}
+  <section class="sec2"><h3>Firma in drei Sätzen</h3><p class="big">Nordlicht Logistik ist ein Hamburger Transportdienstleister mit rund 180 Mitarbeitenden. Sie fährt Teil- und Komplettladungen in Nord- und Mitteleuropa. Zuletzt hat sie ein neues Lager in Lübeck eröffnet.</p><div class="k src">Quellen: <a data-a="toast" data-v="Öffnet nordlicht-logistik.example/ueber-uns (nur im Entwurf).">[1] Webseite der Firma</a><a data-a="toast" data-v="Öffnet die Pressemeldung (nur im Entwurf).">[2] Pressemeldung, 11/2026</a></div><div class="k">Von der KI zusammengefasst, bitte kurz prüfen.</div></section>
+  <section class="sec2"><h3>Warum ich</h3><p class="big"><b>Ich bringe Ruhe in volle Tage.</b> Acht Jahre Disposition, zuletzt mit klarem Blick auf weniger Leerfahrten und zufriedene Kunden.</p></section>
+  <section class="sec2"><h3>Meine Beispiele zu den Anforderungen</h3><div class="ex">${ex.map(([a, b]) => `<div class="a">${a}</div><div class="b">→ ${b}</div>`).join('')}</div></section>
+  <section class="sec2"><h3>Meine Fragen an sie</h3><ul class="nlist big"><li>Wie ist das Team in der Disposition aufgebaut?</li><li>Was wird in den ersten 90 Tagen von mir erwartet?</li><li>Wie läuft die Einführung am neuen Lager in Lübeck?</li></ul></section>
+  <section class="sec2"><h3>Gehalt und frei ab</h3><p class="big"><b>54.000 € pro Jahr</b>, Spielraum bis 56.000 €. Frei ab <b>01.03.2027</b> (Kündigungsfrist drei Monate).</p></section>
+  <section class="sec2"><h3>Notizen während des Gesprächs</h3><textarea class="in" id="note" data-note aria-label="Notizen" placeholder="">${esc(S.note)}</textarea><div class="k"><span class="saved" id="saved">${S.saved || 'Gespeichert'}</span> · speichert von allein</div></section></div>`;
+}
+function spickDock() {
+  return `<aside class="pane dock" role="complementary" aria-label="Spickzettel"><div class="ph"><div><b>Spickzettel</b><span>für das Gespräch am 22.12., 10:00</span></div><button class="x" data-a="close" aria-label="Schließen">×</button></div><div class="pb">${spickBody(false)}</div><div class="pf"><button class="btn strong" data-a="close">Schließen</button></div></aside>`;
+}
+const spickWin = () => `<div class="win" role="application" aria-label="Spickzettel, eigenes Fenster"><div class="wt"><i></i><i></i><i></i><b>Spickzettel – Nordlicht Logistik GmbH</b></div><div class="wb"><div class="in-w spk">${tools(true)}${spickBody(true).replace('<div class="spk">', '<div>')}</div></div></div></div>`;
+const spickPhone = () => `<div class="dfull"><button class="dback" data-a="close">${ic('back', 's')}Zurück</button><div class="page"><div class="spk">${spickBody(false).replace(/^/, '')}</div></div></div>`;
+function termine() {
+  return bewPage(1, 'ter', pri('toast', 'Öffnet „Termin eintragen“ (freigegeben, nicht Teil dieser Seite).', 'Termin eintragen'), `<div class="card"><div class="row" style="grid-template-columns:auto minmax(0,1fr) auto auto">${ic('cal')}<div class="t"><b>Videogespräch</b><span class="mut">Dienstag, 22.12., 10:00 · mit Jana Roth</span></div>${stt('ok', 'bestätigt')}<button class="btn sm" data-a="spick2">Spickzettel</button></div></div>`, 'Jobprofil: Disposition & Logistik · Nächster Schritt: Gespräch am 22.12.');
+}
+
+/* ---------- Rahmen ---------- */
+const nCount = () => (S.st === 'full' || S.st === 'err') ? live().length : 0;
+const NAVS = [['home', 'Heute'], ['search', 'Stellen'], ['file', 'Bewerbungen', 'bew'], ['cal', 'Kalender', 'kal'], ['chart', 'Berichte'], ['prof', 'Jobprofile'], ['proben', 'Arbeitsproben'], ['user', 'Ich'], ['mail', 'Postfach', 'post']];
+const onNav = () => ({ post: 'post', gesp: 'kal', senden: 'bew', spick: 'bew' }[S.page]);
+const nav = () => `<nav class="side" aria-label="Hauptmenü"><div class="logo">j3</div>${NAVS.map(([i, l, k]) => `<a class="${k && onNav() === k ? 'on' : ''}" ${k === 'post' ? 'data-k="page" data-v="post"' : k === 'kal' ? 'data-k="page" data-v="gesp"' : k === 'bew' ? 'data-k="page" data-v="senden"' : ''} ${k && onNav() === k ? 'aria-current="page"' : ''}>${ic(i)}${l}${k === 'post' && nCount() ? `<span class="num">${nCount()}</span>` : ''}</a>`).join('')}<a class="bottom">${ic('gear')}Einstellungen</a></nav>`;
+const pbar = () => { const on = onNav(); return `<nav class="p-bar" aria-label="Hauptmenü">${[['home', 'Heute'], ['file', 'Bewerbungen', on === 'bew'], ['prof', 'Jobprofile'], ['user', 'Ich'], ['more', 'Mehr', on === 'post' || on === 'kal' || S.more]].map(([i, l, o]) => `<a class="${o ? 'on' : ''}" ${i === 'more' ? 'data-a="more" role="button"' : ''} ${o && i !== 'more' ? 'aria-current="page"' : ''}>${ic(i)}${l}</a>`).join('')}</nav>`; };
+const moreSheet = () => !(S.more && ph()) ? '' : `<div class="scrim" data-a="close"></div><aside class="pane sheet" style="top:auto" role="dialog" aria-label="Mehr"><div class="ph"><div><b>Mehr</b></div><button class="x" data-a="close" aria-label="Schließen">×</button></div><div class="pb" style="padding:0">${[['cal', 'Kalender', 'gesp'], ['chart', 'Berichte'], ['proben', 'Arbeitsproben'], ['mail', 'Postfach', 'post'], ['gear', 'Einstellungen']].map(([i, l, k]) => `<button class="row" style="grid-template-columns:auto 1fr" ${k ? `data-k="page" data-v="${k}"` : 'data-a="toast" data-v="Nicht Teil dieses Entwurfs."'}>${ic(i)}<span class="t"><b>${l}</b></span></button>`).join('')}</div></aside>`;
+function render() {
+  document.documentElement.dataset.theme = S.th;
+  const P = S.page, win = P === 'spick' && S.form === 'fenster' && !ph();
+  let body, ov = '', dock = '', full = '';
+  let pa = null;
+  if (P === 'post') { body = post(); if (body.postA) { pa = body; body = ''; } if (S.pan === 'file') ov = fileDlg(); if (S.pbo && ph()) ov += pickSheet(); }
+  else if (P === 'senden') { body = senden(); ov = sendDlg(); }
+  else if (P === 'gesp') { body = gesp(); if (S.pan === 'cal') ov = calDlg(); else if (S.pan && S.pan.startsWith('wie')) ov = wiePanel(+S.pan.slice(3)); }
+  else { body = termine(); if (ph()) full = S.pan === 'closed' ? '' : spickPhone(); else if (!win && S.pan !== 'closed') dock = spickDock(); }
+  if (P === 'spick' && ph() && S.pan === 'closed') full = '';
+  if (ph()) { full = full || phoneDetail(); if (S.pan !== 'file' || P !== 'post') { /* Blätter */ } }
+  const toast = S.toast ? `<div class="toast" role="status"><span>${S.toast}</span><button class="x" data-a="toastx" aria-label="Meldung schließen">×</button></div>` : '';
+  const wide = P === 'post' && S.dir === 'A' || P === 'gesp';
+  const main = pa ? postA(pa.h) : `<main class="main"><div class="page ${wide ? 'wide' : ''}">${body}</div></main>`;
+  document.getElementById('frame').innerHTML = win ? spickWin() + (toast ? `<div style="position:relative">${toast}</div>` : '') : ph() ? `<div class="phone">${main}${full}${pbar()}${ov}${moreSheet()}${toast}</div>` : `<div class="app ${dock ? 'dockd' : ''}">${nav()}${main}${dock}${ov}${toast}</div>`;
+  const G = {
+    page: [['post', 'Postfach'], ['senden', 'Senden'], ['gesp', 'Gespräche'], ['spick', 'Spickzettel']],
+    dir: P === 'post' ? [['A', 'A · Mailprogramm'], ['B', 'B · Zuordnen-Stapel']] : [],
+    st: P === 'post' || P === 'senden' ? [['full', 'Gefüllt'], ['empty', 'Leer'], ['nokonto', 'Ohne Mailkonto'], ['err', 'Fehler']].filter((x) => !(P === 'senden' && x[0] === 'empty')) : [['full', 'Gefüllt'], ['empty', 'Leer'], ['err', 'Fehler']],
+    form: P === 'spick' && !ph() ? [['seite', 'Seitenbereich'], ['fenster', 'Eigenes Fenster']] : [],
+    dev: [['desk', 'Desktop'], ['phone', 'Handy 390 px']],
+    th: [['light', 'Hell'], ['dark', 'Dunkel']]
+  };
+  document.querySelectorAll('[data-g]').forEach((g) => {
+    const k = g.dataset.g, o = G[k]; g.style.display = o.length ? '' : 'none';
+    g.innerHTML = o.map(([v, l]) => { const on = S[k] === v; return `<button data-k="${k}" data-v="${v}" aria-pressed="${on}" class="${on ? 'on' : ''}">${l}</button>`; }).join('');
+  });
+  document.getElementById('cap').innerHTML = caption();
+}
+function fileDlg() {
+  return dlg('Mail-Datei hinzufügen', 'Eine gespeicherte Mail ins Postfach legen', `<p class="mut" style="margin-bottom:12px">Zieh eine gespeicherte Mail hierher oder such sie auf deinem Rechner. Jobinator liest sie wie eine abgerufene Mail.</p><div class="card empty" style="padding:24px;border-style:dashed"><p style="margin:0 auto 12px">Mail-Datei hierher ziehen</p><button class="btn" data-a="toast" data-v="Öffnet die Dateiauswahl (nur im Entwurf).">Datei auswählen</button></div><details style="margin-top:14px"><summary class="link" style="display:inline">Für Fortgeschrittene</summary><p class="mut" style="margin:8px 0 0">Geeignet sind einzelne Mails als Datei mit der Endung .eml, wie sie die meisten Mailprogramme beim Speichern anbieten.</p></details>`, `<button class="btn" data-a="close">Abbrechen</button><button class="btn strong" data-a="fadd">Mail hinzufügen</button>`);
+}
+function caption() {
+  const P = S.page;
+  if (P === 'post') return S.dir === 'A'
+    ? '<b>A · Mailprogramm (Aufbau wie ein Webmailer):</b> Zwei Bereiche über die ganze Höhe und Breite: links die Mail-Liste, rechts der Lesebereich, jeder scrollt für sich. Über jeder Spalte eine schmale Leiste: links Filter und Anzahl, rechts die Aktionen zur gewählten Mail (Zuordnen, Andere Bewerbung, Antworten, ⋯). „Mails abrufen“ steht nur einmal, als Hauptknopf oben rechts. Der Filter „Alle“ (zeigt auch schon zugeordnete Mails mit Etikett) ist ein Vorschlag von mir, du entscheidest. Auf dem Handy: nur die Liste, ein Tipp öffnet die Mail als Vollbild.'
+    : '<b>B · Zuordnen-Stapel:</b> Jede Mail ist eine Karte mit genau einem Knopf: „Zuordnen zu …“. Nach dem Klick ist sie weg, „Lesen“ klappt den Text auf. Das ist schneller, wenn die Vorschläge meistens stimmen; man arbeitet den Stapel von oben ab, bis „Alles zugeordnet“ erscheint.';
+  if (P === 'senden') return '<b>Senden:</b> öffnet aus der Bewerbung, Reiter „Unterlagen“, als breiter Dialog. Oben der Weg („Per Mail“ oder „Über ein Portal“), darunter die passenden Felder. Vor dem Abschicken kommt eine kurze Bestätigung; „Gesendet“ setzt nur du. Zustand „Fehler“ zeigt fehlende Mappe und Empfänger, „Ohne Mailkonto“ den Hinweis mit Weg zu den Einstellungen.';
+  if (P === 'gesp') return '<b>Gespräche:</b> Alle kommenden Gespräche aus allen Bewerbungen nach Datum, mit Vorbereitung als Schild und dem Knopf „Spickzettel“; Vergangenes ist eingeklappt mit „Wie lief es?“. <b>Hinweis zur Entscheidung:</b> Neben dem Kalender ist diese Seite vielleicht überflüssig, denn der Kalender zeigt Gespräche schon. Sie ist hier trotzdem gezeigt, damit du entscheiden kannst.';
+  return '<b>Spickzettel:</b> Kurz und groß genug zum Ablesen im Gespräch. Als Seitenbereich staucht er die Bewerbung, statt sie zu überdecken; „Eigenes Fenster“ löst ihn ohne Navigation heraus. „Aufs Handy“ zeigt einen QR-Code mit zeitlich begrenztem Link, den du sperren kannst. Notizen speichern von allein. Auf dem Handy füllt er den Bildschirm.';
+}
+
+/* ---------- Klicks ---------- */
+let tt;
+const say = (m) => { S.toast = m; clearTimeout(tt); tt = setTimeout(() => { S.toast = ''; render(); }, 3500); };
+const ACT = {
+  toast: (v) => say(v), toastx: () => { S.toast = ''; }, retry: () => { S.st = 'full'; },
+  close: () => { S.pan = null; S.more = false; S.pbo = false; if (S.page === 'senden') S.dl = null; if (S.page === 'spick') S.pan = 'closed'; },
+  more: () => { S.more = !S.more; }, abruf: () => { if (S.st === 'nokonto') say('Erst ein Mailkonto verbinden: Einstellungen → Mailkonten.'); else if (S.st === 'err') say('Wieder dasselbe: Passwort abgelehnt.'); else say('Abgerufen: keine neuen Mails.'); },
+  open: (v) => { if (v === 'send') { S.dl = 'form'; } else S.pan = v; },
+  sel: (v) => { S.mid = +v; S.mopen = true; byId(+v).unread = false; }, pf: (v) => { S.pf = v; if (v === 'open') S.pb = null; }, pbo: () => { S.pbo = !S.pbo; S.pq = ''; }, pbs: (v) => { S.pb = v ? +v : null; if (S.pb) S.pf = 'all'; S.pbo = false; }, menu0: () => { S.menu0 = !S.menu0; },
+  unassign: (v) => { const m = byId(+v); if (m.arch) { ARCH = ARCH.filter((x) => x !== m); m.arch = false; m.sug = null; m.sel = null; MAILS.push(m); } else m.done = false; m.other = false; say('Die Mail gehört wieder zu keiner Bewerbung.'); }, mback: () => { S.mopen = false; },
+  lesen: (v) => { S.exp[v] = !S.exp[v]; }, other: (v) => { const m = byId(+v); m.other = !m.other; },
+  hide: (v) => { const m = MAILS.find((x) => x.id === +v); m.done = true; m.hid = true; say('Mail ausgeblendet. Sie taucht im Postfach nicht mehr auf.'); },
+  zu: (v) => { const m = MAILS.find((x) => x.id === +v); if (!m.sel) { m.err = 1; m.other = true; return; } m.done = true; S.mopen = false; say(`Die Mail liegt jetzt bei ${BW[m.sel][0]}.${m.fol && m.f ? ' ' + m.fd : ''}`); },
+  fadd: () => { MAILS.push({ id: 7, n: 'Sabine Fjord', a: 'sabine.fjord@fjordtor.example', s: 'Re: Ihre Bewerbung als Operations Manager', d: 'eben (aus Datei)', k: 'q', sug: null, b: 'Guten Tag Frau Brandt,\n\nkönnen Sie uns Ihre Gehaltsvorstellung nennen?\n\nGrüße\nSabine Fjord' }); S.pan = null; S.st = 'full'; say('Die Mail aus der Datei liegt im Postfach.'); },
+  way: (v) => { S.way = v; }, tosend: () => { S.tried = 1; const F = S.f; if (S.st === 'err' || !/.+@.+\..+/.test(F.to)) return; S.dl = 'confirm'; },
+  back: () => { S.dl = 'form'; }, send: () => { S.dl = 'sent'; S.sent = true; }, done: () => { if (S.st === 'err') { say('Die Bewerbungsmappe fehlt noch. Erstelle sie unter „Unterlagen“.'); return; } S.dl = 'sent'; S.sent = true; },
+  focus: (v) => { document.getElementById(v)?.scrollIntoView?.({ block: 'center' }); document.getElementById(v)?.focus?.(); },
+  cp: (v) => { S.cp[v] = true; },
+  past: () => { S.past = !S.past; }, cm: (v) => { S.cm = v; }, calok: () => { S.pan = null; say(S.cm === 'datei' ? 'Kalenderdatei „Gespraeche.ics“ geladen (nur im Entwurf).' : 'Abo-Adresse kopiert (nur im Entwurf).'); },
+  danke: () => { S.pan = null; say('Der Entwurf liegt bei den Mails der Bewerbung. Gesendet wird erst, wenn du es willst.'); }, wsave: () => { S.pan = null; say('Notiz gespeichert.'); },
+  spick: () => { S.page = 'spick'; S.form = 'seite'; S.pan = null; }, spick2: () => { S.pan = null; },
+  form: (v) => { S.form = v; S.pan = null; }, tool: (v) => { S.tool = v || null; }, lock: () => { S.locked = !S.locked; }
+};
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-k],[data-a]'); if (!b) return;
+  if (b.dataset.a !== 'menu0') S.menu0 = false;
+  if (S.pbo && !e.target.closest('.pkpop,.pksheet,[data-a="pbo"]')) S.pbo = false;
+  if (b.dataset.k) {
+    const k = b.dataset.k, v = b.dataset.v;
+    if (k === 'page' && S.page === v && v !== 'post' && v !== 'senden') return;
+    S[k] = v;
+    if (k === 'page') { S.pan = null; S.more = false; S.mopen = false; if (v === 'senden') { S.sent = false; resetSend(); } if (v === 'spick') { S.pan = null; S.form = 'seite'; } if (S.st === 'nokonto' && !['post', 'senden'].includes(v)) S.st = 'full'; if (S.st === 'empty' && v === 'senden') S.st = 'full'; }
+    if (k === 'st') { if (v === 'full') { MAILS = fresh(); ARCH = archs(); S.pf = 'open'; S.pb = null; S.pbo = false; } if (S.page === 'senden') { S.sent = false; resetSend(); } }
+    if (k === 'dev') S.mopen = false;
+  } else ACT[b.dataset.a]?.(b.dataset.v, b);
+  render();
+});
+document.addEventListener('change', (e) => {
+  const t = e.target;
+  if (t.dataset.m) { const m = byId(+t.dataset.m); m.sel = t.value ? +t.value : null; if (m.arch && t.value) m.bw = +t.value; m.err = 0; render(); }
+  else if (t.dataset.mf) { byId(+t.dataset.mf).f = t.checked; }
+  else if (t.dataset.f && S.f && t.dataset.f in S.f) { S.f[t.dataset.f] = t.value; render(); }
+});
+document.addEventListener('input', (e) => {
+  const t = e.target;
+  if (t.dataset.pq !== undefined) { S.pq = t.value; document.getElementById('pklist').innerHTML = pickList(); return; }
+  if (t.dataset.f && S.f && t.dataset.f in S.f) S.f[t.dataset.f] = t.value;
+  if (t.dataset.note !== undefined) { S.note = t.value; S.saved = 'Gespeichert um 14:3' + (new Date().getSeconds() % 10); const s = document.getElementById('saved'); if (s) s.textContent = S.saved; }
+});
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.pbo) { S.pbo = false; render(); return; }
+  if (e.key === 'Escape' && (S.pan || S.more || S.dl)) { if (S.page === 'senden') S.dl = S.dl === 'confirm' ? 'form' : null; else S.pan = S.page === 'spick' ? 'closed' : null; S.more = false; render(); } });
+render();
+</script>
+</body>
+</html>

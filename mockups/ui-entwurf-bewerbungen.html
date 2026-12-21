@@ -1,0 +1,709 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Jobinator – Entwurf: Bewerbungen, Berichte, Kalender</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<style>
+:root{--page:#ececee;--bg:#f6f6f7;--card:#fff;--fg:#1d1f23;--mut:#62666d;--line:#e6e6e9;--soft:#f0f0f2;--acc:#b53a0e;--onacc:#fff;--accs:#fde9e1;--warn:#7a5900;--warns:#fff3c9;--ok:#1e7a45;--oks:#e2f4e8;--err:#b3261e;--errs:#fde7e5;--scrim:rgba(20,20,24,.38);--shadow:rgba(0,0,0,.14);--line2:#b9bcc3}
+:root[data-theme=dark]{--page:#0e0e10;--bg:#141416;--card:#1d1e21;--fg:#eee;--mut:#9a9da3;--line:#2e3035;--soft:#26282c;--acc:#ff8150;--onacc:#141416;--accs:#3b1c10;--warn:#fdc420;--warns:#352b0b;--ok:#5ad08a;--oks:#143522;--err:#ff8a80;--errs:#3a1614;--scrim:rgba(5,5,6,.62);--shadow:rgba(0,0,0,.5);--line2:#4a4d55;color-scheme:dark}
+:root[data-theme=light]{color-scheme:light}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--page);color:var(--fg);font:14px/1.45 Figtree,-apple-system,"Segoe UI",sans-serif}
+h1,h2,h3,h4,p,ul{margin:0}
+ul{padding:0;list-style:none}
+button,input,select,textarea{font:inherit;color:inherit}
+button{background:none;border:0;padding:0;cursor:pointer;text-align:left}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.ic{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.ic.s{width:16px;height:16px}
+.mut{color:var(--mut)}
+
+/* Entwurfs-Leiste */
+.bar0{background:var(--card);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:50}
+.b0{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;padding:10px 20px}
+.grp{display:flex;flex-wrap:wrap;border:1px solid var(--line2);border-radius:8px;overflow:hidden}
+.grp button{font-size:13px;background:var(--bg);color:var(--fg);padding:6px 10px;border-right:1px solid var(--line2)}
+.grp button:last-child{border-right:0}
+.grp button.on{background:var(--fg);color:var(--bg);font-weight:700}
+.b0 small{color:var(--mut)}
+.cap{max-width:1240px;padding:12px 20px 0;color:var(--mut)}
+.cap b{color:var(--fg)}
+.cap button{color:var(--fg);text-decoration:underline;text-underline-offset:3px;font-weight:600}
+.stage{padding:14px 20px 40px;overflow-x:auto}
+
+/* App-Rahmen */
+.app{width:100%;max-width:1440px;height:880px;display:flex;background:var(--bg);position:relative;overflow:hidden;box-shadow:0 8px 30px var(--shadow)}
+.side{width:84px;flex:none;background:var(--card);border-right:1px solid var(--line);display:flex;flex-direction:column;padding:14px 0;gap:4px}
+.logo{width:40px;height:40px;border-radius:11px;background:var(--fg);color:var(--bg);font-weight:800;font-size:16px;display:grid;place-items:center;margin:0 auto 14px}
+.side a{display:flex;flex-direction:column;align-items:center;gap:3px;margin:0 8px;padding:9px 0 7px;border-radius:10px;color:var(--mut);font-size:11px;cursor:pointer}
+.side a.on,.p-bar a.on{background:var(--accs);color:var(--acc);font-weight:700}
+.side a.bottom{margin-top:auto}
+.main{flex:1;min-width:0;overflow:auto;position:relative}
+.page{max-width:1040px;margin:0 auto;padding:28px 32px 48px}
+.page.wide{max-width:1320px}
+.head{display:flex;gap:8px;align-items:flex-start;flex-wrap:wrap;margin-bottom:20px}
+.head .h{flex:1;min-width:200px}
+.head h1{font-size:24px;line-height:1.25}
+.head .h p{color:var(--mut);margin-top:2px}
+.btn{font-size:13.5px;font-weight:500;color:var(--fg);background:var(--card);border:1px solid var(--line2);border-radius:8px;padding:0 14px;height:36px;display:inline-flex;align-items:center;justify-content:center;gap:7px;white-space:nowrap;text-decoration:none}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:var(--onacc);font-weight:700}
+.btn.strong{background:var(--fg);border-color:var(--fg);color:var(--bg);font-weight:700}
+.btn.sm{height:30px;padding:0 10px;font-size:12.5px}
+.btn.big{height:44px;padding:0 20px;font-size:15px}
+.link{color:var(--fg);text-decoration:underline;text-decoration-color:var(--mut);text-underline-offset:3px;font-weight:600;cursor:pointer}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px}
+.sec{margin-bottom:24px}
+.sec>h3,.sech{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--mut);margin:0 0 8px 2px;display:flex;gap:10px;align-items:center;justify-content:space-between}
+.sech .link{text-transform:none;letter-spacing:0;font-size:13px}
+.row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:2px 14px;align-items:center;padding:12px 16px;border-top:1px solid var(--line);width:100%}
+.row:first-child{border-top:0}
+.row .t b{font-weight:600}
+.row .t .mut{display:block;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row>.ic{color:var(--mut)}
+.num{display:inline-block;min-width:22px;text-align:center;font-size:12px;font-weight:700;background:var(--soft);border:1px solid var(--line);border-radius:99px;padding:0 7px;margin-left:6px}
+.stt{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;border-radius:99px;padding:2px 10px;white-space:nowrap;background:var(--soft);color:var(--mut)}
+.stt i{width:7px;height:7px;border-radius:50%;background:currentColor}
+.stt.ok{background:var(--oks);color:var(--ok)}.stt.w{background:var(--warns);color:var(--warn)}.stt.e{background:var(--errs);color:var(--err)}
+.chip{background:var(--soft);border:1px solid var(--line);border-radius:99px;padding:2px 10px;white-space:nowrap;font-size:13px;display:inline-flex;gap:6px;align-items:center}
+.chip button{color:var(--mut);font-size:15px;line-height:1}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-bottom:12px;overflow-x:auto}
+.tabs button{padding:8px 12px;font-weight:500;color:var(--mut);border-bottom:2px solid transparent;margin-bottom:-1px;white-space:nowrap}
+.tabs button.on{color:var(--fg);font-weight:700;border-bottom-color:var(--fg)}
+.tabs .num{margin-left:4px}
+
+/* Einrichten */
+.setup{margin-bottom:24px}
+.setup .sh{display:flex;gap:12px;align-items:center;padding:14px 16px;flex-wrap:wrap}
+.setup .sh b{font-size:15px;flex:1;min-width:180px}
+.bar{height:6px;background:var(--soft);border-radius:3px;margin:0 16px 8px;overflow:hidden;border:1px solid var(--line)}
+.bar i{display:block;height:100%;background:var(--ok)}
+.step{display:flex;gap:12px;align-items:center;padding:10px 16px;border-top:1px solid var(--line)}
+.step .t{flex:1;min-width:0}
+.step .t span{display:block;color:var(--mut);font-size:13px}
+.chk{width:22px;height:22px;border-radius:50%;border:2px solid var(--line2);display:grid;place-items:center;flex:none;color:var(--card)}
+.chk.on{background:var(--ok);border-color:var(--ok)}
+.step.done .t b{color:var(--mut);text-decoration:line-through}
+
+/* Heute */
+.hero{padding:24px}
+.hero .lab{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--mut);margin-bottom:6px}
+.hero h2{font-size:22px;line-height:1.3;margin-bottom:6px}
+.hero p{color:var(--mut);margin-bottom:16px}
+.cols{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:24px;align-items:start}
+.day{display:grid;grid-template-columns:48px 1fr;gap:8px;padding:9px 16px;border-top:1px solid var(--line)}
+.day:first-child{border-top:0}
+.day>b{font-size:13px}
+.day.today>b{color:var(--acc)}
+.ev{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:2px 0}
+.ev .k{font-size:11px;font-weight:700;letter-spacing:.03em;text-transform:uppercase;color:var(--mut);min-width:68px}
+.ev.t .k{color:var(--warn)}
+.stand{display:flex;flex-wrap:wrap;gap:4px 22px;padding:14px 16px}
+.stand div b{font-size:18px;margin-right:6px}
+.recent .row{grid-template-columns:minmax(0,1fr) auto}
+.alldone{padding:28px 24px;text-align:center}
+.alldone .chk{width:40px;height:40px;margin:0 auto 10px}
+.alldone h2{font-size:18px;margin-bottom:4px}
+.alldone p{color:var(--mut)}
+
+/* Leer, Fehler */
+.empty{padding:32px 28px;text-align:center}
+.empty h2{font-size:18px;margin-bottom:6px}
+.empty p{color:var(--mut);margin:0 auto 16px;max-width:480px}
+.errc{padding:28px;border-color:var(--err)}
+.errc h2{font-size:18px;color:var(--err);margin-bottom:6px}
+.errc p{color:var(--mut);margin-bottom:16px}
+
+/* Stellen */
+.split{display:grid;grid-template-columns:410px minmax(0,1fr);gap:20px;align-items:start}
+.split .det{position:sticky;top:16px}
+.srow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;padding:12px 16px;border-top:1px solid var(--line);width:100%}
+.srow:first-child{border-top:0}
+.srow:hover{background:var(--soft)}
+.srow.sel{background:var(--soft);box-shadow:inset 3px 0 0 var(--fg)}
+.srow .t{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.srow .m{color:var(--mut);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.srow .r{grid-row:1/3;grid-column:2;text-align:right;font-size:13px;align-self:center}
+.sc{font-weight:700;white-space:nowrap}.sc.ok{color:var(--ok)}.sc.w{color:var(--warn)}.sc.m{color:var(--mut)}
+.sc b{font-size:15px;margin-right:3px}
+.det-b{padding:20px}
+.det-b h2{font-size:19px;line-height:1.3}
+.score{display:flex;align-items:baseline;gap:8px;margin:16px 0 0}
+.score .n{font-size:40px;font-weight:800;line-height:1}
+.meter{height:8px;border-radius:4px;background:var(--soft);margin:10px 0;overflow:hidden;border:1px solid var(--line)}
+.meter i{display:block;height:100%;background:currentColor}
+.ticks li{display:flex;gap:8px;padding:2px 0}
+.ticks li>b{flex:none;width:16px;text-align:center}
+.ko{background:var(--warns);border:1px solid var(--warn);color:var(--warn);border-radius:10px;padding:10px 14px;margin:14px 0;font-weight:600}
+.ko span{font-weight:400}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px;align-items:center}
+.why{margin-top:12px;padding:12px;border:1px dashed var(--line2);border-radius:10px}
+.why>b{display:block;margin-bottom:8px}
+.stack{padding:22px}
+.stack .no{color:var(--mut);font-size:13px;margin-bottom:10px}
+.hint2{color:var(--mut);font-size:12.5px;margin-top:10px}
+
+/* Formulare, Panels */
+.scrim{position:absolute;inset:0;background:var(--scrim);z-index:30}
+.pane{position:absolute;top:0;bottom:0;right:0;width:440px;max-width:100%;z-index:31;display:flex;flex-direction:column;background:var(--card);border-left:1px solid var(--line);box-shadow:-10px 0 30px var(--shadow)}
+.pane.sheet{left:0;width:auto;top:56px;border-left:0;border-radius:16px 16px 0 0}
+.ph{display:flex;align-items:center;gap:10px;padding:12px 14px 10px 20px;border-bottom:1px solid var(--line)}
+.ph>div{flex:1;min-width:0}
+.ph b{display:block;font-size:16px}
+.ph span{color:var(--mut);font-size:13px}
+.x{width:32px;height:32px;border-radius:8px;display:grid;place-items:center;font-size:20px;color:var(--mut);flex:none;text-align:center}
+.x:hover{background:var(--soft)}
+.pb{flex:1;overflow:auto;padding:16px 20px 20px}
+.pf{display:flex;gap:10px;justify-content:flex-end;padding:12px 16px;border-top:1px solid var(--line)}
+.field{margin-bottom:16px}
+.field>label{display:block;font-size:13px;font-weight:600;margin-bottom:4px}
+.hint{color:var(--mut);font-size:12.5px;margin-bottom:6px}
+.opt{font-weight:400;color:var(--mut)}
+.in{color:var(--fg);background:var(--bg);border:1px solid var(--line2);border-radius:8px;padding:7px 12px;width:100%;max-width:480px;display:block}
+.in.bad{border-color:var(--err)}
+.err{color:var(--err);font-size:12.5px;margin-top:4px}
+select.in{max-width:300px}
+textarea.in{height:84px;resize:vertical}
+.seg{display:flex;gap:4px;flex-wrap:wrap}
+.seg button{border:1px solid var(--line2);border-radius:8px;padding:5px 10px}
+.seg button.on{border:2px solid var(--fg);padding:4px 9px;font-weight:600;background:var(--soft)}
+.chipin{border:0;background:none;outline:0;width:110px}
+.psec{border-top:1px solid var(--line);padding:14px 0}
+.psec:first-child{border-top:0;padding-top:0}
+.psec h4{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--mut);margin-bottom:8px}
+.toast{position:absolute;left:50%;bottom:20px;transform:translateX(-50%);z-index:60;display:flex;gap:14px;align-items:center;background:var(--fg);color:var(--bg);border-radius:10px;padding:10px 12px 10px 16px;box-shadow:0 10px 30px var(--shadow);max-width:calc(100% - 32px)}
+.toast .x{color:var(--bg);width:26px;height:26px;font-size:18px}
+.dback{display:none}
+
+/* Handy */
+.phone{width:min(390px,100%);height:844px;border:1px solid var(--line2);border-radius:40px;overflow:hidden;background:var(--bg);display:flex;flex-direction:column;position:relative;box-shadow:0 10px 30px var(--shadow);margin:0 auto}
+.phone .main{padding-top:34px}
+.phone .page{padding:12px 16px 24px}
+.phone .head .h{min-width:0;flex:1 1 0}
+.phone .head .btn.sec{order:3;flex:1 1 100%}
+.phone .head h1{font-size:20px}.phone .head>.pri{flex:none}
+.phone .btn{height:44px}.phone .btn.sm{height:36px}
+.phone .cols,.phone .split{grid-template-columns:1fr}
+.phone .split .det{position:static}
+.phone .split.listonly .det{display:none}
+.phone .row{padding:12px}
+.phone .row .btn{grid-column:2;justify-self:start;margin-top:6px}
+.phone .row>.ic{grid-row:1/3}
+.phone .day{grid-template-columns:42px 1fr;padding:9px 12px}
+.phone .det-b{padding:16px}
+.phone .pane.sheet .pb{padding:14px 16px}
+.phone .hero{padding:18px}
+.phone .hero h2{font-size:19px}
+.phone .toast{bottom:80px}
+.phone .dfull{position:absolute;inset:0;z-index:25;background:var(--bg);overflow:auto;padding-top:34px}
+.phone .dback{display:flex;align-items:center;gap:6px;padding:10px 12px;font-weight:600}
+.p-bar{display:grid;grid-template-columns:repeat(5,1fr);border-top:1px solid var(--line);background:var(--card);padding:6px 4px 22px;flex:none}
+.p-bar a{display:flex;flex-direction:column;align-items:center;gap:3px;font-size:11px;color:var(--mut);padding:4px 0;border-radius:10px;margin:0 4px;cursor:pointer}
+@media (max-width:430px){.stage{padding:8px 0 24px}.cap{padding:10px 12px 0}.phone{border-radius:0;border-left:0;border-right:0}}
+:root{--bl:#1f5fa8;--bls:#e1ecfa}
+:root[data-theme=dark]{--bl:#8ab8f2;--bls:#14263d}
+.stt.bl{background:var(--bls);color:var(--bl)}
+.hs{margin-left:auto}
+.grp.hs button{background:var(--card)}
+.grp button.on{background:var(--fg);color:var(--bg)}
+.head .grp{align-self:center}
+.fbar{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:16px}
+.fchips{display:flex;gap:6px;flex-wrap:wrap}
+.fc{border:1px solid var(--line2);border-radius:99px;padding:4px 12px;background:var(--card);font-size:13px}
+.fc.on{border:2px solid var(--fg);padding:3px 11px;font-weight:700;background:var(--soft)}
+.fc .n{color:var(--mut);font-weight:400;margin-left:4px}
+.board{display:grid;gap:12px;align-items:start;overflow-x:auto;padding-bottom:8px}
+.col{background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:8px;display:flex;flex-direction:column;gap:8px;min-height:150px}
+.col.drop{outline:2px dashed var(--fg);outline-offset:-4px}
+.ch{display:flex;justify-content:space-between;align-items:center;padding:4px 4px 2px;font-weight:700;font-size:13.5px;width:100%}
+.ch .num{background:var(--card);margin-left:0}
+.ch .cv{color:var(--mut)}
+.bc{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px 12px;display:flex;flex-direction:column;gap:6px;cursor:grab}
+.bc:hover{border-color:var(--line2)}
+.bc.due{border-left:3px solid var(--warn)}
+.bt{display:flex;gap:6px;justify-content:space-between;align-items:flex-start}
+.bt>div{min-width:0}.bt b{display:block;font-weight:600}.bt .mut{display:block;font-size:13px}
+.mb{width:28px;height:28px;border-radius:6px;display:grid;place-items:center;color:var(--mut);flex:none;text-align:center;margin:-4px -6px 0 0}
+.mb:hover{background:var(--soft)}
+.bm{display:flex;gap:4px 8px;align-items:center;flex-wrap:wrap;font-size:12.5px}
+.bm .chip{font-size:12px;padding:1px 8px}
+.bn{display:flex;flex-direction:column;gap:4px;align-items:flex-start;font-size:12.5px}
+.colempty{color:var(--mut);font-size:13px;padding:8px 4px}
+.sg{margin-bottom:20px}
+.sgh{display:flex;align-items:center;gap:8px;width:100%;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--mut);margin-bottom:8px;font-weight:700}
+.sgh .num{text-transform:none;letter-spacing:0;margin-left:0}
+.brow{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr) minmax(0,1.2fr) 32px;gap:4px 14px;align-items:center;padding:12px 16px;border-top:1px solid var(--line);width:100%;cursor:pointer}
+.brow:first-child{border-top:0}.brow:hover{background:var(--soft)}
+.brow .t b{display:block;font-weight:600}.brow .t .mut{display:block;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.brow .nx{display:flex;flex-direction:column;gap:2px;align-items:flex-start;font-size:12.5px}
+.tw{overflow-x:auto}
+.tbl{width:100%;border-collapse:collapse}
+.tbl th{font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:var(--mut);text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);white-space:nowrap}
+.tbl th button{font:inherit;text-transform:inherit;letter-spacing:inherit;color:inherit;font-weight:700}
+.tbl th[aria-sort] button{color:var(--fg)}
+.tbl td{padding:10px 12px;border-top:1px solid var(--line);vertical-align:top}
+.tbl tbody tr:first-child td{border-top:0}
+.tbl tbody tr{cursor:pointer}.tbl tbody tr:hover{background:var(--soft)}
+.tbl td b{font-weight:600}
+.due-t{color:var(--warn);font-weight:700}
+.menu{position:fixed;z-index:70;width:240px;max-height:calc(100vh - 16px);overflow:auto;background:var(--card);border:1px solid var(--line2);border-radius:10px;box-shadow:0 10px 30px var(--shadow);padding:6px}
+.menu .mh{font-size:12px;color:var(--mut);padding:6px 10px 4px}
+.menu button{display:flex;gap:8px;align-items:center;width:100%;padding:6px 10px;border-radius:6px;min-height:32px}
+.menu button:hover{background:var(--soft)}
+.menu .sp{width:16px;flex:none}
+.menu hr{border:0;border-top:1px solid var(--line);margin:6px 0}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:24px}
+.kpi{padding:16px}.kpi b{font-size:28px;line-height:1.1;display:block}.kpi span{color:var(--mut)}
+.fun{display:grid;grid-template-columns:132px minmax(0,1fr) 150px;gap:8px 12px;align-items:center;padding:6px 16px}
+.bar2{height:14px;background:var(--soft);border:1px solid var(--line);border-radius:4px;overflow:hidden}
+.bar2 i{display:block;height:100%;background:var(--mut)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start}
+.card.pad{padding:12px 0}
+.zt{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:16px}
+.paper{background:#fff;color:#111;border:1px solid var(--line2);box-shadow:0 8px 24px var(--shadow);padding:32px 36px;max-width:820px;margin:0 auto}
+.paper h2{font-size:20px;margin-bottom:4px}.paper p{color:#444;margin-bottom:2px}
+.paper table{width:100%;border-collapse:collapse;font-size:13px;margin-top:16px}
+.paper th,.paper td{border-bottom:1px solid #ccc;padding:6px 8px;text-align:left;vertical-align:top;color:#111}
+.paper th{font-size:11.5px;text-transform:uppercase;letter-spacing:.04em;color:#444}
+.paper .sig{margin-top:40px;border-top:1px solid #111;width:260px;padding-top:4px;font-size:12px;color:#444}
+.pbar2{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:16px}
+.pbar2 span{flex:1;min-width:200px;color:var(--mut)}
+.pl{padding:8px 0;border-bottom:1px solid #ccc}.pl b{font-weight:600}.pl div{font-size:12.5px;color:#444}
+.kt{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:12px}
+.kt h2{font-size:18px}
+.mon{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--card)}
+.mon .dh{padding:8px;font-size:12px;font-weight:700;color:var(--mut);text-transform:uppercase;letter-spacing:.05em;border-bottom:1px solid var(--line);background:var(--soft)}
+.mon .dc{min-height:104px;padding:6px;border-right:1px solid var(--line);border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:3px;min-width:0}
+.mon .dc:nth-child(7n){border-right:0}
+.dc.out{background:var(--bg);color:var(--mut)}
+.dc .dn{font-size:12.5px;font-weight:600;width:24px;height:24px;display:grid;place-items:center;border-radius:50%}
+.dc.today .dn{background:var(--fg);color:var(--bg)}
+.ek{display:block;width:100%;font-size:12px;padding:2px 6px;border-radius:5px;border-left:3px solid var(--line2);background:var(--soft);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ek b{font-weight:700}
+.ek.gespraech{border-color:var(--ok);background:var(--oks)}
+.ek.frist{border-color:var(--warn);background:var(--warns)}
+.ek.nachfassen{border-color:var(--bl);background:var(--bls)}
+.more{font-size:12px;color:var(--mut);padding:0 6px}
+.leg{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+.wk{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px}
+.wd{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px;display:flex;flex-direction:column;gap:6px;min-height:240px;min-width:0}
+.wd.today{border:2px solid var(--fg)}
+.wd>b{font-size:13px}
+.we{display:flex;flex-direction:column;gap:4px;align-items:flex-start;width:100%;font-size:12.5px;padding:6px 8px;border-radius:6px;border-left:3px solid var(--line2);background:var(--soft)}
+.we.gespraech{border-color:var(--ok);background:var(--oks)}.we.frist{border-color:var(--warn);background:var(--warns)}.we.nachfassen{border-color:var(--bl);background:var(--bls)}
+.we b{font-weight:700}
+.agd{padding:8px 16px 2px;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--mut);font-weight:700;border-top:1px solid var(--line)}
+.agd:first-child{border-top:0}
+.ar{display:flex;flex-direction:column;gap:4px;align-items:flex-start;padding:8px 16px 12px;width:100%}
+.dl{display:grid;grid-template-columns:110px 1fr;gap:6px 12px;margin:12px 0}
+.dl dt{color:var(--mut)}.dl dd{margin:0}
+.phone .hs{order:3;flex:1 1 100%;margin-left:0}
+.phone .hs button{flex:1;text-align:center}
+.phone .kpis{grid-template-columns:1fr 1fr}
+.phone .two{grid-template-columns:1fr}
+.phone .fun{grid-template-columns:90px minmax(0,1fr) 74px;padding:6px 12px;font-size:12.5px}
+.phone .brow{grid-template-columns:minmax(0,1fr) 32px}
+.phone .brow .mb{grid-row:1;grid-column:2}
+.phone .col{margin-bottom:12px}
+.phone .paper{padding:16px}
+.phone .menu{width:min(280px,calc(100vw - 16px))}
+.phone .fbar{gap:8px}
+.phone .wd{min-height:0}
+.phone .mon .dc{min-height:70px}
+.app .grp button.on,.phone .grp button.on{background:var(--soft);color:var(--fg);box-shadow:inset 0 -2px 0 var(--fg)}
+.we{min-width:0;overflow:hidden;overflow-wrap:break-word;hyphens:auto;cursor:pointer}
+.dockd .page{padding:24px 16px 32px}
+.dockd .wk{gap:4px}
+.dockd .wd{padding:6px 4px}
+.dockd .we{padding:5px;font-size:12px}
+.dockd .we .link{display:none}
+.we .btn.sm{padding:0 6px;font-size:12px;max-width:100%}
+.we .link{font-size:12px}
+.pane.dock{position:static;flex:none;box-shadow:none;height:auto}
+.phone .brow>*{grid-column:1}
+.phone .brow>.mb{grid-column:2;grid-row:1}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="i-home" viewBox="0 0 24 24"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/></symbol>
+<symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></symbol>
+<symbol id="i-file" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M16 13H8M16 17H8"/></symbol>
+<symbol id="i-user" viewBox="0 0 24 24"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></symbol>
+<symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></symbol>
+<symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/></symbol>
+<symbol id="i-bld" viewBox="0 0 24 24"><path d="M4 21V5l8-2v18M12 9h8v12M7 9h2M7 13h2M3 21h18"/></symbol>
+<symbol id="i-prof" viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></symbol>
+<symbol id="i-back" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></symbol>
+<symbol id="i-chk" viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></symbol>
+<symbol id="i-ext" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></symbol>
+<symbol id="i-cal" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></symbol>
+<symbol id="i-mail" viewBox="0 0 24 24"><path d="M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"/><path d="M22 6l-10 7L2 6"/></symbol>
+<symbol id="i-send" viewBox="0 0 24 24"><path d="M3 11l18-8-8 18-2-8z"/></symbol>
+<symbol id="i-redo" viewBox="0 0 24 24"><path d="M4 12a8 8 0 0114-5l2 2M20 4v5h-5M20 12a8 8 0 01-14 5l-2-2M4 20v-5h5"/></symbol>
+<symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+<symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4zM8 9h8M8 12h5"/></symbol>
+<symbol id="i-proben" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M9 9v11"/></symbol>
+<symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 20V4M4 20h16M8 16v-5M13 16V7M18 16v-8"/></symbol>
+<symbol id="i-down" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+<symbol id="i-right" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol>
+</defs></svg>
+
+<header class="bar0"><div class="b0"><b>Entwurf: Bewerbungen · Berichte · Kalender</b>
+<div class="grp" role="group" aria-label="Seite" data-g="page"></div>
+<div class="grp" role="group" aria-label="Richtung" data-g="dir"></div>
+<div class="grp" role="group" aria-label="Zustand" data-g="st"></div>
+<div class="grp" role="group" aria-label="Ansicht" data-g="dev"></div>
+<div class="grp" role="group" aria-label="Thema" data-g="th"></div>
+</div></header>
+<div class="cap" id="cap"></div>
+<div class="stage"><div id="frame"></div></div>
+
+<script>
+const ic = (n, c = '') => `<svg class="ic ${c}" aria-hidden="true"><use href="#i-${n}"/></svg>`;
+const TODAY = '2026-12-21';
+const S = { page: 'bew', dir: 'A', st: 'full', dev: 'desk', th: 'light', view: 'tafel', prof: '', sfl: '', sort: 'fu', asc: true,
+  open: { work: true, sent: true, talk: true, done: false }, panel: null, menu: null, mpos: null, bt: 'ueb', zeit: '3m', kv: 'monat', toast: '', form: {}, errs: {}, print: false };
+
+/* ---------- Beispieldaten (alles erfunden) ---------- */
+const PROF = { dis: 'Disposition & Logistik', kam: 'Key Account & Vertrieb', pl: 'Projekt & Prozesse' };
+const ST = { new: 'Neu', interesting: 'Interessant', in_progress: 'In Arbeit', ready: 'Bereit', sent: 'Gesendet', reply: 'Antwort', interview: 'Gespräch', offer: 'Angebot', accepted: 'Zusage', rejected: 'Absage', discarded: 'Zurückgezogen' };
+const GR = [
+  { id: 'work', l: 'Vorbereitet', s: ['new', 'interesting', 'in_progress', 'ready'] },
+  { id: 'sent', l: 'Gesendet', s: ['sent'] },
+  { id: 'talk', l: 'Im Gespräch', s: ['reply', 'interview', 'offer'] },
+  { id: 'done', l: 'Abgeschlossen', s: ['accepted', 'rejected', 'discarded'] }
+];
+const grpOf = (b) => GR.find((g) => g.s.includes(b.s));
+const STNEXT = { new: 'Unterlagen zusammenstellen', interesting: 'Entscheiden, ob du dich bewirbst', in_progress: 'Anschreiben prüfen', ready: 'Mappe senden', sent: 'Auf Antwort warten', reply: 'Antwort lesen', interview: 'Gespräch vorbereiten', offer: 'Angebot prüfen', accepted: 'Zusage erhalten', rejected: 'Absage erhalten', discarded: 'Zurückgezogen' };
+const BEW = [
+  { id: 1, f: 'Nordlicht Logistik GmbH', t: 'Disponent Transportlogistik', p: 'dis', s: 'interview', c: '2026-11-28', sent: '2026-12-01', fu: null, q: 'Karriereseite', nx: 'Gespräch am 22.12.', nd: '22.12., 10:00' },
+  { id: 2, f: 'Elbtal Software GmbH', t: 'Projektleiter Logistik-IT', p: 'pl', s: 'ready', c: '2026-12-10', sent: null, fu: null, q: 'Jobmail', nx: 'Mappe senden', nd: 'bis 23.12.', due: 1 },
+  { id: 3, f: 'Kranich Medien Verlag', t: 'Projektmanager Digital', p: 'pl', s: 'in_progress', c: '2026-12-14', sent: null, fu: null, q: 'Portal', nx: 'Anschreiben weiterschreiben', nd: 'bis 30.12.' },
+  { id: 4, f: 'Möller Logistik AG', t: 'Key Account Manager Kontraktlogistik', p: 'kam', s: 'reply', c: '2026-11-30', sent: '2026-12-05', fu: null, q: 'Portal', nx: 'Telefonat am 22.12.', nd: '22.12., 16:30' },
+  { id: 5, f: 'Sonnenhof Transporte KG', t: 'Teamleiter Lager & Versand', p: 'dis', s: 'sent', c: '2026-11-28', sent: '2026-12-02', fu: '2026-12-23', q: 'Arbeitsagentur', nx: 'Nachfassen', nd: 'bis 23.12.', due: 1 },
+  { id: 6, f: 'Stadtwerke Lindau', t: 'Disponent Fuhrpark', p: 'dis', s: 'sent', c: '2026-12-01', sent: '2026-12-08', fu: '2026-12-23', q: 'Jobmail', nx: 'Nachfassen', nd: 'bis 23.12.', due: 1 },
+  { id: 7, f: 'Brandt & Söhne Spedition', t: 'Supply-Chain-Manager', p: 'pl', s: 'sent', c: '2026-12-05', sent: '2026-12-10', fu: '2026-12-27', q: 'Karriereseite', nx: 'Auf Antwort warten', nd: 'Nachfassen 27.12.' },
+  { id: 8, f: 'Tideport Umschlag GmbH', t: 'Disponent Seefracht', p: 'dis', s: 'sent', c: '2026-12-12', sent: '2026-12-15', fu: '2027-01-05', q: 'Arbeitsagentur', nx: 'Auf Antwort warten', nd: 'gesendet 15.12.' },
+  { id: 9, f: 'Hafenwerk Bremen GmbH', t: 'Initiativ: Disposition', p: 'dis', s: 'new', c: '2026-12-19', sent: null, fu: null, q: 'Initiativ', nx: 'Unterlagen zusammenstellen', nd: 'angelegt 19.12.' },
+  { id: 10, f: 'Fjordtor Spedition GmbH', t: 'Operations Manager Land', p: 'pl', s: 'interesting', c: '2026-12-18', sent: null, fu: null, q: 'Karriereseite', nx: 'Entscheiden, ob du dich bewirbst', nd: 'angelegt 18.12.' },
+  { id: 11, f: 'Hanseatische Kühllogistik AG', t: 'Key Account Manager Kühlkette', p: 'kam', s: 'offer', c: '2026-11-10', sent: '2026-11-25', fu: null, q: 'Initiativ', nx: 'Angebot prüfen', nd: 'Antwort bis 30.12.', due: 1 },
+  { id: 12, f: 'Kranich Frachtkontor GmbH', t: 'Disponent Stückgut', p: 'dis', s: 'accepted', c: '2026-09-01', sent: '2026-09-14', fu: null, q: 'Karriereseite', nx: 'Zusage am 21.09.', nd: '' },
+  { id: 13, f: 'Rheinkai Umschlag GmbH', t: 'Fahrer / Disponent Teilzeit', p: 'dis', s: 'rejected', c: '2026-10-28', sent: '2026-11-03', fu: null, q: 'Jobmail', nx: 'Absage am 21.12.', nd: '' },
+  { id: 14, f: 'Lindemann Handelsgruppe', t: 'Einkäufer Transportdienstleistungen', p: 'kam', s: 'rejected', c: '2025-12-12', sent: '2025-12-15', fu: null, q: 'Portal', nx: 'Absage am 09.01.', nd: '' },
+  { id: 15, f: 'Weserland Transporte KG', t: 'Lagerleiter', p: 'dis', s: 'discarded', c: '2026-11-15', sent: null, fu: null, q: 'Portal', nx: 'Zurückgezogen am 18.11.', nd: '' }
+];
+const EV = [
+  { id: 1, d: '2026-12-10', k: 'aufgabe', x: 'Lebenslauf für Brandt & Söhne anpassen', b: 7 },
+  { id: 2, d: '2026-12-17', time: '14:00', k: 'gespraech', x: 'Erstgespräch bei Hanseatische Kühllogistik AG', b: 11, o: 'Telefon', sp: 1 },
+  { id: 3, d: '2026-12-21', k: 'aufgabe', x: 'Mappe für Elbtal Software prüfen', b: 2, n: 'Lebenslauf und Anschreiben noch einmal lesen, dann senden.' },
+  { id: 4, d: '2026-12-22', time: '10:00', k: 'gespraech', x: 'Videogespräch bei Nordlicht Logistik GmbH', b: 1, o: 'Video-Link in der Einladung', n: 'Mit Jana Roth aus der Personalabteilung. Dein Spickzettel ist fertig.', sp: 1 },
+  { id: 5, d: '2026-12-22', time: '16:30', k: 'gespraech', x: 'Telefonat mit Jana Roth, Möller Logistik AG', b: 4, o: 'Telefon', sp: 1 },
+  { id: 6, d: '2026-12-23', k: 'frist', x: 'Unterlagen nachreichen, Sonnenhof Transporte KG', b: 5, n: 'Die Firma wollte noch ein Zeugnis.' },
+  { id: 7, d: '2026-12-23', k: 'nachfassen', x: 'Nachfassen bei Stadtwerke Lindau', b: 6 },
+  { id: 8, d: '2026-12-27', k: 'nachfassen', x: 'Nachfassen bei Brandt & Söhne Spedition', b: 7 },
+  { id: 9, d: '2026-12-28', k: 'aufgabe', x: 'Anschreiben für Kranich Medien Verlag fertig schreiben', b: 3 },
+  { id: 10, d: '2026-12-30', k: 'frist', x: 'Antwort auf das Angebot, Hanseatische Kühllogistik AG', b: 11 },
+  { id: 11, d: '2027-01-05', k: 'nachfassen', x: 'Nachfassen bei Tideport Umschlag GmbH', b: 8 }
+];
+const KIND = { gespraech: ['Gespräch', 'ok'], aufgabe: ['Aufgabe', ''], nachfassen: ['Nachfassen', 'bl'], frist: ['Frist', 'w'] };
+const ANS = ['reply', 'interview', 'offer', 'accepted', 'rejected'];
+const QUELLEN = ['Arbeitsagentur', 'Karriereseite', 'Jobmail', 'Portal', 'Initiativ'];
+const ZEIT = [['30', 'Letzte 30 Tage', '2026-11-21'], ['3m', '3 Monate', '2026-09-21'], ['jahr', 'Dieses Jahr', '2026-01-01'], ['alles', 'Alles', '0000-00-00']];
+const WT = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
+
+/* ---------- Bausteine ---------- */
+const ph = () => S.dev === 'phone';
+const D = () => (S.st === 'empty' ? [] : BEW);
+const E = () => (S.st === 'empty' ? [] : EV);
+const fd = (iso) => (iso ? `${iso.slice(8)}.${iso.slice(5, 7)}.` : '–');
+const fdy = (iso) => (iso ? `${iso.slice(8)}.${iso.slice(5, 7)}.${iso.slice(0, 4)}` : '–');
+const wd = (iso) => WT[new Date(iso + 'T12:00:00').getDay()];
+const stt = (c, w) => `<span class="stt ${c}"><i></i>${w}</span>`;
+const nxCls = (b) => (b.due ? 'w' : ['interview', 'reply', 'accepted'].includes(b.s) ? 'ok' : '');
+const filtered = () => D().filter((b) => !S.prof || b.p === S.prof);
+const stateBox = (kind, h, p, btn, a, v) => `<div class="card ${kind === 'err' ? 'errc' : 'empty'}" ${kind === 'err' ? 'role="alert"' : ''}><h2>${h}</h2><p>${p}</p><button class="btn" data-a="${a}" data-v="${v || ''}">${btn}</button></div>`;
+const pri = (a, v, t) => `<button class="btn pri" data-a="${a}" data-v="${v}">${t}</button>`;
+const PAGES = [['bew', 'Bewerbungen'], ['ber', 'Berichte'], ['kal', 'Kalender']];
+const head = (title, sub, extra, main) => `<div class="head"><div class="h"><h1>${title}</h1>${sub ? `<p>${sub}</p>` : ''}</div><div class="grp hs" role="group" aria-label="Bereich">${PAGES.map(([k, l]) => `<button data-k="page" data-v="${k}" aria-pressed="${S.page === k}" class="${S.page === k ? 'on' : ''}">${l}</button>`).join('')}</div>${extra || ''}${main}</div>`;
+const tog = (a, cur, opts, label) => `<div class="grp" role="group" aria-label="${label}">${opts.map(([v, l]) => `<button data-a="${a}" data-v="${v}" aria-pressed="${cur === v}" class="${cur === v ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+
+/* ---------- Bewerbungen ---------- */
+function chipsRow() {
+  const all = D(), n = (k) => all.filter((b) => b.p === k).length;
+  const chips = [['', `Alle<span class="n">${all.length}</span>`], ...Object.entries(PROF).map(([k, l]) => [k, `${l}<span class="n">${n(k)}</span>`])]
+    .map(([k, l]) => `<button class="fc ${S.prof === k ? 'on' : ''}" data-a="prof" data-v="${k}" aria-pressed="${S.prof === k}">${l}</button>`).join('');
+  const opts = S.dir === 'A' ? [['tafel', 'Tafel'], ['liste', 'Liste']] : [['tafel', 'Nach Stufen'], ['liste', 'Tabelle']];
+  return `<div class="fbar"><div class="fchips" role="group" aria-label="Filter nach Jobprofil">${chips}</div>${tog('view', S.view, opts, 'Darstellung')}</div>`;
+}
+const menuBtn = (b) => `<button class="mb" data-a="menu" data-v="${b.id}" aria-haspopup="menu" aria-label="Stufe ändern für ${b.f}">${ic('more')}</button>`;
+function card(b) {
+  return `<article class="bc ${b.due ? 'due' : ''}" draggable="true" tabindex="0" data-id="${b.id}" data-a="openb" data-v="${b.id}"><div class="bt"><div><b>${b.f}</b><span class="mut">${b.t}</span></div>${menuBtn(b)}</div>
+  <div class="bm"><span class="chip">${PROF[b.p] || 'kein Jobprofil'}</span><span class="mut">${ST[b.s]}</span></div>
+  <div class="bn">${stt(nxCls(b), b.nx)}${b.nd ? `<span class="mut">${b.nd}</span>` : ''}</div></article>`;
+}
+function board() {
+  const L = filtered();
+  if (ph()) return GR.map((g) => {
+    const it = L.filter((b) => g.s.includes(b.s)), op = S.open[g.id];
+    return `<section class="col"><button class="ch" data-a="tog" data-v="${g.id}" aria-expanded="${op}"><span>${g.l} <span class="num">${it.length}</span></span><span class="cv">${ic(op ? 'down' : 'right', 's')}</span></button>${op ? (it.map(card).join('') || '<p class="colempty">Nichts in dieser Stufe.</p>') : ''}</section>`;
+  }).join('');
+  const dn = S.open.done;
+  return `<div class="board" style="grid-template-columns:repeat(3,minmax(240px,1fr)) ${dn ? 'minmax(240px,1fr)' : '190px'}">${GR.map((g) => {
+    const it = L.filter((b) => g.s.includes(b.s));
+    if (g.id === 'done') return `<section class="col" data-drop="done"><button class="ch" data-a="tog" data-v="done" aria-expanded="${dn}"><span>${g.l} <span class="num">${it.length}</span></span><span class="cv">${ic(dn ? 'down' : 'right', 's')}</span></button>${dn ? (it.map(card).join('') || '<p class="colempty">Nichts abgeschlossen.</p>') : ''}</section>`;
+    return `<section class="col" data-drop="${g.id}"><div class="ch"><span>${g.l} <span class="num">${it.length}</span></span></div>${it.map(card).join('') || '<p class="colempty">Nichts in dieser Stufe. Zieh eine Karte hierher.</p>'}</section>`;
+  }).join('')}</div>`;
+}
+const brow = (b) => `<div class="brow" data-a="openb" data-v="${b.id}" tabindex="0"><div class="t"><b>${b.f}</b><span class="mut">${b.t}</span></div><span><span class="chip">${PROF[b.p] || 'kein Jobprofil'}</span></span><div class="nx">${stt(nxCls(b), b.nx)}${b.nd ? `<span class="mut">${b.nd}</span>` : ''}</div>${menuBtn(b)}</div>`;
+function stufenListe() {
+  const L = filtered();
+  return GR.map((g) => {
+    const it = L.filter((b) => g.s.includes(b.s)), op = S.open[g.id];
+    return `<section class="sg"><button class="sgh" data-a="tog" data-v="${g.id}" aria-expanded="${op}">${ic(op ? 'down' : 'right', 's')}${g.l} <span class="num">${it.length}</span></button>${op ? `<div class="card">${it.map(brow).join('') || '<div class="row"><span class="mut">Nichts in dieser Stufe.</span></div>'}</div>` : ''}</section>`;
+  }).join('');
+}
+const SORTS = { f: (b) => b.f, t: (b) => b.t, p: (b) => PROF[b.p] || '', s: (b) => GR.flatMap((g) => g.s).indexOf(b.s), fu: (b) => b.fu, sent: (b) => b.sent, q: (b) => b.q };
+const COLS = [['f', 'Firma'], ['t', 'Stelle'], ['p', 'Jobprofil'], ['s', 'Stufe'], ['fu', 'Nachfassen am'], ['sent', 'Gesendet am'], ['q', 'Quelle']];
+function tabelle() {
+  const sfChips = `<div class="fchips" role="group" aria-label="Filter nach Stufe" style="margin-bottom:12px">${[['', 'Alle Stufen', filtered().length], ...GR.map((g) => [g.id, g.l, filtered().filter((b) => g.s.includes(b.s)).length])].map(([k, l, n]) => `<button class="fc ${S.sfl === k ? 'on' : ''}" data-a="sfl" data-v="${k}" aria-pressed="${S.sfl === k}">${l}<span class="n">${n}</span></button>`).join('')}</div>`;
+  let L = filtered().filter((b) => !S.sfl || grpOf(b).id === S.sfl);
+  const key = SORTS[S.sort], dir = S.asc ? 1 : -1;
+  L = [...L].sort((a, b) => { const x = key(a), y = key(b); if (x == null || x === '') return y == null || y === '' ? 0 : 1; if (y == null || y === '') return -1; return (x > y ? 1 : x < y ? -1 : 0) * dir; });
+  if (!L.length) return sfChips + `<div class="card empty" style="padding:20px"><p style="margin:0 auto">In dieser Stufe liegt nichts. Wähl oben eine andere Stufe.</p></div>`;
+  if (ph()) return sfChips + `<div class="field"><label for="srt">Sortieren nach</label><select id="srt" class="in" data-sel="sort">${COLS.map(([k, l]) => `<option value="${k}" ${S.sort === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div><div class="card">${L.map((b) => `<div class="brow" data-a="openb" data-v="${b.id}" tabindex="0"><div class="t"><b>${b.f}</b><span class="mut">${b.t}</span><span class="mut">${ST[b.s]} · ${PROF[b.p] || 'kein Jobprofil'}</span><span class="mut">Nachfassen ${fd(b.fu)} · gesendet ${fd(b.sent)} · ${b.q || '–'}</span></div>${menuBtn(b)}</div>`).join('')}</div>`;
+  return sfChips + `<div class="card tw"><table class="tbl"><thead><tr>${COLS.map(([k, l]) => `<th scope="col" ${S.sort === k ? `aria-sort="${S.asc ? 'ascending' : 'descending'}"` : ''}><button data-a="sort" data-v="${k}">${l}${S.sort === k ? (S.asc ? ' ▲' : ' ▼') : ''}</button></th>`).join('')}</tr></thead><tbody>${L.map((b) => `<tr data-a="openb" data-v="${b.id}" tabindex="0"><td><b>${b.f}</b></td><td>${b.t}</td><td><span class="chip">${PROF[b.p] || 'kein Jobprofil'}</span></td><td>${ST[b.s]}</td><td>${b.fu ? (b.due ? `<span class="due-t">${fd(b.fu)} fällig</span>` : fd(b.fu)) : '–'}</td><td>${fd(b.sent)}</td><td>${b.q || '–'}</td></tr>`).join('')}</tbody></table></div>`;
+}
+function bew() {
+  const st = S.panel === 'neu' && S.st === 'err' ? 'full' : S.st;
+  const h = head('Bewerbungen', '', '', pri('open', 'neu', 'Bewerbung anlegen'));
+  if (st === 'err') return h + stateBox('err', 'Deine Bewerbungen konnten nicht geladen werden', 'Die Verbindung zur Datenbank ist abgebrochen. Deine Bewerbungen sind nicht verloren. Versuch es gleich noch einmal.', 'Nochmal versuchen', 'retry');
+  if (!D().length) return h + stateBox('empty', 'Erste Bewerbung anlegen', 'Eine Bewerbung ist eine Karte: Firma und Stelle reichen für den Anfang. Den Rest ergänzt du später, und Jobinator erinnert dich ans Nachfassen.', 'Bewerbung anlegen', 'open', 'neu');
+  return h + chipsRow() + (S.view === 'liste' ? tabelle() : S.dir === 'A' ? board() : stufenListe());
+}
+
+/* ---------- Berichte ---------- */
+const cut = () => ZEIT.find((z) => z[0] === S.zeit)[2];
+const zeitSeg = () => `<div class="zt"><span class="mut">Zeitraum</span>${tog('zeit', S.zeit, ZEIT.map(([k, l]) => [k, l]), 'Zeitraum')}</div>`;
+const barRow = (l, n, max, extra) => `<div class="fun"><span>${l}</span><div class="bar2" role="img" aria-label="${l}: ${n}"><i style="width:${max ? Math.round((n / max) * 100) : 0}%"></i></div><span><b>${n}</b> <span class="mut">${extra ? '(' + extra + ')' : ''}</span></span></div>`;
+function ueberblick() {
+  const L = D().filter((b) => b.c >= cut()), sent = L.filter((b) => b.sent), ans = sent.filter((b) => ANS.includes(b.s)), ges = sent.filter((b) => ['interview', 'offer', 'accepted'].includes(b.s)), zus = sent.filter((b) => b.s === 'accepted');
+  const quote = sent.length ? Math.round((ans.length / sent.length) * 100) : 0;
+  const kpi = (n, l) => `<div class="card kpi"><b>${n}</b><span>${l}</span></div>`;
+  const fun = [['Angelegt', L.length], ['Gesendet', sent.length], ['Antwort bekommen', ans.length], ['Gespräch', ges.length], ['Zusage', zus.length]];
+  const by = (list, keyf, names) => names.map(([k, l]) => { const g = list.filter((b) => keyf(b) === k); return barRow(l, g.length, Math.max(1, list.length), `${g.filter((b) => ANS.includes(b.s)).length} mit Antwort`); }).join('');
+  return `${zeitSeg()}<div class="kpis">${kpi(L.length, 'Bewerbungen gesamt')}${kpi(quote + ' %', 'Antwortquote')}${kpi(ges.length, 'Gespräche')}${kpi(zus.length, 'Zusagen')}</div>
+  <section class="sec"><h3>Vom Anlegen bis zur Zusage</h3><div class="card pad">${fun.map(([l, n]) => barRow(l, n, L.length)).join('')}</div></section>
+  <div class="two"><section class="sec"><h3>Je Jobprofil</h3><div class="card pad">${by(L, (b) => b.p, Object.entries(PROF))}</div></section><section class="sec"><h3>Je Quelle</h3><div class="card pad">${by(L, (b) => b.q, QUELLEN.map((q) => [q, q]))}</div></section></div>
+  <p class="hint2">Antwortquote = wie viele gesendete Bewerbungen eine Antwort bekommen haben (Absage zählt auch).</p>`;
+}
+const art = (b) => (b.q === 'Initiativ' ? 'Initiativbewerbung' : 'Bewerbung auf Anzeige · ' + b.q);
+const nachList = () => D().filter((b) => b.sent && b.sent >= cut()).sort((a, b) => (a.sent < b.sent ? 1 : -1));
+function nachRows(L, paper) {
+  if (ph()) return L.map((b) => paper ? `<div class="pl"><b>${fdy(b.sent)} · ${b.f}</b><div>${b.t}<br>${art(b)} · ${ST[b.s]}</div></div>` : `<div class="brow" style="cursor:default"><div class="t"><b>${fdy(b.sent)} · ${b.f}</b><span class="mut">${b.t}</span><span class="mut">${art(b)} · ${ST[b.s]}</span></div></div>`).join('');
+  return `<table class="${paper ? '' : 'tbl'}"><thead><tr>${['Datum', 'Firma', 'Stelle', 'Art / Quelle', 'Stand'].map((x) => `<th scope="col">${x}</th>`).join('')}</tr></thead><tbody>${L.map((b) => `<tr style="cursor:default"><td>${fdy(b.sent)}</td><td><b>${b.f}</b></td><td>${b.t}</td><td>${art(b)}</td><td>${ST[b.s]}</td></tr>`).join('')}</tbody></table>`;
+}
+function nachweis() {
+  const L = nachList();
+  if (!L.length) return zeitSeg() + stateBox('empty', 'Im Zeitraum keine gesendete Bewerbung', 'Hier steht, was du für Arbeitsagentur oder Jobcenter vorlegen kannst. Stell den Zeitraum weiter, dann erscheinen ältere Bewerbungen.', 'Zeitraum auf „Alles“ stellen', 'zeit', 'alles');
+  return `${zeitSeg()}<p class="mut" style="margin-bottom:12px">${L.length} gesendete ${L.length === 1 ? 'Bewerbung' : 'Bewerbungen'} im gewählten Zeitraum, neueste zuerst. Zum Vorlegen beim Amt.</p><div class="card ${ph() ? '' : 'tw'}">${nachRows(L, false)}</div>`;
+}
+function ber() {
+  const nach = S.bt === 'nach';
+  const main = nach ? pri('toast', 'PDF „Nachweis-Bewerbungen.pdf“ gespeichert (nur im Entwurf).', 'Als PDF speichern') : pri('bt', 'nach', 'Nachweis erstellen');
+  const h = head('Berichte', '', nach ? `<button class="btn" data-a="print">${ic('file', 's')}Drucken</button>` : '', main);
+  const tabs = `<div class="tabs" role="tablist">${[['ueb', 'Überblick'], ['nach', 'Nachweis']].map(([k, l]) => `<button role="tab" aria-selected="${S.bt === k}" class="${S.bt === k ? 'on' : ''}" data-a="bt" data-v="${k}">${l}</button>`).join('')}</div>`;
+  if (S.st === 'err') return h + tabs + stateBox('err', 'Die Zahlen konnten nicht berechnet werden', 'Deine Bewerbungen sind sicher, nur die Auswertung hat nicht geklappt. Versuch es gleich noch einmal.', 'Nochmal versuchen', 'retry');
+  if (!D().some((b) => b.sent)) return h + tabs + stateBox('empty', 'Noch nichts zu berichten', 'Sobald du die erste Bewerbung gesendet hast, siehst du hier, wie sie ankommt, und kannst einen Nachweis fürs Amt erzeugen.', 'Zu den Bewerbungen', 'page', 'bew');
+  return h + tabs + (nach ? nachweis() : ueberblick());
+}
+function printView() {
+  const L = nachList(), z = { 30: 'letzte 30 Tage', '3m': 'letzte 3 Monate', jahr: 'seit 01.01.2026', alles: 'alle Bewerbungen' }[S.zeit];
+  return `<main class="main"><div class="page"><div class="pbar2"><span>Druckansicht: So sieht das Blatt aus. Menü und Knöpfe fehlen auf dem Papier.</span><button class="btn" data-a="unprint">Zurück</button><button class="btn pri" data-a="toast" data-v="Zum Drucker geschickt (nur im Entwurf).">Jetzt drucken</button></div>
+  <div class="paper"><h2>Nachweis über Bewerbungen</h2><p>Kaya Brandt · Zeitraum: ${z} · erstellt am ${fdy(TODAY)}</p>${nachRows(L, true)}<div class="sig">Datum, Unterschrift</div></div></div></main>`;
+}
+
+/* ---------- Kalender ---------- */
+const evTxt = (e) => `${e.time ? e.time + ' ' : ''}${e.x}`;
+const legend = () => `<div class="leg">${Object.values(KIND).map(([l, c]) => stt(c, l)).join('')}</div>`;
+const chipEv = (e) => `<button class="ek ${e.k}" data-a="ev" data-v="${e.id}" title="${KIND[e.k][0]}: ${e.x}"><b>${KIND[e.k][0]}</b> ${e.time ? e.time + ' ' : ''}${e.x.replace(/^(Videogespräch|Telefonat|Erstgespräch|Nachfassen|Unterlagen nachreichen|Antwort auf das Angebot|Mappe|Anschreiben|Lebenslauf)[^,]*(bei|mit|für|,) ?/, '')}</button>`;
+function monat() {
+  const cells = []; // 30.11. bis 03.01., Woche beginnt Montag
+  for (let i = -1; i < 34; i++) { const d = new Date(Date.UTC(2026, 11, 1 + i)); cells.push(d.toISOString().slice(0, 10)); }
+  return `<div class="mon" role="grid" aria-label="Dezember 2026">${['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'].map((x) => `<div class="dh" role="columnheader">${x}</div>`).join('')}${cells.map((d) => {
+    const ev = E().filter((e) => e.d === d), out = d.slice(0, 7) !== '2026-12';
+    return `<div class="dc ${out ? 'out' : ''} ${d === TODAY ? 'today' : ''}" role="gridcell"><span class="dn">${+d.slice(8)}</span>${ev.slice(0, 2).map(chipEv).join('')}${ev.length > 2 ? `<span class="more">+${ev.length - 2} weitere</span>` : ''}</div>`;
+  }).join('')}</div>`;
+}
+function woche() {
+  const days = [...Array(7)].map((_, i) => new Date(Date.UTC(2026, 11, 21 + i)).toISOString().slice(0, 10));
+  return `<div class="wk">${days.map((d) => `<div class="wd ${d === TODAY ? 'today' : ''}"><b>${wd(d)} ${fd(d)}${d === TODAY ? ' · heute' : ''}</b>${E().filter((e) => e.d === d).map((e) => `<div class="we ${e.k}" data-a="ev" data-v="${e.id}"><b>${KIND[e.k][0]}</b><span>${evTxt(e)}</span><button class="link" data-a="ev" data-v="${e.id}">Einzelheiten</button>${e.sp ? `<button class="btn sm" data-a="open" data-v="spick">Spickzettel</button>` : ''}</div>`).join('') || '<span class="mut">–</span>'}</div>`).join('')}</div>`;
+}
+function agenda() {
+  const L = E().filter((e) => e.d >= TODAY).sort((a, b) => (a.d + (a.time || '')) > (b.d + (b.time || '')) ? 1 : -1);
+  let last = '';
+  return `<div class="card">${L.map((e) => { const h = e.d !== last ? `<div class="agd">${wd(e.d)} ${fdy(e.d)}${e.d === TODAY ? ' · heute' : ''}</div>` : ''; last = e.d; return `${h}<div class="ar">${stt(KIND[e.k][1], KIND[e.k][0])}<button data-a="ev" data-v="${e.id}"><b>${evTxt(e)}</b></button>${e.sp ? `<button class="btn sm" data-a="open" data-v="spick">Spickzettel</button>` : ''}</div>`; }).join('')}</div>`;
+}
+function kal() {
+  const h = head('Kalender', '', '', pri('open', 'termin', 'Termin eintragen'));
+  if (S.st === 'err') return h + stateBox('err', 'Dein Kalender konnte nicht geladen werden', 'Deine Termine sind nicht verloren. Versuch es gleich noch einmal.', 'Nochmal versuchen', 'retry');
+  if (!E().length) return h + stateBox('empty', 'Ersten Termin eintragen', 'Hier sammeln sich Gespräche, Fristen, Aufgaben und Erinnerungen zum Nachfassen. Alles, was zu einer Bewerbung gehört, steht dann an einem Ort.', 'Termin eintragen', 'open', 'termin');
+  if (ph()) return h + legend() + agenda();
+  const wk = S.kv === 'woche';
+  return h + `<div class="kt"><h2>${wk ? '21. bis 27. Dezember 2026' : 'Dezember 2026'}</h2><div style="display:flex;gap:8px;align-items:center"><button class="btn sm" data-a="toast" data-v="Im Entwurf gibt es nur diesen Monat.">‹ Zurück</button><button class="btn sm" data-a="toast" data-v="Im Entwurf gibt es nur diesen Monat.">Weiter ›</button>${tog('kv', S.kv, [['monat', 'Monat'], ['woche', 'Woche']], 'Ansicht')}</div></div>${legend()}${wk ? woche() : monat()}`;
+}
+
+/* ---------- Panels ---------- */
+const fld = (id, label, ctl, hint, opt, err) => `<div class="field"><label for="${id}">${label}${opt ? ' <span class="opt">(freiwillig)</span>' : ''}</label>${hint ? `<div class="hint">${hint}</div>` : ''}${ctl}${err ? `<div class="err" id="${id}-e">${err}</div>` : ''}</div>`;
+const inp = (id, ph2, bad, type = 'text') => `<input class="in ${bad ? 'bad' : ''}" id="${id}" data-f="${id}" type="${type}" value="${(S.form[id] || '').replace(/"/g, '&quot;')}" placeholder="${ph2 || ''}" ${bad ? `aria-invalid="true" aria-describedby="${id}-e"` : ''}>`;
+function panel(dock) {
+  const p = S.panel; if (!p) return '';
+  let title, sub = '', body, foot = `<button class="btn" data-a="close">Abbrechen</button><button class="btn strong" data-a="SAVE">Speichern</button>`;
+  const F = S.form;
+  if (p === 'neu') {
+    const eF = S.errs.firma || (S.st === 'err' && !F.firma), eS = S.errs.stelle, pv = F.prof ?? S.prof;
+    title = 'Bewerbung anlegen'; sub = 'Firma und Stelle reichen für den Anfang.';
+    body = fld('firma', 'Firma', inp('firma', 'z. B. Nordlicht Logistik GmbH', eF), 'Bei wem bewirbst du dich?', 0, eF ? 'Trag die Firma ein, damit du die Bewerbung wiederfindest.' : '') +
+      fld('stelle', 'Stelle', inp('stelle', 'z. B. Disponent Transportlogistik', eS), '', 0, eS ? 'Trag die Stelle ein, auf die du dich bewirbst.' : '') +
+      fld('link', 'Link zur Anzeige', inp('link', 'https://…'), 'Dann hast du die Anzeige später gleich zur Hand.', 1) +
+      fld('prof', 'Jobprofil', `<select class="in" id="prof" data-f="prof"><option value="">Noch keins</option>${Object.entries(PROF).map(([k, l]) => `<option value="${k}" ${pv === k ? 'selected' : ''}>${l}</option>`).join('')}</select>`, S.prof ? 'Schon eingestellt, weil du gerade danach filterst.' : 'Zu welcher Art von Stelle passt sie?');
+    foot = foot.replace('SAVE', 'nsave').replace('Speichern', 'Bewerbung anlegen');
+  } else if (p === 'termin') {
+    const eB = S.errs.bew, eD = S.errs.datum, art = F.art || 'gespraech';
+    title = 'Termin eintragen'; sub = 'Gespräch, Aufgabe, Nachfassen oder Frist.';
+    body = fld('bew', 'Bewerbung', `<select class="in ${eB ? 'bad' : ''}" id="bew" data-f="bew" ${eB ? 'aria-invalid="true" aria-describedby="bew-e"' : ''}><option value="">Bitte wählen</option>${BEW.filter((b) => grpOf(b).id !== 'done').map((b) => `<option value="${b.id}" ${F.bew == b.id ? 'selected' : ''}>${b.f} · ${b.t}</option>`).join('')}</select>`, '', 0, eB ? 'Wähl die Bewerbung, zu der der Termin gehört.' : '') +
+      fld('art', 'Art', `<div class="seg" role="group" aria-label="Art">${Object.entries(KIND).map(([k, [l]]) => `<button data-a="art" data-v="${k}" aria-pressed="${art === k}" class="${art === k ? 'on' : ''}">${l}</button>`).join('')}</div>`) +
+      fld('datum', 'Datum', `<input class="in ${eD ? 'bad' : ''}" style="max-width:200px" id="datum" data-f="datum" type="date" value="${F.datum || ''}" ${eD ? 'aria-invalid="true" aria-describedby="datum-e"' : ''}>`, '', 0, eD ? 'Trag ein Datum ein.' : '') +
+      fld('uhr', 'Uhrzeit', `<input class="in" style="max-width:140px" id="uhr" data-f="uhr" type="time" value="${F.uhr || ''}">`, '', 1) +
+      fld('ort', 'Ort oder Link', inp('ort', 'z. B. Video-Link oder Straße'), '', 1) +
+      fld('notiz', 'Notiz', `<textarea class="in" id="notiz" data-f="notiz">${F.notiz || ''}</textarea>`, '', 1);
+    foot = foot.replace('SAVE', 'tsave').replace('Speichern', 'Termin eintragen');
+  } else if (p.startsWith('ev:')) {
+    const e = EV.find((x) => x.id === +p.slice(3)), b = BEW.find((x) => x.id === e.b);
+    title = e.x; sub = '';
+    body = `${stt(KIND[e.k][1], KIND[e.k][0])}<dl class="dl"><dt>Wann</dt><dd>${wd(e.d)} ${fdy(e.d)}${e.time ? `, ${e.time} Uhr` : ''}</dd><dt>Ort oder Link</dt><dd>${e.o || '–'}</dd><dt>Bewerbung</dt><dd><a class="link" data-a="openb" data-v="${b.id}">${b.f} · ${b.t}</a></dd><dt>Notiz</dt><dd>${e.n || '–'}</dd></dl>`;
+    foot = `<button class="btn" data-a="close">Schließen</button>${e.sp ? `<button class="btn strong" data-a="open" data-v="spick">Spickzettel öffnen</button>` : ''}`;
+  } else if (p === 'spick') {
+    title = 'Spickzettel'; sub = 'Gespräch · Di 22.12., 10:00 · Nordlicht Logistik GmbH';
+    body = `<div class="psec"><h4>Das solltest du wissen</h4><ul><li>Rund 180 Mitarbeitende, Sitz in Hamburg-Altona</li><li>Gesprächspartnerin: Jana Roth, Personalleitung</li></ul></div><div class="psec"><h4>Deine besten Argumente</h4><ul><li>Tourenplanung bei Sonnenhof: 14 % weniger Leerfahrten</li></ul></div>`;
+    foot = `<button class="btn strong" data-a="close">Schließen</button>`;
+  }
+  return `${dock ? '' : '<div class="scrim" data-a="close"></div>'}<aside class="pane ${ph() ? 'sheet' : dock ? 'dock' : ''}" role="dialog" aria-modal="${!dock}" aria-label="${title}"><div class="ph"><div><b>${title}</b>${sub ? `<span>${sub}</span>` : ''}</div><button class="x" data-a="close" aria-label="Schließen">×</button></div><div class="pb">${body}</div><div class="pf">${foot}</div></aside>`;
+}
+function menuEl() {
+  const b = BEW.find((x) => x.id === S.menu); if (!b || !S.mpos) return '';
+  return `<div class="menu" role="menu" style="left:${S.mpos.x}px;top:${S.mpos.y}px"><div class="mh">Stufe ändern: ${b.f}</div>${GR.flatMap((g) => g.s).map((s) => `<button role="menuitemradio" aria-checked="${s === b.s}" data-a="setst" data-v="${b.id}|${s}">${s === b.s ? ic('chk', 's') : '<span class="sp"></span>'}${ST[s]}</button>`).join('')}<hr><button role="menuitem" data-a="openb" data-v="${b.id}"><span class="sp"></span>Bewerbung öffnen</button></div>`;
+}
+
+/* ---------- Rahmen ---------- */
+const moreSheet = () => !(S.more && ph()) ? '' : `<div class="scrim" data-a="close"></div><aside class="pane sheet" style="top:auto" role="dialog" aria-label="Mehr"><div class="ph"><div><b>Mehr</b></div><button class="x" data-a="close" aria-label="Schließen">×</button></div><div class="pb" style="padding:0">${[['cal', 'Kalender', 'kal'], ['chart', 'Berichte', 'ber'], ['proben', 'Arbeitsproben'], ['mail', 'Postfach'], ['gear', 'Einstellungen']].map(([i, l, k]) => `<button class="row" style="grid-template-columns:auto 1fr" ${k ? `data-k="page" data-v="${k}"` : ''}>${ic(i)}<span>${l}</span></button>`).join('')}</div></aside>`;
+const NAVS = [['home', 'Heute'], ['search', 'Stellen'], ['file', 'Bewerbungen', 'bew'], ['cal', 'Kalender', 'kal'], ['chart', 'Berichte', 'ber'], ['prof', 'Jobprofile'], ['proben', 'Arbeitsproben'], ['user', 'Ich'], ['mail', 'Postfach']];
+const nav = () => `<nav class="side" aria-label="Hauptmenü"><div class="logo">j3</div>${NAVS.map(([i, l, k]) => `<a class="${k && S.page === k ? 'on' : ''}" ${k ? `data-k="page" data-v="${k}"` : ''} ${k && S.page === k ? 'aria-current="page"' : ''}>${ic(i)}${l}</a>`).join('')}<a class="bottom">${ic('gear')}Einstellungen</a></nav>`;
+const pbar = () => `<nav class="p-bar" aria-label="Hauptmenü">${[['home', 'Heute'], ['file', 'Bewerbungen', 1], ['prof', 'Jobprofile'], ['user', 'Ich'], ['more', 'Mehr']].map(([i, l, on]) => `<a class="${on || (i === 'more' && S.more) ? 'on' : ''}" ${i === 'more' ? 'data-a="more" role="button"' : ''} ${on ? 'aria-current="page"' : ''}>${ic(i)}${l}</a>`).join('')}</nav>`;
+function render() {
+  document.documentElement.dataset.theme = S.th;
+  const printing = S.print && S.page === 'ber';
+  const body = { bew, ber, kal }[S.page]();
+  const wide = S.page === 'kal' || (S.page === 'bew' && (S.dir === 'A' || S.view === 'liste'));
+  const main = printing ? printView() : `<main class="main"><div class="page ${wide ? 'wide' : ''}">${body}</div></main>`;
+  const toast = S.toast ? `<div class="toast" role="status"><span>${S.toast}</span><button class="x" data-a="toastx" aria-label="Meldung schließen">×</button></div>` : '';
+  const dock = !ph() && S.page === 'kal' && S.panel && S.panel !== 'neu';
+  const ov = printing ? '' : panel(dock) + moreSheet();
+  document.getElementById('frame').innerHTML = ph() ? `<div class="phone">${main}${printing ? '' : pbar()}${ov}${menuEl()}${toast}</div>` : `<div class="app ${dock ? 'dockd' : ''}">${printing ? '' : nav()}${main}${ov}${menuEl()}${toast}</div>`;
+  const G = {
+    page: [['bew', 'Bewerbungen'], ['ber', 'Berichte'], ['kal', 'Kalender'], ['neu', 'Bewerbung anlegen']],
+    dir: S.page === 'bew' ? [['A', 'A · Tafel nach Huntr'], ['B', 'B · Eine Liste nach Stufen']] : [],
+    st: [['full', 'Gefüllt'], ['empty', 'Leer'], ['err', 'Fehler']],
+    dev: [['desk', 'Desktop'], ['phone', 'Handy 390 px']],
+    th: [['light', 'Hell'], ['dark', 'Dunkel']]
+  };
+  document.querySelectorAll('[data-g]').forEach((g) => {
+    const k = g.dataset.g, o = G[k];
+    g.style.display = o.length ? '' : 'none';
+    g.innerHTML = o.map(([v, l]) => { const on = k === 'page' ? (v === 'neu' ? S.panel === 'neu' : S.page === v && S.panel !== 'neu') : S[k] === v; return `<button data-k="${k}" data-v="${v}" aria-pressed="${on}" class="${on ? 'on' : ''}">${l}</button>`; }).join('');
+  });
+  document.getElementById('cap').innerHTML = caption();
+}
+function caption() {
+  if (S.page === 'bew') return S.dir === 'A'
+    ? '<b>A · Tafel nach Huntr:</b> Je Stufe eine Spalte (Vorbereitet, Gesendet, Im Gespräch), Abgeschlossen klappt am Ende auf. Jede Karte zeigt Firma, Stelle, Jobprofil und als gelbes oder graues Schild, was als Nächstes dran ist. Karten lassen sich ziehen; ohne Ziehen geht es über „⋯“ und „Stufe ändern“. Auf dem Handy werden die Spalten zu aufklappbaren Abschnitten. Oben rechts wechselst du auf die sortierbare Liste.'
+    : '<b>B · Eine Liste nach Stufen:</b> Eine ruhige Spalte, die Stufen als Zwischenüberschriften mit Anzahl. Jede Zeile nennt Firma, Stelle, Jobprofil, das nächste Schritt-Schild und das Datum. Gut, wenn du lieber liest als schiebst; Abgeschlossen ist eingeklappt. „Tabelle“ zeigt dieselben Bewerbungen sortierbar.';
+  if (S.page === 'ber') return '<b>Eine Richtung:</b> „Überblick“ zeigt vier Zahlen, den Weg vom Anlegen bis zur Zusage als Balken und die Aufteilung nach Jobprofil und Quelle. „Nachweis“ listet alle gesendeten Bewerbungen im Zeitraum zum Vorlegen beim Amt; „Drucken“ zeigt das Blatt ohne Menü.';
+  return '<b>Eine Richtung:</b> Monat oder Woche, vier Arten von Einträgen, jede mit Farbe und Wort. Ein Klick öffnet Einzelheiten mit Link zur Bewerbung, Gespräche haben den Knopf „Spickzettel“. Auf dem Handy steht statt des Rasters eine Liste der nächsten Tage.';
+}
+
+/* ---------- Klicks ---------- */
+let tt;
+const say = (m) => { S.toast = m; clearTimeout(tt); tt = setTimeout(() => { S.toast = ''; render(); }, 3500); };
+const open = (v) => { S.panel = v; S.form = v === 'neu' ? {} : {}; S.errs = {}; };
+const MOVE = { work: 'in_progress', sent: 'sent', talk: 'reply' };
+function setStage(id, s) {
+  const b = BEW.find((x) => x.id === +id); b.s = s; b.nx = STNEXT[s]; b.nd = ''; delete b.due;
+  if (s === 'sent' && !b.sent) { b.sent = TODAY; b.fu = '2027-01-04'; b.nd = 'gesendet heute'; }
+  if (!['sent', 'reply', 'interview', 'offer', 'accepted', 'rejected'].includes(s)) { /* bleibt ohne Sendedatum */ }
+  say(`${b.f}: jetzt in „${ST[s]}“.`);
+}
+const ACT = {
+  open, close: () => { S.panel = null; S.more = false; }, more: () => { S.more = !S.more; }, toast: (v) => say(v), toastx: () => { S.toast = ''; }, retry: () => { S.st = 'full'; },
+  page: (v) => { S.page = v; S.panel = null; S.print = false; },
+  prof: (v) => { S.prof = v; }, view: (v) => { S.view = v; }, sfl: (v) => { S.sfl = v; },
+  tog: (v) => { S.open[v] = !S.open[v]; },
+  sort: (v) => { if (S.sort === v) S.asc = !S.asc; else { S.sort = v; S.asc = true; } },
+  openb: (v) => { S.panel = null; say(`Öffnet die Bewerbung bei ${BEW.find((x) => x.id === +v).f} (fertiger Entwurf, nicht Teil dieser Seite).`); },
+  menu: (v, b) => { const r = b.getBoundingClientRect(), w = ph() ? Math.min(280, innerWidth - 16) : 240; S.menu = +v; S.mpos = { x: Math.max(8, Math.min(r.right - w, innerWidth - w - 8)), y: Math.max(8, Math.min(r.bottom + 4, innerHeight - 440)) }; },
+  setst: (v) => { const [id, s] = v.split('|'); setStage(id, s); },
+  zeit: (v) => { S.zeit = v; }, bt: (v) => { S.bt = v; },
+  print: () => { S.print = true; }, unprint: () => { S.print = false; },
+  kv: (v) => { S.kv = v; }, ev: (v) => { S.panel = 'ev:' + v; },
+  art: (v) => { S.form.art = v; },
+  nsave: () => {
+    const F = S.form; S.errs = { firma: !(F.firma || '').trim(), stelle: !(F.stelle || '').trim() };
+    if (S.errs.firma || S.errs.stelle) return;
+    const p = F.prof ?? S.prof; if (S.prof && p !== S.prof) S.prof = '';
+    BEW.unshift({ id: Math.max(...BEW.map((b) => b.id)) + 1, f: F.firma.trim(), t: F.stelle.trim(), p, s: 'new', c: TODAY, sent: null, fu: null, q: '', nx: STNEXT.new, nd: 'angelegt heute' });
+    S.st = 'full'; S.open.work = true; S.panel = null; say(`Karte für ${F.firma.trim()} liegt jetzt unter „Vorbereitet“.`);
+  },
+  tsave: () => {
+    const F = S.form; S.errs = { bew: !F.bew, datum: !F.datum };
+    if (S.errs.bew || S.errs.datum) return;
+    EV.push({ id: EV.length + 1, d: F.datum, time: F.uhr, k: F.art || 'gespraech', x: BEW.find((b) => b.id === +F.bew).f + ': ' + KIND[F.art || 'gespraech'][0], b: +F.bew, o: F.ort, n: F.notiz, sp: (F.art || 'gespraech') === 'gespraech' });
+    S.panel = null; S.st = 'full'; say(`Termin am ${fdy(F.datum)} eingetragen.`);
+  }
+};
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-k],[data-a]'), had = S.menu;
+  if (!(b && b.dataset.a === 'menu')) S.menu = null;
+  if (!b) { if (had) render(); return; }
+  if (b.dataset.k) {
+    const k = b.dataset.k, v = b.dataset.v;
+    if (k === 'page' && v === 'neu') { S.page = 'bew'; open('neu'); if (S.st === 'empty') S.st = 'full'; }
+    else { S[k] = v; if (k === 'page') { S.panel = null; S.print = false; S.more = false; } }
+  } else ACT[b.dataset.a]?.(b.dataset.v, b);
+  render();
+});
+document.addEventListener('input', (e) => { const f = e.target.dataset.f; if (f) { S.form[f] = e.target.value; if (S.errs[f]) { delete S.errs[f]; e.target.classList.remove('bad'); document.getElementById(f + '-e')?.remove(); } } });
+document.addEventListener('change', (e) => { if (e.target.dataset.sel === 'sort') { S.sort = e.target.value; S.asc = true; render(); } if (e.target.dataset.f) S.form[e.target.dataset.f] = e.target.value; });
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && (S.panel || S.menu || S.more)) { S.panel = null; S.more = false; S.menu = null; render(); }
+  if (e.key === 'Enter' && e.target.matches('.bc,.brow,tbody tr')) e.target.click();
+});
+/* Ziehen zwischen den Spalten (nur Desktop) */
+let dragId = null;
+document.addEventListener('dragstart', (e) => { const c = e.target.closest('.bc'); if (c) { dragId = +c.dataset.id; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(dragId)); } });
+document.addEventListener('dragover', (e) => { const c = e.target.closest('[data-drop]'); if (c && dragId) { e.preventDefault(); document.querySelectorAll('.col.drop').forEach((x) => x.classList.remove('drop')); c.classList.add('drop'); } });
+document.addEventListener('drop', (e) => {
+  const c = e.target.closest('[data-drop]'); if (!c || !dragId) return; e.preventDefault();
+  const g = c.dataset.drop, b = BEW.find((x) => x.id === dragId); dragId = null;
+  if (g === 'done') { render(); say('Zum Abschließen nimm „⋯“ und „Stufe ändern“: Zusage, Absage oder zurückgezogen.'); return; }
+  if (grpOf(b).id !== g) setStage(b.id, MOVE[g]);
+  render();
+});
+document.addEventListener('dragend', () => { dragId = null; render(); });
+render();
+
+</script>
+</body>
+</html>
