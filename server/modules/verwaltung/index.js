@@ -2,7 +2,7 @@ import { createTable } from '../../db.js';
 import { CLOSED } from '../../entities.js';
 import { APPLICATION_SELECT } from '../../core.js';
 import { today, httpError } from '../../records.js';
-import { importXlsx } from './import.js';
+import { importFile } from './import.js';
 import { todayRoutes } from './today.js';
 
 export const id = 'verwaltung';
@@ -47,12 +47,19 @@ export function routes(app, { db, store, modules }) {
     return { total: rows.reduce((sum, r) => sum + r.n, 0), by_status: Object.fromEntries(rows.map((r) => [r.status, r.n])) };
   });
 
-  for (const type of [XLSX, 'application/octet-stream']) app.addContentTypeParser(type, { parseAs: 'buffer' }, (request, payload, done) => done(null, payload));
+  for (const type of [XLSX, 'application/octet-stream', 'text/csv']) app.addContentTypeParser(type, { parseAs: 'buffer' }, (request, payload, done) => done(null, payload));
   app.post('/import', {
     bodyLimit: 10 * 1024 * 1024,
-    schema: { ...schema, summary: 'Import an .xlsx of past applications (raw file as body). Repeating it adds nothing twice.', consumes: [XLSX] },
+    schema: {
+      ...schema,
+      summary: 'Import an .xlsx or .csv of past applications (raw file as body). Repeating it adds nothing twice. dry_run=true only reads and returns columns and a preview; map is JSON {columnIndex: field} to override the detected columns.',
+      consumes: [XLSX],
+      querystring: { type: 'object', additionalProperties: false, properties: { dry_run: { type: 'boolean' }, map: { type: 'string', maxLength: 2000 } } },
+    },
   }, async (request) => {
-    if (!Buffer.isBuffer(request.body)) throw httpError(400, 'send the .xlsx file as the request body');
-    return importXlsx(store, request.body);
+    if (!Buffer.isBuffer(request.body)) throw httpError(400, 'send the file as the request body');
+    let map = {};
+    try { map = JSON.parse(request.query.map || '{}'); } catch { throw httpError(400, 'invalid column mapping'); }
+    return importFile(store, request.body, { map, dryRun: request.query.dry_run });
   });
 }

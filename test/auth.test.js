@@ -18,6 +18,7 @@ test('setup needs the setup code and confirms 2FA', async (t) => {
   const { app, clock } = await start(t);
   const post = (url, payload) => app.inject({ method: 'POST', url, payload });
   assert.equal((await app.inject('/api/v1/auth/status')).json().setup_required, true);
+  assert.equal((await app.inject('/api/v1/auth/status')).json().min_password, 10);
   assert.equal((await post('/api/v1/auth/setup', { code: 'wrong', password: PASSWORD })).statusCode, 401);
   const setup = await post('/api/v1/auth/setup', { code: CODE, password: PASSWORD });
   assert.match(setup.json().otpauth_url, /^otpauth:\/\/totp\//);

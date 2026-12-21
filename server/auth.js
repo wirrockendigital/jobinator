@@ -7,6 +7,7 @@ const COOKIE = 'jobinator_session';
 const SESSION_MS = 7 * 24 * 3600 * 1000;
 const LOCK_MS = 15 * 60 * 1000;
 const MAX_FAILED = 5;
+const MIN_PASSWORD = 10;
 
 const sha256 = (s) => createHash('sha256').update(s).digest('hex');
 const same = (a, b) => timingSafeEqual(Buffer.from(sha256(a)), Buffer.from(sha256(b)));
@@ -75,6 +76,7 @@ export function createAuth({ db, store, now, desktopToken }) {
 
     app.get('/api/v1/auth/status', open, (request) => ({
       setup_required: !desktopToken && setupRequired(),
+      min_password: MIN_PASSWORD,
       authenticated: identify(request) !== null,
       language: getSettings(store, []).language,
       ...(desktopToken && { desktop: true }),
@@ -91,7 +93,7 @@ export function createAuth({ db, store, now, desktopToken }) {
       return reply.redirect('/');
     });
 
-    app.post('/api/v1/auth/setup', { ...open, schema: { body: body({ code: str(), password: str(10) }) } }, async (request) => {
+    app.post('/api/v1/auth/setup', { ...open, schema: { body: body({ code: str(), password: str(MIN_PASSWORD) }) } }, async (request) => {
       checkSetup(request.ip, request.body.code);
       const secret = newSecret();
       const data = { password_hash: hashPassword(request.body.password), totp_secret: secret, confirmed: false };
