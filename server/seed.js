@@ -69,6 +69,7 @@ function fill(store) {
   task(testwerk, 'Ansprechperson recherchieren', { due_at: day(2) });
   task(digital, 'Rückfrage beantworten', { due_at: day(1) });
   task(logistik, 'Nachgefasst', { due_at: day(-2), done: true });
+  task(digital, 'Zeugnis nachreichen', { kind: 'deadline', due_at: day(4), location: 'per Mail an die Personalabteilung', notes: 'Die Firma möchte noch das letzte Arbeitszeugnis.' });
   createRecord(store, 'documents', { application_id: solar.id, name: 'Stellenanzeige', kind: 'Anzeige' });
 
   // verwaltung: one application that came from a spreadsheet import
@@ -143,6 +144,7 @@ function fillModules(store, files, dataDir, { solar, logistik, testwerk, meeting
   const search = store.insert('radar_profiles', { name: 'Automatisierung rund um Musterstadt', active: true,
     keywords: json(['Automatisierung', 'Koordination']), locations: json(['Musterstadt']), radius_km: 40, remote: 'any',
     salary_min: 48000, contract: json(['unbefristet']), ko: json(['Schichtdienst']), wishes: '{}', excluded_companies: '[]' });
+  for (const a of [solar, logistik, testwerk]) updateRecord(store, 'applications', a.id, { job_profile_id: search.id }); // filter chips and reports per job profile
   for (const [title, company_name, score, score_reason, status, remote] of [
     ['Prozessautomatisierung mit Low-Code', 'Beispiel Werke GmbH', 92, 'Aufgaben passen zu den Belegen, Ort im Umkreis.', 'new', 'hybrid'],
     ['IT-Koordination', 'Muster Kliniken gGmbH', 78, 'Koordination passt, Branche ist neu.', 'kept', 'onsite'],
