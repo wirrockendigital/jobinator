@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { start, signedIn } from './helpers.js';
 import { today } from '../server/records.js';
+import { since } from '../server/modules/verwaltung/report.js';
 
 const changes = (dataDir, id) => {
   const db = new DatabaseSync(`${dataDir}/jobinator.sqlite`);
@@ -223,4 +224,12 @@ test('a deadline and its place show in the calendar', async (t) => {
   await call('POST', '/api/v1/tasks', { title: 'Zeugnis nachreichen', kind: 'deadline', due_at: '2030-05-03', location: 'per Mail', notes: 'bis 12 Uhr' });
   const [entry] = (await call('GET', '/api/v1/verwaltung/calendar?from=2030-05-01&to=2030-05-31')).body;
   assert.deepEqual([entry.type, entry.location, entry.notes], ['deadline', 'per Mail', 'bis 12 Uhr']);
+});
+
+test('report periods include 30 days and clamp three months to the last day', (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date(2025, 4, 31, 12) });
+  assert.equal(since('30'), '2025-05-02');
+  assert.equal(since('3m'), '2025-02-28');
+  t.mock.timers.setTime(new Date(2024, 4, 31, 12).getTime());
+  assert.equal(since('3m'), '2024-02-29');
 });

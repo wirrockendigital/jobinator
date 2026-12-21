@@ -52,6 +52,21 @@ test('import: the user assigns columns', async (t) => {
   assert.ok(!made.notes?.includes('ZZ-9'), 'a left out column is not kept');
 });
 
+test('import: a recognized header takes precedence over a title row', async (t) => {
+  const { call } = await signedIn(t);
+  const file = csv('Meine Bewerbungen\nWer;Stelle;Status\nMuster GmbH;Entwickler;Neu');
+  const map = encodeURIComponent(JSON.stringify({ 0: 'company' }));
+  const result = await fetch0(call, `?dry_run=true&map=${map}`, file);
+  assert.equal(result.status, 200);
+  assert.deepEqual(result.body.preview.map((r) => [r.company, r.title]), [['Muster GmbH', 'Entwickler']]);
+});
+
+test('import: an unclosed CSV quote is rejected without writes', async (t) => {
+  const { call } = await signedIn(t);
+  assert.equal((await fetch0(call, '', csv('Firma;Stelle\n"Muster;Entwickler\nAndere;Tester'))).status, 400);
+  assert.equal((await call('GET', '/api/v1/applications')).body.length, 0);
+});
+
 test('import: unreadable and invalid input, xlsx still works', async (t) => {
   const { call } = await signedIn(t);
   assert.equal((await fetch0(call, '', Buffer.from('PKnot a zip'))).status, 400);

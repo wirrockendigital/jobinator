@@ -43,18 +43,19 @@ function parseHeader(cell, index) {
 /** The header row: the first with a company column, else the first with two known columns, else the first filled row. */
 function findTable(sheets) {
   let fallback;
+  let recognized;
   for (const { data } of sheets) {
     for (let i = 0; i < Math.min(data.length, 30); i++) {
       const columns = Array.from(data[i], parseHeader);
       const known = columns.filter((c) => c.field).length;
       const found = { columns, rows: data.slice(i + 1), first: i + 2 };
       if (columns.some((c) => c.field === 'company') && known >= 2) return found;
-      if (known >= 2) fallback ??= found;
+      if (known >= 2) recognized ??= found;
       else if (data[i].some((c) => c != null && String(c).trim() !== '')) fallback ??= found;
     }
   }
-  if (!fallback) throw httpError(400, 'not a readable table');
-  return fallback;
+  if (!recognized && !fallback) throw httpError(400, 'not a readable table');
+  return recognized ?? fallback;
 }
 
 /** Text of a .csv: UTF-8, else Windows-1252 (what German Excel writes). Delimiter ; , or tab by the first line; quotes may hold the delimiter and line breaks. */
@@ -79,6 +80,7 @@ export function parseCsv(buffer) {
     else if (c === '\n') endRow();
     else if (c !== '\r') cell += c;
   }
+  if (quoted) throw httpError(400, 'unclosed CSV quote');
   endRow();
   return [{ data }];
 }

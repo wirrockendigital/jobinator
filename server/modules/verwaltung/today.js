@@ -34,12 +34,13 @@ export function todayRoutes(app, { db, store, modules }) {
       AND (t.application_id IS NULL OR (a.deleted_at IS NULL AND a.status NOT IN (${open})))
     ORDER BY t.due_at`).all(kind, from, to);
   // past interviews nobody has followed up: not ticked off, no note, and the application still sits at "interview"
-  // (an offer or a closed status means the outcome is recorded). shortcut: no own "outcome" field, add one if this guesses wrong.
+  // An offer, a closed status or a recorded result means the outcome is recorded.
   const unreviewed = (nowLocal) => db.prepare(`
     SELECT t.application_id AS id, c.name AS name, t.due_at AS at, t.id AS task_id FROM tasks t
     JOIN applications a ON a.id = t.application_id AND a.deleted_at IS NULL AND a.status = 'interview'
     LEFT JOIN companies c ON c.id = a.company_id
     WHERE t.deleted_at IS NULL AND t.kind = 'appointment' AND NOT COALESCE(t.done, 0) AND COALESCE(t.notes, '') = ''
+      AND NOT EXISTS (SELECT 1 FROM gespraeche_meetings m WHERE m.task_id = t.id AND m.deleted_at IS NULL AND trim(COALESCE(m.result, '')) <> '')
       AND (CASE WHEN length(t.due_at) > 10 THEN replace(t.due_at, ' ', 'T') <= ? ELSE t.due_at < ? END)
     ORDER BY t.due_at DESC`).all(nowLocal, nowLocal.slice(0, 10));
   const found = (sql) => db.prepare(sql).all();
@@ -57,7 +58,7 @@ export function todayRoutes(app, { db, store, modules }) {
     // comes after the time-bound rows; finds and suggestions are always the lowest.
     const rows = [
       soon && ['meetings', meetings],
-      ['due', tasks('task', '0000', date)],
+      ['due', [...tasks('task', '0000', date), ...tasks('deadline', '0000', date)].sort((a, b) => a.at.localeCompare(b.at))],
       ['ready', applications("a.status = 'ready' ORDER BY a.updated_at")],
       // a follow-up date set by hand wins over the 14 days
       ['followup', applications(`a.status = 'sent' AND (a.follow_up_at <= ?

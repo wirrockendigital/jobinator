@@ -6,8 +6,14 @@ export const RANGES = ['30', '3m', 'year', 'all'];
 /** First day of a period: '30' days, '3m' months, 'year' = this calendar year, 'all' = ''. */
 export function since(range) {
   const d = new Date();
-  if (range === '30') return today(-30);
-  if (range === '3m') { d.setMonth(d.getMonth() - 3); return d.toLocaleDateString('sv'); }
+  if (range === '30') return today(-29);
+  if (range === '3m') {
+    const day = d.getDate();
+    d.setDate(1);
+    d.setMonth(d.getMonth() - 3);
+    d.setDate(Math.min(day, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate()));
+    return d.toLocaleDateString('sv');
+  }
   return range === 'year' ? `${d.getFullYear()}-01-01` : '';
 }
 

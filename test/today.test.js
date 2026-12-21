@@ -76,3 +76,17 @@ test('today: "how did it go" for past interviews without an outcome, and the ord
   assert.equal(done.status, 200);
   assert.equal((await get()).rows.find((r) => r.key === 'review').items.some((i) => i.id === open.id), false); // ticked off: recorded
 });
+
+test('today: a recorded result clears the reminder and due deadlines appear', async (t) => {
+  const { call } = await signedIn(t);
+  const company = (await call('POST', '/api/v1/companies', { name: 'Beispiel' })).body;
+  const application = (await call('POST', '/api/v1/applications', { company_id: company.id })).body;
+  const meeting = (await call('POST', '/api/v1/tasks', { application_id: application.id, title: 'Gespräch', kind: 'appointment', due_at: daysAgo(2) })).body;
+  await call('POST', '/api/v1/tasks', { title: 'Frist', kind: 'deadline', due_at: today() });
+  await call('POST', '/api/v1/tasks', { title: 'Später', kind: 'deadline', due_at: today(1) });
+  const rows = async () => (await call('GET', '/api/v1/verwaltung/today')).body.rows;
+  assert.equal((await rows()).find((r) => r.key === 'review').count, 1);
+  assert.equal((await rows()).find((r) => r.key === 'due').count, 1);
+  assert.equal((await call('PUT', `/api/v1/gespraeche/meetings/${meeting.id}`, { result: 'Gut gelaufen' })).status, 200);
+  assert.equal((await rows()).some((r) => r.key === 'review'), false);
+});
