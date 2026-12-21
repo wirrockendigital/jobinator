@@ -47,9 +47,11 @@ export function todayRoutes(app, { db, store, modules }) {
   app.get('/today', { schema: { tags: ['verwaltung'] } }, () => {
     const date = today();
     const enabled = getSettings(store, modules).modules;
-    const meetings = enabled.gespraeche ? tasks('appointment', date, plusDays(date, 7)).filter((m) => m.id) : [];
-    const soon = meetings.length && meetings[0].at.slice(0, 10) <= plusDays(date, 1);
     const nowLocal = `${date}T${new Date().toTimeString().slice(0, 5)}`;
+    // one that is already over today goes to "how did it go", not to "prepare"
+    const meetings = enabled.gespraeche ? tasks('appointment', date, plusDays(date, 7))
+      .filter((m) => m.id && !(m.at.length > 10 && m.at.replace(' ', 'T') <= nowLocal)) : [];
+    const soon = meetings.length && meetings[0].at.slice(0, 10) <= plusDays(date, 1);
     // "What next" order: an interview today or tomorrow, a deadline, a folder ready to send, a follow-up, then
     // the rest. An interview further out waits behind the follow-ups; "how did it go" is a memory aid, so it
     // comes after the time-bound rows; finds and suggestions are always the lowest.
@@ -65,7 +67,7 @@ export function todayRoutes(app, { db, store, modules }) {
       enabled.postfach && ['mail', found("SELECT from_addr AS name FROM postfach_mails WHERE deleted_at IS NULL AND application_id IS NULL AND COALESCE(matched_by, '') = '' ORDER BY date DESC")],
       ['drafts', applications("a.status = 'in_progress' ORDER BY a.updated_at")],
       enabled.radar && ['finds', found("SELECT COALESCE(company_name, title) AS name FROM radar_finds WHERE deleted_at IS NULL AND status = 'new' ORDER BY score DESC")],
-      enabled.scout && ['suggestions', found("SELECT name FROM scout_suggestions WHERE deleted_at IS NULL AND status = 'new' ORDER BY fit DESC")],
+      enabled.scout && enabled.initiativ && ['suggestions', found("SELECT name FROM scout_suggestions WHERE deleted_at IS NULL AND status IN ('new', 'kept') ORDER BY fit DESC")],
     ].filter((r) => r && r[1].length).map(([key, items]) => ({ key, count: items.length, items: items.slice(0, 3) }));
 
     const by_status = Object.fromEntries(found('SELECT status, COUNT(*) AS n FROM applications WHERE deleted_at IS NULL GROUP BY status').map((r) => [r.status, r.n]));

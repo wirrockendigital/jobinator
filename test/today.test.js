@@ -68,7 +68,11 @@ test('today: "how did it go" for past interviews without an outcome, and the ord
   await post('tasks', { application_id: open.id, title: 'Gespräch', kind: 'appointment', due_at: `${today()}T23:59` }); // tonight
   rows = (await get()).rows;
   assert.equal(rows[0].key, 'meetings'); // an interview today comes first
+  await talk(noted, { due_at: `${today()}T00:00` }); // earlier today: over, so no longer "prepare"
+  rows = (await get()).rows;
+  assert.equal(rows.find((r) => r.key === 'meetings').items.some((i) => i.id === noted.id), false);
+  assert.ok(rows.find((r) => r.key === 'review').items.some((i) => i.id === noted.id));
   const done = await call('PATCH', `/api/v1/tasks/${(await call('GET', '/api/v1/tasks')).body.find((x) => x.application_id === open.id && x.due_at.startsWith(daysAgo(2))).id}`, { done: true });
   assert.equal(done.status, 200);
-  assert.equal((await get()).rows.some((r) => r.key === 'review'), false); // ticked off: recorded
+  assert.equal((await get()).rows.find((r) => r.key === 'review').items.some((i) => i.id === open.id), false); // ticked off: recorded
 });
