@@ -3,6 +3,8 @@ WORKDIR /app/web
 COPY web/package*.json ./
 RUN npm ci --no-audit --no-fund
 COPY web/ ./
+# the web page imports the address rule from the server
+COPY server/local-url.js /app/server/local-url.js
 RUN npm run build
 
 # wordcraft-cli turns Word files into PDF. Pinned release, checked against its published SHA256SUMS.
