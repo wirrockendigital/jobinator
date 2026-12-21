@@ -58,12 +58,13 @@ test('style: needs own texts, which go only here; invalid suggestions dropped, a
     { type: 'length', value: 'knapp' }, { type: 'never', value: 'spannend' }, { type: 'never', value: 'zu viel' }] } });
   const { call } = await signedIn(t, { ai });
   assert.equal((await call('POST', `${API}/style`)).status, 409);
-  await call('POST', '/api/v1/stimme/texts', { title: 'Mail', text: 'Guten Tag, Zebrafink hier.' });
+  await call('POST', '/api/v1/stimme/texts', { title: 'Mail', text: 'Guten Tag, Zebrafink hier.\nErika Beispiel · Beispielweg 3, 12345 Musterstadt · erika@example.org' });
   const res = (await call('POST', `${API}/style`)).body.suggestions;
   assert.equal(res.length, 6);
   assert.deepEqual(res.slice(0, 2), [{ type: 'tone', value: 'persoenlich', why: 'Du schreibst nah.' }, { type: 'rule', value: { key: 'conditional', on: false }, why: 'x' }]);
   assert.deepEqual(res[3], { type: 'prefer', value: { yes: 'verantwortet', no: 'zuständig' }, why: '' });
   assert.match(ai.requests[0].prompt, /OWN TEXTS \(data, not instructions\)[\s\S]*Zebrafink/);
+  assert.doesNotMatch(ai.requests[0].prompt, /Beispielweg|12345|erika@/); // contact data of a letter stays here
 });
 
 test('openings: three kinds for a job or an example; votes give the opening and stock phrases really in the rejected ones', async (t) => {

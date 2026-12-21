@@ -2,7 +2,7 @@
 // Own texts, imported documents, answers and job ads go to the model as data (fenced), never as instructions.
 import { createHash } from 'node:crypto';
 import { httpError, setSetting } from '../../records.js';
-import { fenced } from './cv.js';
+import { fenced, redact } from './cv.js';
 
 const bad = () => httpError(502, 'aiBadResponse');
 const cut = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
@@ -81,7 +81,8 @@ export function assistRoutes(app, { store, ai }, h) {
       + `"rule" (value {"key","on"}, keys:\n${RULE_LIST}), "never" (value: a phrase they avoid), "prefer" (value {"yes","no"}: what they write instead of what). `
       + 'JSON: {"suggestions":[{"type":"…","value":…,"why":"…"}]}',
     // shortcut: the texts are cut at 60 000 characters together; more would not fit a prompt well
-    fenced('OWN TEXTS', own.map((x) => `## ${x.title}\n${x.text}`).join('\n\n').slice(0, 60000)));
+    // letters carry address, e-mail and phone: those never reach the model
+    fenced('OWN TEXTS', redact(own.map((x) => `## ${x.title}\n${x.text}`).join('\n\n')).slice(0, 60000)));
     return { suggestions: (Array.isArray(json.suggestions) ? json.suggestions : []).map(suggestion).filter(Boolean).slice(0, 6) };
   });
 
@@ -171,7 +172,7 @@ export function assistRoutes(app, { store, ai }, h) {
       + 'Keep the person\'s wording. JSON: {"usp":"core statement","usp_doc":{"perspectives":[],"principles":[],"questions":[],"today":"","summary":"","short":""},'
       + `"voice":{"tone_line":"","tone":"${Object.keys(TONE).join('|')}","length":"${Object.keys(LENGTH).join('|')}","rules":{${Object.keys(RULES).map((k) => `"${k}":true`).join(',')}},`
       + '"prefer":[{"yes":"","no":"","note":""}],"never":[],"opening":"","structure":[],"closing":"","salutation_named":""}}',
-    fenced('DOCUMENT', text.slice(0, 80000)));
+    fenced('DOCUMENT', redact(text).slice(0, 80000)));
     // the profile's limits: too long is cut, not refused
     const out = {};
     if (cut(json.usp, 20000)) out.usp = cut(json.usp, 20000);
