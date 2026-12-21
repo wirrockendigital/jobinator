@@ -81,7 +81,12 @@ function fill(store) {
     name: 'Erika Beispiel', headline: 'Prozesse vereinfachen, Werkzeuge bauen', street: 'Beispielweg 3',
     postal_code: '12345', city: 'Musterstadt', phone: '01234 567890', email: 'erika@example.org', birth_date: '1990-01-01', birth_place: 'Musterstadt',
     cv_facts: '2019–2025 Sachbearbeitung und Prozessverbesserung bei der Demo Klima KG.',
-    usp: 'Verbindet Fachabteilung und IT.', style: 'Klar, freundlich, ohne Floskeln.', taboo: 'dynamisch, Synergien',
+    usp: 'Verbindet Fachabteilung und IT.',
+    usp_doc: json({ perspectives: ['Kundendienst von innen', 'Abläufe selbst umbauen'], principles: ['Erst zuhören, dann bauen.'], questions: ['Fragen die Leute danach weniger nach?'],
+      today: '', summary: '', short: 'Vom Kunden her gedacht.' }),
+    voice: json({ tone_line: 'Klar, freundlich, ohne Floskeln.', tone: 'ausgewogen', length: 'mittel', rules: { evidence: true, no_retell: true, true_only: true, conditional: true },
+      prefer: [{ yes: 'verantwortet', no: 'zuständig gewesen', note: '' }], never: ['dynamisch', 'Synergien'], opening: '', closing: 'Über ein persönliches Gespräch würde ich mich sehr freuen.',
+      salutation_named: 'Guten Tag Frau Muster,', structure: ['Warum genau diese Stelle', 'Ein konkreter Beleg aus deiner Arbeit', 'Was du dort tun würdest'] }),
     salutation: 'Guten Tag,', signoff: 'Freundliche Grüße',
     roles: json([{ name: 'Prozessautomatisierung', focus: 'Abläufe aufnehmen und automatisieren' },
       { name: 'IT-Koordination', focus: 'Schnittstelle zwischen Team und IT' }]),
@@ -91,6 +96,9 @@ function fill(store) {
   const station = store.insert('stimme_stations', { kind: 'job', start: '2019-03', end: '2025-02', company: 'Demo Klima KG', role: 'Sachbearbeitung und Prozessverbesserung',
     place: 'Musterstadt', description: 'Abläufe im Innendienst verbessert.', tasks: 'Rechnungslauf, Ticketsystem', skills: 'Excel, Automatisierung', cert_status: 'present' });
   store.insert('stimme_projects', { station_id: station.id, title: 'Ticketsystem einführen', start: '2023-01', end: '2023-06', team_size: 3, result: 'Eingeführt für 40 Personen.' });
+  store.insert('stimme_texts', { title: 'Mail an eine Kundin', source: 'pasted', text: 'Guten Tag Frau Muster,\nanbei die Unterlagen. Freundliche Grüße', words: 10 });
+  store.insert('stimme_versions', { kind: 'voice', number: 1, changes: json(['Ton und Grundregeln festgelegt']), snapshot: json({}) });
+  store.insert('stimme_learn', { kind: 'never', yes: 'spannend', no: '', source: 'in 2 Anschreiben gestrichen', status: 'open' });
   return { solar, logistik, testwerk, meetings: [meeting, call] };
 }
 

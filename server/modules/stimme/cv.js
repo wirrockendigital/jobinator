@@ -281,10 +281,10 @@ export function cvRoutes(app, { store, db, files, ai }, { getProfile, tags, obje
   app.post('/projects/:id/describe', { schema: { tags, summary: 'Propose a project description in the profile style. Saves nothing.' } }, async (request) => {
     const p = project(request.params.id);
     const s = p.station_id ? store.get('stimme_stations', p.station_id) : null;
-    const { style, taboo } = getProfile(store);
+    const { tone_line, never } = getProfile(store).voice;
     const answer = await ai.complete({ personal: true,
       system: `Write a project description of 3 to 6 sentences in ${language()}, using only the facts given. Never invent facts. Answer with the text only.` +
-        (style ? ` Writing style: ${style}.` : '') + (taboo ? ` Never use these words: ${taboo}.` : ''),
+        (tone_line ? ` Writing style: ${tone_line}.` : '') + (never.length ? ` Never use these phrases: ${never.join(', ')}.` : ''),
       prompt: fenced('FACTS', JSON.stringify({ ...p, station: s && { company: s.company, role: s.role } })) });
     return { description: nonEmpty(String(answer).trim()) };
   });

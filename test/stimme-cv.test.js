@@ -284,7 +284,7 @@ test('certificate reading and describe: broken answers are a 502', async (t) => 
 test('project description: profile style in the prompt, private data not, nothing saved', async (t) => {
   const ai = fakeAi('  Das Team baute die Anlage termingerecht.  ');
   const { call } = await signedIn(t, { ai });
-  await call('PUT', `${API}/profile`, { name: 'Erika Beispiel', style: 'sachlich, kurz', taboo: 'Synergie', marital_status: 'married', birth_place: 'Beispielstadt' });
+  await call('PUT', `${API}/profile`, { name: 'Erika Beispiel', voice: { tone_line: 'sachlich, kurz', never: ['Synergie'] }, marital_status: 'married', birth_place: 'Beispielstadt' });
   const station = (await call('POST', `${API}/stations`, { kind: 'job', start: '2019-03', company: 'Muster Solar GmbH', role: 'Planerin' })).body;
   const project = (await call('POST', `${API}/projects`, { station_id: station.id, title: 'Dachanlage', result: 'termingerecht' })).body;
   const res = await call('POST', `${API}/projects/${project.id}/describe`);

@@ -15,11 +15,17 @@ export const id = 'stimme';
 
 const PROFILE = ['name', 'headline', 'street', 'postal_code', 'city', 'phone', 'mobile', 'email', 'birth_date', 'birth_place', 'marital_status', 'married_since',
   'cv_facts', 'usp', 'style', 'taboo', 'salutation', 'signoff'];
-const JSON_FIELDS = { roles: [], children: [], links: [], visibility: {} };
+// "Was dich ausmacht" (usp_doc, beside the core statement usp) and "Schreibstimme" (voice). Old fields style, taboo, roles, cv_facts: see takeOver().
+const USP_DOC = { perspectives: [], principles: [], questions: [], today: '', summary: '', short: '' };
+const VOICE = { tone_line: '', tone: 'ausgewogen', length: 'mittel', rules: { evidence: true, no_retell: true, true_only: true, conditional: true },
+  prefer: [], never: [], opening: '', closing: '', salutation_named: '',
+  structure: ['Warum genau diese Stelle', 'Ein konkreter Beleg aus deiner Arbeit', 'Was du dort tun würdest', 'Persönlicher Bezug, wenn es einen gibt (einmal)', 'Gehalt und Eintritt, getrennt vom Rest'] };
+const JSON_FIELDS = { roles: [], children: [], links: [], visibility: {}, usp_doc: USP_DOC, voice: VOICE };
 const MARITAL = ['single', 'married', 'partnership', 'divorced', 'widowed'];
 const MARITAL_DE = { single: 'ledig', married: 'verheiratet', partnership: 'in Partnerschaft', divorced: 'geschieden', widowed: 'verwitwet' };
 // Who may see a field: 'cv' (CV and AI), 'ai' (AI only), 'private' (nobody).
-const VISIBLE = [...PROFILE, ...Object.keys(JSON_FIELDS)].filter((f) => f !== 'visibility');
+// usp_doc follows the visibility of usp; voice is rules, not facts about the person
+const VISIBLE = [...PROFILE, ...Object.keys(JSON_FIELDS)].filter((f) => !['visibility', 'usp_doc', 'voice'].includes(f));
 const PRIVATE_BY_DEFAULT = ['marital_status', 'married_since', 'children', 'birth_place', 'birth_date']; // the voluntary details
 
 export function migrate(db) {
@@ -31,11 +37,21 @@ export function migrate(db) {
     'cert_status', 'cert_requested_at', 'cert_reason', 'cert_attachment_id', 'cert_check', 'hidden']);
   createTable(db, 'stimme_projects', ['station_id', 'title', 'start', 'end', 'role', 'team_size', 'tech', 'result', 'description', 'hidden']);
   createTable(db, 'stimme_evidence', ['statement', 'source', 'file_id', 'hidden']);
+  // Own texts to learn the writing style from. Only the extracted text is kept; it never goes into an application or profileForAi.
+  createTable(db, 'stimme_texts', ['title', 'source', 'text', 'words']); // source: file | pasted
+  // kind: usp | voice; changes: JSON string[]; snapshot: JSON of that area at the time.
+  createTable(db, 'stimme_versions', ['kind', 'number', 'changes', 'snapshot']);
+  // Open questions learned from edits of AI drafts. kind: prefer | never; status: open | rule | here.
+  createTable(db, 'stimme_learn', ['kind', 'yes', 'no', 'source', 'application_id', 'document_id', 'status']);
 }
 
 const getProfile = (store) => {
   const row = store.list('stimme_profile')[0];
-  const json = Object.fromEntries(Object.entries(JSON_FIELDS).map(([f, empty]) => [f, row?.[f] ? JSON.parse(row[f]) : empty]));
+  const json = Object.fromEntries(Object.entries(JSON_FIELDS).map(([f, empty]) => {
+    const v = row?.[f] ? JSON.parse(row[f]) : empty;
+    return [f, Array.isArray(empty) ? v : { ...empty, ...v }]; // objects: defaults for what was never saved
+  }));
+  json.voice.rules = { ...VOICE.rules, ...json.voice.rules };
   const defaults = Object.fromEntries(VISIBLE.map((f) => [f, PRIVATE_BY_DEFAULT.includes(f) ? 'private' : 'cv']));
   // birth_date was 'cv' by default until schema 5: a profile saved before keeps it (every save since stores the choice)
   if (row && !('birth_date' in json.visibility)) defaults.birth_date = 'cv';
@@ -43,6 +59,41 @@ const getProfile = (store) => {
   const old = addressVis ? { street: addressVis, postal_code: addressVis } : {};
   return { ...Object.fromEntries(PROFILE.map((f) => [f, row?.[f] ?? ''])), ...splitAddress(row), ...json, visibility: { ...defaults, ...old, ...visibility } };
 };
+
+function writeProfile(store, data) {
+  const row = store.list('stimme_profile')[0];
+  if (row) store.update('stimme_profile', row.id, data);
+  else store.insert('stimme_profile', data);
+}
+
+/** Until schema 10 the profile had style, taboo, roles and cv_facts: move them once into voice, the newest station and job profiles. Runs again harmlessly. */
+export function takeOver(store) {
+  store.tx(() => {
+    const row = store.list('stimme_profile')[0];
+    if (!row) return;
+    const patch = {};
+    if (row.voice == null && (row.style || row.taboo)) {
+      patch.voice = JSON.stringify({ ...VOICE, tone_line: row.style ?? '', never: (row.taboo ?? '').split(/[,\n]/).map((s) => s.trim()).filter(Boolean) });
+    }
+    const station = stations(store).find((s) => !s.hidden);
+    if (row.cv_facts?.trim() && station) {
+      const facts = `Aus „Lebenslauf in Stichpunkten“: ${row.cv_facts.trim()}`;
+      store.update('stimme_stations', station.id, { description: [station.description?.trim(), facts].filter(Boolean).join('\n\n') });
+      patch.cv_facts = '';
+    }
+    const roles = JSON.parse(row.roles ?? '[]');
+    if (roles.length) {
+      const names = new Set(store.list('radar_profiles').map((p) => p.name));
+      // as radar's POST /profiles, but inactive: a role was a way to write, not a search
+      for (const r of roles) {
+        if (!names.has(r.name.trim())) store.insert('radar_profiles', { name: r.name.trim(), message: r.focus, active: false, remote: 'any' });
+        names.add(r.name.trim());
+      }
+      patch.roles = '[]';
+    }
+    if (Object.keys(patch).length) store.update('stimme_profile', row.id, patch);
+  });
+}
 
 /** Until schema 7 street and ZIP were one text ("Weg 3\n12345" or "c/o X, Weg 3, 12345 Ort"): split it while the new fields were never saved. */
 function splitAddress(row) {
@@ -69,14 +120,29 @@ export function visibleEntry(store, id) {
 export function profileForAi(store) {
   const all = getProfile(store);
   // Private fields never leave; contact and birth data are not listed below at all.
-  const p = Object.fromEntries(Object.entries(all).map(([f, v]) => [f, all.visibility[f] === 'private' ? (Array.isArray(v) ? [] : '') : v]));
+  const p = Object.fromEntries(Object.entries(all).map(([f, v]) => [f, all.visibility[f === 'usp_doc' ? 'usp' : f] === 'private' ? (Array.isArray(v) ? [] : f === 'usp_doc' ? USP_DOC : '') : v]));
+  const u = p.usp_doc, v = p.voice;
+  const hasUspDoc = [u.perspectives, u.principles, u.questions].some((a) => a.length) || u.today || u.summary || u.short;
   const shown = (x) => !x.hidden;
   const proofs = evidence(store).filter(shown);
   const jobs = stations(store).filter(shown);
   // a project of a hidden station is hidden with it (it would otherwise turn up as a project without a station)
   const projects = store.list('stimme_projects').filter((x) => visibleEntry(store, x.id));
-  if (!p.name && !p.headline && !p.cv_facts && !p.usp && !p.roles.length && !proofs.length && !jobs.length) return '';
+  if (!p.name && !p.headline && !p.cv_facts && !p.usp && !hasUspDoc && !proofs.length && !jobs.length) return '';
   const lines = (title, value) => (value ? [`## ${title}`, value, ''] : []);
+  const bullets = (title, list) => (list.length ? [title, ...list.map((x) => `- ${x}`)] : []);
+  const stand = [p.usp && `Core statement: ${p.usp}`, ...bullets('Perspectives (rare in combination):', u.perspectives), ...bullets('Principles:', u.principles),
+    ...bullets('Questions they ask of every idea:', u.questions), u.today && `What they want to bring in now: ${u.today}`,
+    u.summary && `Summary: ${u.summary}`, u.short && `In one sentence: ${u.short}`].filter(Boolean).join('\n');
+  const voice = [v.tone_line && `Tone and attitude: ${v.tone_line}`, `Tone: ${TONE[v.tone]}. Length: ${LENGTH[v.length]}.`,
+    ...bullets('Rules:', Object.keys(RULES).filter((r) => v.rules[r]).map((r) => RULES[r])),
+    ...bullets('Prefer:', v.prefer.map((x) => `write "${x.yes}"${x.no ? `, not "${x.no}"` : ''}${x.note ? ` (${x.note})` : ''}`)),
+    ...bullets('Never use these phrases (one ending in "…" also as the start of a longer phrase):', v.never),
+    v.opening && `Example opening of a cover letter (an example of the tone, do not copy it word for word): "${v.opening}"`,
+    ...bullets('Structure of a cover letter, in this order:', v.structure),
+    v.closing && `The main text of a cover letter ends exactly with: "${v.closing}"`,
+    p.salutation && `Salutation without a name: ${p.salutation}`, v.salutation_named && `Salutation with a name (pattern): ${v.salutation_named}`,
+    p.signoff && `Sign-off: ${p.signoff}`].filter(Boolean).join('\n');
   const project = (x) => `  - Project: ${[x.title, x.role, x.team_size && `team of ${x.team_size}`, x.tech && `tech: ${x.tech}`, x.result && `result: ${x.result}`, x.description].filter(Boolean).join('; ')}`;
   const station = (s) => [`- ${s.start} to ${s.end || 'today'} (${s.kind}): ${[s.role, s.company, s.place].filter(Boolean).join(', ')}`,
     ...[['Description', s.description], ['Tasks', s.tasks], ['Achievements', s.achievements], ['Skills', s.skills]].filter(([, v]) => v).map(([k, v]) => `  ${k}: ${v}`),
@@ -92,15 +158,49 @@ export function profileForAi(store) {
     ...lines('Projects without a station', projects.filter((x) => !jobs.some((s) => s.id === x.station_id)).map(project).join('\n')),
     ...lines('Family', family),
     ...lines('Further CV facts', p.cv_facts),
-    ...lines('What makes this person stand out', p.usp),
-    ...lines('Writing style', p.style),
-    ...lines('Words never to use', p.taboo),
-    ...lines('Salutation', p.salutation),
-    ...lines('Sign-off', p.signoff),
-    ...lines('Role variants', p.roles.map((r) => `- ${r.name}: ${r.focus}`).join('\n')),
+    ...lines('What makes this person stand out', stand),
     ...lines('Evidence', proofs.map((e) => `- ${e.statement} (source: ${e.source || 'none given'})`).join('\n')),
+    ...lines('Writing voice (binding rules)', voice),
   ].join('\n').trim();
 }
+const TONE = { sachlich: 'factual', ausgewogen: 'balanced', persoenlich: 'personal' };
+const LENGTH = { knapp: 'short', mittel: 'medium', ausfuehrlich: 'detailed' };
+const RULES = {
+  evidence: 'Evidence first: what the person did and what came of it, then what it means. No adjectives as claims (like "analytical").',
+  no_retell: 'Do not retell what the reader already knows: the job ad, the company introducing itself, the job title from the subject line.',
+  true_only: 'Only write what is true today and backed by this profile.',
+  conditional: 'Anticipation in the conditional ("würde mich freuen", not "freue mich auf") as long as there is no offer.',
+};
+
+/** The voice's checkable rules on a text: never-phrases (any case; one ending in "…" also as a start) and, for a cover letter, the closing sentence. */
+export function checkText(store, text, { cover = false } = {}) {
+  const { never, closing } = getProfile(store).voice;
+  const problems = [];
+  for (const phrase of never) {
+    const start = /(?:…|\.\.\.)$/u.test(phrase.trim());
+    const core = phrase.trim().replace(/\s*(?:…|\.\.\.)$/u, '');
+    const esc = core.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+');
+    if (core && new RegExp(`(?<![\\p{L}\\p{N}])${esc}${start ? '' : '(?![\\p{L}\\p{N}])'}`, 'iu').test(text)) problems.push({ rule: 'never', found: phrase });
+  }
+  const checksClosing = cover && Boolean(closing.trim());
+  if (checksClosing && !text.trimEnd().endsWith(closing.trim())) problems.push({ rule: 'closing', found: text.trim().split('\n').at(-1) ?? '' });
+  return { rules: never.length + checksClosing, problems };
+}
+
+export const voiceOf = (store) => getProfile(store).voice;
+
+/** A question for the person from an edited AI draft (the comparison itself comes later). */
+export const addLearn = (store, { kind, yes, no = '', source = '', application_id = null, document_id = null }) =>
+  store.insert('stimme_learn', { kind, yes, no, source, application_id, document_id, status: 'open' });
+
+/** A new numbered version of "usp" or "voice" with what changed. */
+function addVersion(store, kind, changes) {
+  const p = getProfile(store);
+  const snapshot = kind === 'usp' ? { usp: p.usp, usp_doc: p.usp_doc } : { voice: p.voice, salutation: p.salutation, signoff: p.signoff };
+  const number = Math.max(0, ...store.list('stimme_versions', { kind }).map((x) => x.number)) + 1;
+  return store.insert('stimme_versions', { kind, number, changes: JSON.stringify(changes), snapshot: JSON.stringify(snapshot) });
+}
+const versionView = ({ snapshot, changes, ...rest }) => ({ ...rest, changes: JSON.parse(changes) });
 
 /** Values for template placeholders like {{Name}}. Photo and signature are not here: a human places them. */
 export function placeholders(store) {
@@ -177,6 +277,7 @@ function stripJpeg(bytes) {
   }
 }
 
+const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 
 const signatureId = (store, files) => files.meta(store.list('settings', { key: 'stimme.signature' })[0]?.value ?? '')?.id ?? null;
@@ -211,6 +312,8 @@ export function routes(app, ctx) {
   const schema = { tags };
   const object = (properties, required = []) => ({ type: 'object', additionalProperties: false, properties, ...(required.length && { required }) });
   const str = (maxLength = 20000) => ({ type: 'string', maxLength });
+  const texts = (maxItems, maxLength = 500) => ({ type: 'array', maxItems, items: { type: 'string', minLength: 1, maxLength } });
+  if (ctx.primary()) takeOver(store); // a paired device gets the result from its hub
 
   app.get('/profile', { schema }, () => getProfile(store));
   const role = object({ name: { type: 'string', minLength: 1, maxLength: 200 }, focus: str(2000) }, ['name', 'focus']);
@@ -226,18 +329,82 @@ export function routes(app, ctx) {
         children: { type: 'array', maxItems: 20, items: object({ name: str(200), birth_date: { type: 'string', anyOf: [{ const: '' }, { format: 'date' }] } }, ['name']) },
         links: { type: 'array', maxItems: 30, items: object({ label: str(200), url: { type: 'string', maxLength: 2000, pattern: '^https?://\\S+$' } }, ['url']) },
         visibility: object(Object.fromEntries(VISIBLE.map((f) => [f, { type: 'string', enum: ['cv', 'ai', 'private'] }]))),
+        usp_doc: object({ perspectives: texts(20), principles: texts(20), questions: texts(20), today: str(5000), summary: str(5000), short: str(500) }),
+        voice: object({
+          tone_line: str(2000), tone: { type: 'string', enum: Object.keys(TONE) }, length: { type: 'string', enum: Object.keys(LENGTH) },
+          rules: object(Object.fromEntries(Object.keys(RULES).map((r) => [r, { type: 'boolean' }]))),
+          prefer: { type: 'array', maxItems: 200, items: object({ yes: { type: 'string', minLength: 1, maxLength: 500 }, no: str(500), note: str(500) }, ['yes']) },
+          never: texts(200, 200), opening: str(2000), structure: texts(20), closing: str(1000), salutation_named: str(200),
+        }),
       }),
     },
   }, (request) => {
     // the choices are stored in full, also those not sent, so a later change of a default never changes a saved profile
     // an old one-text address is written split, so a save that sends only some of its fields keeps the others
-    const body = { ...splitAddress(store.list('stimme_profile')[0]), ...request.body, visibility: { ...getProfile(store).visibility, ...request.body.visibility } };
-    const data = Object.fromEntries(Object.entries(body).map(([f, v]) => [f, f in JSON_FIELDS ? JSON.stringify(v) : v]));
-    const row = store.list('stimme_profile')[0];
-    if (row) store.update('stimme_profile', row.id, data);
-    else store.insert('stimme_profile', data);
+    // visibility, usp_doc and voice are merged like single fields: sending one part keeps the others
+    const old = getProfile(store);
+    const body = { ...splitAddress(store.list('stimme_profile')[0]), ...request.body, visibility: { ...old.visibility, ...request.body.visibility } };
+    if (request.body.usp_doc) body.usp_doc = { ...old.usp_doc, ...request.body.usp_doc };
+    if (request.body.voice) body.voice = { ...old.voice, ...request.body.voice, rules: { ...old.voice.rules, ...request.body.voice.rules } };
+    writeProfile(store, Object.fromEntries(Object.entries(body).map(([f, v]) => [f, f in JSON_FIELDS ? JSON.stringify(v) : v])));
     return getProfile(store);
   });
+
+  app.post('/check', { schema: { tags, summary: 'Check a text against the writing voice: never-phrases and, for a cover letter, the closing sentence',
+    body: object({ text: str(100000), cover: { type: 'boolean' } }, ['text']) } }, (request) => checkText(store, request.body.text, request.body));
+
+  // --- versions of "Was dich ausmacht" and "Schreibstimme"
+  const kind = { type: 'string', enum: ['usp', 'voice'] };
+  app.get('/versions', { schema: { tags, querystring: object({ kind }) } }, (request) =>
+    store.list('stimme_versions', request.query.kind ? { kind: request.query.kind } : {}).reverse().map(versionView));
+  app.post('/versions', { schema: { tags, summary: 'Keep the current state of usp or voice as a new version', body: object({ kind, changes: texts(50, 1000) }, ['kind', 'changes']) } },
+    (request, reply) => reply.code(201).send(versionView(addVersion(store, request.body.kind, request.body.changes))));
+
+  // --- own texts to learn the style from (never part of an application)
+  const textView = ({ text, ...rest }) => rest;
+  const addText = (title, source, text) => {
+    if (!text.trim()) throw httpError(422, 'no text found');
+    return textView(store.insert('stimme_texts', { title, source, text: text.trim(), words: text.trim().split(/\s+/).length }));
+  };
+  const title = { type: 'string', minLength: 1, maxLength: 300 };
+  app.get('/texts', { schema }, () => store.list('stimme_texts').map(textView));
+  app.post('/texts', { schema: { tags, body: object({ title, text: { type: 'string', minLength: 1, maxLength: 200000 } }, ['title', 'text']) } },
+    (request, reply) => reply.code(201).send(addText(request.body.title, 'pasted', request.body.text)));
+  app.post('/texts/file', { bodyLimit: 20 * 1024 * 1024, schema: { tags, summary: 'Add a PDF or DOCX (raw body): only its text is kept, not the file', querystring: object({ title }, ['title']) } },
+    async (request, reply) => {
+      const bytes = request.body;
+      if (!Buffer.isBuffer(bytes)) throw httpError(415, 'send a PDF or DOCX as the request body');
+      let text;
+      try {
+        text = bytes.subarray(0, 5).toString() === '%PDF-' ? await pdf.pdfText(bytes) : bytes.subarray(0, 2).toString() === 'PK' ? docx.docxText(bytes) : null;
+      } catch { throw httpError(400, 'unreadable file'); }
+      if (text == null) throw httpError(415, 'unsupported file type (PDF or DOCX)');
+      return reply.code(201).send(addText(request.query.title, 'file', text));
+    });
+  app.delete('/texts/:id', { schema }, (request, reply) => {
+    if (!store.remove('stimme_texts', request.params.id)) throw httpError(404, 'not found');
+    return reply.code(204).send();
+  });
+
+  // --- questions learned from edited drafts
+  app.get('/learn', { schema: { tags, querystring: object({ status: { type: 'string', enum: ['open', 'rule', 'here'] } }) } }, (request) =>
+    store.list('stimme_learn', request.query.status ? { status: request.query.status } : {}));
+  app.post('/learn/:id/resolve', { schema: { tags, summary: "'rule': take it into the voice (new version); 'here': only for that document",
+    body: object({ as: { type: 'string', enum: ['rule', 'here'] } }, ['as']) } }, (request) => store.tx(() => {
+    const item = store.get('stimme_learn', request.params.id);
+    if (!item) throw httpError(404, 'not found');
+    if (item.status !== 'open') throw httpError(409, 'already resolved');
+    if (request.body.as === 'rule') {
+      const { voice } = getProfile(store);
+      const known = item.kind === 'never' ? voice.never.some((w) => w.toLowerCase() === item.yes.toLowerCase()) : voice.prefer.some((x) => x.yes === item.yes && x.no === item.no);
+      if (!known) {
+        writeProfile(store, { voice: JSON.stringify(item.kind === 'never' ? { ...voice, never: [...voice.never, item.yes] }
+          : { ...voice, prefer: [...voice.prefer, { yes: item.yes, no: item.no, note: item.source }] }) });
+        addVersion(store, 'voice', [item.kind === 'never' ? `„${item.yes}“ auf die Liste „Nie so“` : `Lieber „${item.yes}“ statt „${item.no}“`]);
+      }
+    }
+    return store.update('stimme_learn', item.id, { status: request.body.as });
+  }));
 
   cvRoutes(app, ctx, { getProfile, tags, object, str });
 
@@ -295,7 +462,7 @@ export function routes(app, ctx) {
     return reply.code(204).send();
   });
 
-  for (const type of ['image/jpeg', 'image/png']) app.addContentTypeParser(type, { parseAs: 'buffer' }, (request, payload, done) => done(null, payload));
+  for (const type of ['image/jpeg', 'image/png', 'application/pdf', DOCX]) app.addContentTypeParser(type, { parseAs: 'buffer' }, (request, payload, done) => done(null, payload));
   const upload = (summary, mime) => ({ bodyLimit: 10 * 1024 * 1024, schema: { tags, summary, consumes: [mime] } });
 
   const photos = () => {

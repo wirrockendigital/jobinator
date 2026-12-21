@@ -544,3 +544,31 @@ test('the explanation comes from the chosen family; examples are rendered with i
   assert.equal(png.bytes.subarray(1, 4).toString(), 'PNG');
   assert.equal((await raw('GET', `/api/v1/studio/templates/${note.id}/sample/99`)).status, 404);
 });
+
+test('AI draft keeps the writing voice: rules in the prompt, one retry on a never-phrase, the closing sentence ends the main text', async (t) => {
+  const ai = standInAi();
+  const { call, raw, base } = await setup(t, { ai });
+  const closing = 'Ich würde mich freuen, Sie kennenzulernen.';
+  await call('PUT', '/api/v1/stimme/profile', { voice: { never: ['Mit großem Interesse habe ich …'], closing, tone: 'sachlich' } });
+  const draft = await call('POST', `${base}/draft`, {});
+  assert.equal(draft.status, 201);
+  assert.equal(ai.requests.length, 2, 'exactly one retry, though the stand-in repeats the phrase');
+  const [first, second] = ai.requests;
+  assert.match(first.system, /Regeln der Schreibstimme/);
+  assert.doesNotMatch(first.system, /sachlich, konkret und freundlich/);
+  assert.match(first.prompt, /Writing voice \(binding rules\)[\s\S]*Tone: factual[\s\S]*- Mit großem Interesse habe ich …[\s\S]*ends exactly with: "Ich würde mich freuen, Sie/);
+  assert.match(second.prompt, /enthielt Wendungen[^\n]*"Mit großem Interesse habe ich …"/);
+  const xml = xmlOf((await raw('GET', `/api/v1/files/${draft.body.file_id}`)).bytes);
+  assert.equal(xml.split(closing).length, 2, 'the closing sentence once');
+  assert.ok(xml.indexOf('Ich möchte meine Erfahrung im Außendienst') < xml.indexOf(closing), 'after the main text');
+
+  ai.complete = async (request) => { ai.requests.push(request); return JSON.stringify({ Motivation: `Ich möchte zu Ihnen. ${closing}` }); };
+  const again = await call('POST', `${base}/draft`, {});
+  assert.equal(xmlOf((await raw('GET', `/api/v1/files/${again.body.file_id}`)).bytes).split(closing).length, 2, 'not doubled');
+  assert.equal(ai.requests.length, 3, 'no retry without a never-phrase');
+
+  const sands = 'Über ein persönliches Gespräch würde ich mich sehr freuen.'; // fixed text of the Sand letter
+  await call('PUT', '/api/v1/stimme/profile', { voice: { closing: sands } });
+  const third = await call('POST', `${base}/draft`, {});
+  assert.equal(xmlOf((await raw('GET', `/api/v1/files/${third.body.file_id}`)).bytes).split(sands).length, 2, 'the template has it already');
+});
