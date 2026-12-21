@@ -2,7 +2,7 @@
 // "Infos zur Stelle" beside the page (mockups/ui-entwurf-browser.html), on a phone a sheet from below; or the form to fill a job in by hand.
 // Its width works like the CV preview's (grip.js).
 import { computed } from 'vue';
-import { t, fmt, lang } from '../../i18n.js';
+import { t, fmt, lang, money } from '../../i18n.js';
 import { useGrip } from '../../grip.js';
 import { job, check, noteChanged, applyNow, saveForm } from './job.js';
 import JobFields from './JobFields.vue';
@@ -24,9 +24,6 @@ const stand = computed(() => {
   return job.look?.find ? { text: t('bwStTaken'), href: '#/radar' } : null;
 });
 const EMPLOYMENT = ['FULL_TIME', 'PART_TIME', 'TEMPORARY', 'INTERN'];
-// the server gives schema.org words ("52000–60000 EUR / YEAR"); unknown units stay as they are
-const money = (s) => s && s.replace(/\d{4,}/g, (n) => Number(n).toLocaleString(lang.value === 'de' ? 'de-DE' : 'en-GB'))
-  .replace(/\bEUR\b/, '€').replace(/\/ (YEAR|MONTH|HOUR)$/, (_, u) => t(`bwPer_${u}`));
 const chips = computed(() => [money(p.value.salary), { onsite: t('browserOnsite'), hybrid: 'Hybrid', remote: 'Remote' }[p.value.remote],
   ...(p.value.employment ?? '').split(/[\s,]+/).filter((v) => EMPLOYMENT.includes(v)).map((v) => t(`bwEmp_${v}`))].filter(Boolean));
 // the server words a knock-out term as "K.-o.-Begriff: …"; the interface calls them "Ausschlüsse"

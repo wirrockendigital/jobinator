@@ -1006,6 +1006,9 @@ proofsHint: ['Die KI darf nur behaupten, was im Profil oder hier steht.', 'The A
 export const t = (key) => WORDS[key]?.[lang.value === 'de' ? 0 : 1] ?? key;
 export const fmt = (iso) => (iso ? new Date(iso.length === 10 ? `${iso}T00:00` : iso).toLocaleDateString(lang.value === 'de' ? 'de-DE' : 'en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '');
 // "2022-03" -> "03/2022"; a period: an empty end is "until today"
+// a salary as the server gives it in schema.org words ("52000–60000 EUR / YEAR"); unknown units stay as they are
+export const money = (s) => s && s.replace(/\d{4,}/g, (n) => Number(n).toLocaleString(lang.value === 'de' ? 'de-DE' : 'en-GB'))
+  .replace(/\bEUR\b/, '€').replace(/\/ (YEAR|MONTH|HOUR)$/, (_, u) => t(`bwPer_${u}`));
 export const month = (m) => (m ? `${m.slice(5, 7)}/${m.slice(0, 4)}` : '');
 export const period = (s) => `${month(s.start) || '?'} – ${month(s.end) || t('me_today')}`;
 const locale = () => (lang.value === 'de' ? 'de-DE' : 'en-GB');

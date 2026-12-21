@@ -2,7 +2,7 @@
 // Same on every page: the open application with a switcher (Ctrl/⌘+J), search for applications (company, job, person; key "/"), capture a job, new application.
 import { ref, computed, nextTick, onMounted, onUnmounted, useTemplateRef, watch } from 'vue';
 import { api, ui } from './api.js';
-import { t, fmt } from './i18n.js';
+import { t, fmt, money } from './i18n.js';
 import { modulesOn } from './settings.js';
 
 const props = defineProps({ capture: { type: String, default: '' } }); // hash of the page that captures a job
@@ -72,7 +72,7 @@ async function loadInfo() {
 }
 const stage = computed(() => (ui.context?.id === appId.value ? ui.context.stage : stageOf(info.value?.status)));
 const chips = computed(() => !info.value ? [] : [
-  t(`apSt${stage.value}`), info.value.place, info.value.salary, info.value.when,
+  t(`apSt${stage.value}`), info.value.place, money(info.value.salary), info.value.when,
   info.value.score !== null && `${t('fit')} ${info.value.score}`,
 ].filter(Boolean));
 const unpin = () => { sessionStorage.removeItem('pinnedApp'); pinned.value = null; };
