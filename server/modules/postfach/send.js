@@ -79,7 +79,9 @@ export function sendRoutes(app, ctx) {
     return fields;
   }
 
-  const sender = (account) => ({ name: account.display_name ?? '', address: account.address });
+  // the name on the mail: the one set at the account, else the name from "Ich" (the module may be off)
+  const profileName = () => { try { return store.list('stimme_profile')[0]?.name ?? ''; } catch { return ''; } };
+  const sender = (account) => ({ name: account.display_name || profileName(), address: account.address });
   async function sendMail(account, message) {
     try {
       await smtp(account, accountPassword(ctx, account)).sendMail(message);
@@ -88,6 +90,25 @@ export function sendRoutes(app, ctx) {
       // Server replies may contain credentials. Keep a fixed error code only.
       store.update(ACCOUNTS, account.id, { last_error: 'smtp_failed' });
       return false;
+    }
+  }
+
+  /** Puts a copy into the Sent folder. Gives an error code, never the server's text. */
+  async function appendSent(account, raw) {
+    let client;
+    try {
+      client = imap(account, accountPassword(ctx, account));
+      client.on?.('error', () => {}); // ImapFlow also reports command failures through their promises.
+      await client.connect();
+      try {
+        const folder = account.sent_folder || (await client.list()).find((entry) => entry.specialUse === '\\Sent')?.path || 'Sent';
+        return await client.append(folder, raw, ['\\Seen']) === false ? 'imap_append_failed' : null;
+      } finally {
+        await client.logout();
+      }
+    } catch {
+      client?.close?.();
+      return 'imap_append_failed';
     }
   }
 
@@ -206,27 +227,84 @@ export function sendRoutes(app, ctx) {
         to_addr: to, subject, date: date.toISOString(), text, file_id: file.id, mappe_id,
       });
 
-      let last_error = null;
-      let client;
-      try {
-        client = imap(account, accountPassword(ctx, account));
-        client.on?.('error', () => {}); // ImapFlow also reports command failures through their promises.
-        await client.connect();
-        try {
-          const folder = account.sent_folder || (await client.list()).find((entry) => entry.specialUse === '\\Sent')?.path || 'Sent';
-          if (await client.append(folder, raw, ['\\Seen']) === false) last_error = 'imap_append_failed';
-        } finally {
-          await client.logout();
-        }
-      } catch {
-        client?.close?.();
-        last_error = 'imap_append_failed';
-      }
+      const last_error = await appendSent(account, raw);
       store.update(ACCOUNTS, account.id, { last_error });
       ctx.sync().catch(() => {}); // tell the hub soon that this one is sent
       return reply.code(201).send({ id: mail.id, last_error });
     } finally {
       sending.delete(id);
+    }
+  });
+
+  // --- drafts: a reply or a thank-you mail. A draft is a mail row (source "draft"); only a person sends it, and it never counts as "applied".
+  const draftFields = { to: { ...str(254), format: 'email' }, subject: str(998), text: str(20000) };
+  const draft = (id) => {
+    const mail = get(MAILS, id);
+    if (mail.source !== 'draft') throw httpError(404, 'not found');
+    return mail;
+  };
+  app.post('/applications/:id/drafts', { ...human, schema: { body: object(draftFields) } }, (request, reply) => {
+    get('applications', request.params.id);
+    const { to, subject = '', text = '' } = request.body;
+    return reply.code(201).send(store.insert(MAILS, {
+      application_id: request.params.id, direction: 'out', source: 'draft', to_addr: to ?? null, subject, text, date: new Date().toISOString(),
+      account_id: store.list(ACCOUNTS)[0]?.id ?? null,
+    }));
+  });
+  // the answer to a received mail: to the sender, "Re: …", in the same thread; asking again gives the draft already there
+  app.post('/mails/:id/reply', human, (request, reply) => {
+    const mail = get(MAILS, request.params.id);
+    if (mail.direction !== 'in' || !mail.from_addr) throw httpError(409, 'nothing to reply to');
+    const open = mail.message_id && store.list(MAILS, { source: 'draft', in_reply_to: mail.message_id })[0];
+    if (open) return open;
+    const refs = [...JSON.parse(mail.refs ?? '[]'), mail.message_id].filter(Boolean);
+    const subject = mail.subject ?? '';
+    return reply.code(201).send(store.insert(MAILS, {
+      application_id: mail.application_id, direction: 'out', source: 'draft', to_addr: mail.from_addr, text: '',
+      subject: /^re:/i.test(subject) ? subject : `Re: ${subject}`.trim(), date: new Date().toISOString(),
+      in_reply_to: mail.message_id, refs: JSON.stringify(refs), account_id: mail.account_id ?? store.list(ACCOUNTS)[0]?.id ?? null,
+    }));
+  });
+  app.patch('/drafts/:id', { ...human, schema: { body: object(draftFields) } }, (request) => {
+    const { to, ...rest } = request.body;
+    return store.update(MAILS, draft(request.params.id).id, { ...rest, ...(to !== undefined && { to_addr: to }) });
+  });
+  app.delete('/drafts/:id', human, (request, reply) => {
+    store.remove(MAILS, draft(request.params.id).id);
+    return reply.code(204).send();
+  });
+  app.post('/drafts/:id/send', { ...human, schema: { body: object({ offline_ok: { type: 'boolean' } }) } }, async (request, reply) => {
+    const mail = draft(request.params.id);
+    try {
+      await ctx.sync();
+    } catch {
+      if (!request.body?.offline_ok) return reply.code(409).send({ error: 'sync failed' });
+    }
+    if (!mail.to_addr || !mail.subject || !mail.text?.trim()) return reply.code(400).send({ error: 'draft_incomplete' });
+    const account = mail.account_id && store.get(ACCOUNTS, mail.account_id);
+    if (!account?.password_sealed) return reply.code(409).send({ error: 'mail_password_missing' });
+    if (sending.has(mail.id)) return reply.code(409).send({ error: 'mail_sending' });
+    sending.add(mail.id);
+    try {
+      const date = new Date();
+      const message = new MailComposer({
+        from: sender(account), to: mail.to_addr, subject: mail.subject, text: mail.text, date,
+        inReplyTo: mail.in_reply_to || undefined, references: JSON.parse(mail.refs ?? '[]'),
+      }).compile();
+      const raw = await message.build();
+      if (!await sendMail(account, { envelope: message.getEnvelope(), raw })) return reply.code(502).send({ error: 'smtp_failed' });
+      const file = files.put(raw, { name: 'mail.eml', mime: 'message/rfc822', kind: 'mail' });
+      const sent = store.tx(() => {
+        const row = store.update(MAILS, mail.id, { source: 'reply', message_id: message.messageId(), from_addr: account.address, date: date.toISOString(), file_id: file.id });
+        if (mail.application_id) createRecord(store, 'events', { application_id: mail.application_id, type: 'mail_out', text: mail.subject });
+        return row;
+      });
+      const last_error = await appendSent(account, raw);
+      store.update(ACCOUNTS, account.id, { last_error });
+      ctx.sync().catch(() => {});
+      return reply.code(201).send({ id: sent.id, last_error });
+    } finally {
+      sending.delete(mail.id);
     }
   });
 

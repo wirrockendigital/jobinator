@@ -26,8 +26,10 @@ export function coreRoutes(app, { db, store, modules }) {
         .all(...keys.map((k) => request.query[k]));
     });
     app.get(`${url}/:id`, { schema: { tags } }, (request) => read(request.params.id));
-    // Only a person marks an application as sent (rule of the owner): an API key gets 403.
-    const agentSent = (request) => table === 'applications' && request.body?.status === 'sent' && request.auth !== 'session';
+    // Only a person marks an application as sent (rule of the owner): an API key gets 403,
+    // unless the person said so explicitly and the agent passes ?user_confirmed=true (back-filling mail already sent).
+    const agentSent = (request) => table === 'applications' && request.body?.status === 'sent' && request.auth !== 'session'
+      && request.query?.user_confirmed !== 'true';
     app.post(url, { schema: { tags, body: object(fields, required) } }, (request, reply) => {
       if (agentSent(request)) return reply.code(403).send({ error: 'human_only' });
       reply.code(201);

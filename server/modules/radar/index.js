@@ -312,11 +312,18 @@ export function routes(app, { store, bus, ai, modules }) {
     setSetting(store, 'radar.wishes', JSON.stringify({ ...personalWishes(store), ...req.body }));
     return personalWishes(store);
   });
+  // cv_focus points at stations or projects of "Ich": an unknown id is refused (the module may be off, then nothing to check against)
+  const knownFocus = (ids = []) => {
+    try { if (ids.some((id) => !store.get('stimme_stations', id) && !store.get('stimme_projects', id))) throw httpError(400, 'unknown cv_focus id'); }
+    catch (e) { if (e.statusCode === 400) throw e; }
+  };
   app.post('/profiles', { schema: { ...schema, body: object(profileFields, ['name']) } }, (req, reply) => {
+    knownFocus(req.body.cv_focus);
     const row = store.insert(PROFILES, encodeProfile({ active: true, remote: 'any', ...req.body, name: req.body.name.trim() }));
     return reply.code(201).send(profileView(row));
   });
   app.patch('/profiles/:id', { schema: { ...schema, body: object(profileFields) } }, (req) => {
+    knownFocus(req.body.cv_focus);
     const updated = store.update(PROFILES, req.params.id, encodeProfile({ ...req.body, name: req.body.name?.trim() }));
     if (!updated) throw httpError(404, 'not found');
     return profileView(updated);

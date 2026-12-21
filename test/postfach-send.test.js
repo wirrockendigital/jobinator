@@ -332,3 +332,36 @@ test('a send in flight blocks another SMTP send and a manual mark for the same a
   }
   assert.equal((await first).status, 201);
 });
+
+test('a reply draft: same thread, kept until sent, a sent reply does not count as applied; the name falls back to "Ich"', async (t) => {
+  const ctx = await setup(t);
+  const { call, store, sent, appended } = ctx;
+  const account = await makeAccount(ctx);
+  const application = await makeApplication(ctx);
+  const incoming = store.insert('postfach_mails', {
+    application_id: application.id, account_id: account.id, direction: 'in', source: 'imap', message_id: '<antwort@example.com>',
+    from_addr: TO, subject: 'Rückfrage', date: new Date().toISOString(), text: 'Haben Sie ein Zeugnis?',
+  });
+  const first = await call('POST', `${POSTFACH}/mails/${incoming.id}/reply`);
+  assert.equal(first.status, 201);
+  assert.deepEqual([first.body.to_addr, first.body.subject, first.body.source, first.body.in_reply_to], [TO, 'Re: Rückfrage', 'draft', '<antwort@example.com>']);
+  assert.equal((await call('POST', `${POSTFACH}/mails/${incoming.id}/reply`)).body.id, first.body.id, 'asking again gives the same draft');
+  assert.equal((await call('POST', `${POSTFACH}/drafts/${first.body.id}/send`, {})).status, 400, 'an empty text is not sent');
+  assert.equal(sent.length, 0);
+
+  assert.equal((await call('PATCH', `${POSTFACH}/drafts/${first.body.id}`, { text: 'Ja, das Zeugnis liegt bei.' })).status, 200);
+  store.insert('stimme_profile', { name: 'Erika Beispiel' });
+  const result = await call('POST', `${POSTFACH}/drafts/${first.body.id}/send`, {});
+  assert.equal(result.status, 201, JSON.stringify(result.body));
+  const parsed = await simpleParser(sent[0].message);
+  assert.equal(parsed.inReplyTo, '<antwort@example.com>');
+  assert.equal(parsed.from.value[0].name, 'Erika Beispiel');
+  assert.equal(appended.length, 1);
+  assert.equal(store.get('postfach_mails', first.body.id).source, 'reply');
+  assert.equal((await call('GET', `${POSTFACH}/applications/${application.id}/draft`)).body.already_sent, false);
+  assert.equal((await call('DELETE', `${POSTFACH}/drafts/${first.body.id}`)).status, 404, 'a sent reply is no draft any more');
+
+  const thanks = await call('POST', `${POSTFACH}/applications/${application.id}/drafts`, { subject: 'Danke', text: 'Vielen Dank.' });
+  assert.equal(thanks.status, 201);
+  assert.equal((await call('DELETE', `${POSTFACH}/drafts/${thanks.body.id}`)).status, 204);
+});

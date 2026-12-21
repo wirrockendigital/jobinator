@@ -70,10 +70,10 @@ const ENTITIES = {
   task: {
     path: 'tasks', filters: { application_id: id.optional() }, required: { title: name },
     fields: {
-      application_id: id.nullable().optional(), kind: z.enum(['task', 'appointment']).optional(),
-      due_at: dateTime, done: z.boolean().optional(), notes: text,
+      application_id: id.nullable().optional(), kind: z.enum(['task', 'appointment', 'deadline']).optional().describe('deadline = a due date such as an application deadline'),
+      due_at: dateTime, done: z.boolean().optional(), notes: text, location: text.describe('Where an appointment takes place'),
     },
-    about: 'task or appointment, optionally for an application',
+    about: 'task, appointment or deadline, optionally for an application',
   },
 };
 

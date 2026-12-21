@@ -52,6 +52,12 @@ const past = (m) => m.due_at && Date.parse(m.due_at.length > 10 ? m.due_at : `${
 const thanks = reactive({}); // task id -> 'shown' | 'copied' | 'dropped'
 const thanksText = (m) => [`${t('gp_hello')}${m.people ? ` ${m.people.split(',')[0].trim()}` : ''},`, '',
   t('gp_thanks').replace('{date}', when(m.due_at).split(',')[0]).replace('{job}', [m.job_title, m.company_name].filter(Boolean).join(', ')), '', t('gp_regards'), me.value].join('\n');
+async function draftThanks(m) {
+  try {
+    await api(`/postfach/applications/${m.application_id}/drafts`, { method: 'POST', body: { subject: `${t('gp_thanksSubject')} ${m.company_name ?? ''}`.trim(), text: thanksText(m) } });
+    thanks[m.task_id] = 'drafted';
+  } catch (e) { error.value = e.text; }
+}
 async function copyThanks(m) {
   try {
     await navigator.clipboard.writeText(thanksText(m));
@@ -123,7 +129,8 @@ const prepare = (m) => {
         <div v-if="thanks[m.task_id] !== 'dropped'" class="gp-thanks">
           <b>{{ t('gp_thanksTitle') }}</b> <span class="mut">{{ t('gp_thanksHint') }}</span>
           <div class="gp-text">{{ thanksText(m) }}</div>
-          <p class="actions"><button type="button" @click="copyThanks(m)">{{ thanks[m.task_id] === 'copied' ? `✓ ${t('copied')}` : t('gp_thanksCopy') }}</button><button type="button" @click="thanks[m.task_id] = 'dropped'">{{ t('gp_thanksDrop') }}</button></p>
+          <p class="actions"><button type="button" @click="copyThanks(m)">{{ thanks[m.task_id] === 'copied' ? `✓ ${t('copied')}` : t('gp_thanksCopy') }}</button><button v-if="m.application_id && thanks[m.task_id] !== 'drafted'" type="button" @click="draftThanks(m)">{{ t('dr_thanksMake') }}</button><button type="button" @click="thanks[m.task_id] = 'dropped'">{{ t('gp_thanksDrop') }}</button></p>
+          <p v-if="thanks[m.task_id] === 'drafted'" class="okt" role="status">✓ {{ t('dr_thanksMade') }} <a href="#/inbox">{{ t('nav_mail') }}</a></p>
         </div>
       </template>
       <label>{{ t('mtPrep') }} <textarea v-model="m.prep" rows="14" maxlength="100000"></textarea></label>

@@ -45,7 +45,7 @@ const ERRORS = {
   'already taken': ['Das wurde schon übernommen.', 'This has already been taken.'],
 };
 // module codes that have their own text in i18n.js
-const OWN = /^(source|scout|link|hook|mail|dav)[A-Z_]|^(radar_disabled|already_sent|smtp_failed|imap_append_failed)$/;
+const OWN = /^(source|scout|link|hook|mail|dav)[A-Z_]|^(radar_disabled|already_sent|smtp_failed|imap_append_failed|imap_trash_failed|draft_incomplete)$/;
 
 export function errorText(code, lang, words = {}) {
   const i = lang === 'de' ? 0 : 1;

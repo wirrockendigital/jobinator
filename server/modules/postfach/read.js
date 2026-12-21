@@ -50,6 +50,16 @@ export function isAutoReply(headers, subject) {
   return AUTO_SUBJECT.test(subject ?? '');
 }
 
+// What kind of answer a mail is, by words alone (no AI, nothing is sent anywhere). The first rule that fits wins.
+const KIND_RULES = [
+  ['confirmation', AUTO_SUBJECT],
+  ['rejection', /absage|leider (müssen|können|haben)|nicht berücksichtigen|nicht weiter(verfolgen|führen)|(für )?(einen )?anderen? (bewerber|kandidat)/i],
+  ['invitation', /einladung|laden (sie|wir sie).{0,30}ein|vorstellungsgespräch|kennenlerngespräch|telefonat|interview|terminvorschlag/i],
+  ['question', /rückfrage|\?/],
+];
+export const mailKind = ({ direction, subject, text }) => (direction === 'out' ? null
+  : KIND_RULES.find(([, re]) => re.test(subject ?? '') || (re !== AUTO_SUBJECT && re.test(text ?? '')))?.[0] ?? null);
+
 function mailEvent(store, mail, auto = false) {
   store.insert('events', {
     application_id: mail.application_id, at: new Date().toISOString(),
@@ -196,7 +206,7 @@ export async function fetchAccount(ctx, account) {
 function mailView(mail, auth) {
   const { from_addr: from, to_addr: to, subject, date, application_id, matched_by, direction } = mail;
   const meta = { from, to, subject, date, application_id, matched_by, direction };
-  return auth === 'session' ? { ...meta, id: mail.id, text: mail.text, file_id: mail.file_id, source: mail.source } : meta;
+  return auth === 'session' ? { ...meta, id: mail.id, text: mail.text, file_id: mail.file_id, source: mail.source, kind: mailKind(mail) } : meta;
 }
 
 export function readRoutes(app, ctx) {
@@ -273,6 +283,33 @@ export function readRoutes(app, ctx) {
 
   // undo an assignment: the mail is "not assigned" again (its history entry stays)
   app.post('/mails/:id/unassign', human, (request) => mailView(store.update(MAILS, getMail(request.params.id).id, { application_id: null, matched_by: null }), request.auth));
+
+  // Delete a received mail: it goes to the Trash folder on the mail server too (found by its Message-ID), then it leaves Jobinator (soft-deleted).
+  // When the server cannot be reached the mail stays, so the two never disagree. A mail without account (a loaded .eml) only leaves Jobinator.
+  app.post('/mails/:id/trash', human, async (request, reply) => {
+    const mail = getMail(request.params.id);
+    if (mail.direction !== 'in') throw httpError(409, 'only a received mail can be deleted');
+    const account = mail.account_id && store.get(ACCOUNTS, mail.account_id);
+    if (account && mail.message_id && mail.source === 'imap') {
+      if (!account.password_sealed) return reply.code(409).send({ error: 'mail_password_missing' });
+      let client;
+      try {
+        client = mailOf(ctx).imap(account, accountPassword(ctx, account));
+        client.on?.('error', () => {});
+        await client.connect();
+        const trash = (await client.list()).find((entry) => entry.specialUse === '\\Trash')?.path || 'Trash';
+        await client.mailboxOpen(account.read_folder || 'INBOX');
+        const uids = await client.search({ header: { 'message-id': mail.message_id } }, { uid: true });
+        if (uids?.length && !await client.messageMove(uids, trash, { uid: true })) throw new Error('move failed');
+        await client.logout();
+      } catch {
+        client?.close?.();
+        return reply.code(502).send({ error: 'imap_trash_failed' });
+      }
+    }
+    store.remove(MAILS, mail.id);
+    return reply.code(204).send();
+  });
 
   app.addContentTypeParser(EML, { parseAs: 'buffer' }, (request, payload, done) => done(null, payload));
   const options = { ...human, bodyLimit: 25 * 1024 * 1024, schema: { ...schema, consumes: [EML] } };

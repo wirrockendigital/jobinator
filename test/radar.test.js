@@ -332,7 +332,8 @@ test('old wishes profile: wishes move to the setting once; an empty shell goes, 
 
 test('job profile: new fields, counts, take sets job_profile_id, delete unlinks samples and applications', async (t) => {
   const { call } = await signedIn(t, { ai: { complete: async () => answer() }, mail: {} });
-  const fields = { description: 'Automatisierung für kleine Teams', lateral: 'yes', cv_focus: ['s1', 's2'], message: 'Ich baue Abläufe.' };
+  const [s1, s2] = [await call('POST', '/api/v1/stimme/stations', { kind: 'job', start: '2020-01' }), await call('POST', '/api/v1/stimme/stations', { kind: 'job', start: '2018-01' })].map((r) => r.body.id);
+  const fields = { description: 'Automatisierung für kleine Teams', lateral: 'yes', cv_focus: [s1, s2], message: 'Ich baue Abläufe.' };
   const p = (await call('POST', API + '/profiles', { name: 'KI-Automatisierung', ...fields })).body;
   for (const [k, v] of Object.entries(fields)) assert.deepEqual(p[k], v);
   assert.equal((await call('PATCH', API + '/profiles/' + p.id, { lateral: 'maybe' })).status, 400);
@@ -504,4 +505,13 @@ test('lookup: by URL, by fingerprint with a company, duplicates, application and
   const byHand = await q({ url: 'https://example.org/hand' });
   assert.deepEqual([byHand.find.title, byHand.application?.id], ['Grafiker', app2.id]);
   assert.equal(store.list('radar_finds').length, 2); // the first two events merged, lookup stored nothing
+});
+
+test('cv_focus takes only ids of stations or projects of "Ich"', async (t) => {
+  const { call } = await signedIn(t, { ai: { complete: async () => answer() }, mail: {} });
+  const station = (await call('POST', '/api/v1/stimme/stations', { kind: 'job', start: '2020-01' })).body;
+  assert.equal((await call('POST', API + '/profiles', { name: 'A', cv_focus: ['nope'] })).status, 400);
+  const ok = await call('POST', API + '/profiles', { name: 'A', cv_focus: [station.id] });
+  assert.equal(ok.status, 201);
+  assert.equal((await call('PATCH', `${API}/profiles/${ok.body.id}`, { cv_focus: [station.id, 'nope'] })).status, 400);
 });

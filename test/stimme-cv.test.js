@@ -130,6 +130,10 @@ test('stations and projects: validation, order, certificate date, detaching', as
 
   const check = (await call('GET', `${API}/check`)).body.findings.map((f) => f.code);
   assert.ok(check.includes('person_missing') && check.includes('cert_overdue'));
+  const before = (await call('GET', `${API}/check`)).body.findings;
+  const ancient = (await call('POST', `${API}/stations`, { kind: 'job', start: '2001-01', end: '2001-06', cert_status: 'missing', cert_requested_at: '2001-07-01', hidden: 1 })).body;
+  assert.deepEqual((await call('GET', `${API}/check`)).body.findings, before, 'a hidden station is not checked');
+  await call('DELETE', `${API}/stations/${ancient.id}`);
   assert.equal((await call('POST', `${API}/stations`, { kind: 'job', start: '2020-01', cert_attachment_id: 'nope' })).status, 400, 'unknown attachment (studio is on)');
 });
 

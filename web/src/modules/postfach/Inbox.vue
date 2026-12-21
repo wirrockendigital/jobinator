@@ -5,6 +5,7 @@ import { api } from '../../api.js';
 import { lang, plural, t } from '../../i18n.js';
 import ListState from '../../ListState.vue';
 import RowMenu from '../../RowMenu.vue';
+import DraftDialog from './DraftDialog.vue';
 import { likely } from './match.js';
 
 const mails = ref(null); // every mail with an application, and the unassigned ones
@@ -131,7 +132,20 @@ function select(mail) {
   opened.value = true;
 }
 watch([filter, only], () => { other.value = false; });
-const reply = (mail) => `mailto:${mail.from}?subject=${encodeURIComponent(`Re: ${mail.subject ?? ''}`)}`;
+const trash = (mail) => confirm(t('pf_trashAsk')) && run(async () => {
+  await api(`/postfach/mails/${mail.id}/trash`, { method: 'POST' });
+  current.value = null;
+  opened.value = false;
+  return '';
+});
+const draft = ref(null); // the draft in the dialog
+const isDraft = (mail) => mail.source === 'draft';
+const editDraft = (mail) => { draft.value = { id: mail.id, to: mail.to, subject: mail.subject, text: mail.text }; };
+const reply = (mail) => run(async () => {
+  const row = await api(`/postfach/mails/${mail.id}/reply`, { method: 'POST' });
+  draft.value = { id: row.id, to: row.to_addr, subject: row.subject, text: row.text };
+  return '';
+});
 </script>
 
 <template>
@@ -205,10 +219,11 @@ const reply = (mail) => `mailto:${mail.from}?subject=${encodeURIComponent(`Re: $
         <div class="pf-scroll" role="list">
           <p v-if="!shown.length" class="mut pf-none">{{ t(only ? 'pf_emptyOne' : 'pf_emptyFilter') }}</p>
           <button v-for="m in shown" :key="m.id" class="pf-row" :class="{ sel: m.id === selected?.id && !phone }" :aria-current="m.id === selected?.id" role="listitem" @click="select(m)">
-            <span class="l1"><b>{{ m.from || t('mailNoSubject') }}</b><span>{{ short(m.date) }}</span></span>
+            <span class="l1"><b>{{ isDraft(m) ? t('dr_tag') : m.from || t('mailNoSubject') }}</b><span>{{ short(m.date) }}</span></span>
             <span class="l2">{{ m.subject || t('mailNoSubject') }}</span>
             <span class="l3">{{ preview(m) }}</span>
-            <span v-if="firma(m) || suggestion(m)" class="l4">
+            <span v-if="firma(m) || suggestion(m) || m.kind" class="l4">
+              <span v-if="m.kind" class="pf-etk">{{ t(`pf_kind_${m.kind}`) }}</span>
               <span v-if="firma(m)" class="pf-etk">{{ firma(m) }}</span>
               <span v-else class="pf-etk dash">{{ t('pf_guess').replace('{x}', suggestion(m).company_name) }}</span>
             </span>
@@ -222,14 +237,19 @@ const reply = (mail) => `mailto:${mail.from}?subject=${encodeURIComponent(`Re: $
           <div class="pf-acts">
             <button v-if="!selected.application_id || other" type="button" class="strong" :disabled="busy" @click="assign(selected, choice[selected.id] || (!other && suggestion(selected)?.id))">{{ t('mailAssign') }}</button>
             <button type="button" :aria-pressed="other" @click="other = !other">{{ t('pf_other') }}</button>
-            <a v-if="selected.from && selected.direction !== 'out'" class="btn" :href="reply(selected)">{{ t('pf_reply') }}</a>
+            <button v-if="isDraft(selected)" type="button" class="strong" @click="editDraft(selected)">{{ t('dr_edit') }}</button>
+            <button v-else-if="selected.from && selected.direction !== 'out'" type="button" :disabled="busy" @click="reply(selected)">{{ t('pf_reply') }}</button>
           </div>
-          <RowMenu v-if="selected.file_id"><a :href="`/api/v1/postfach/mails/${selected.id}/eml`" download>{{ t('pf_download') }}</a></RowMenu>
+          <RowMenu v-if="selected.file_id || selected.direction === 'in'">
+            <a v-if="selected.file_id" :href="`/api/v1/postfach/mails/${selected.id}/eml`" download>{{ t('pf_download') }}</a>
+            <button v-if="selected.direction === 'in'" type="button" :disabled="busy" @click="trash(selected)">{{ t('pf_trash') }}</button>
+          </RowMenu>
         </div>
         <div class="pf-scroll">
           <article class="pf-read">
             <div class="pf-head">
               <h2>{{ selected.subject || t('mailNoSubject') }}</h2>
+              <span v-if="selected.kind" class="pf-etk">{{ t(`pf_kind_${selected.kind}`) }}</span>
               <span v-if="firma(selected)" class="pf-etk">{{ firma(selected) }}<button type="button" :disabled="busy" :aria-label="t('pf_unassign')" :title="t('pf_unassign')" @click="unassign(selected)">×</button></span>
               <span v-else-if="suggestion(selected)" class="pf-etk dash">{{ t('pf_guess').replace('{x}', suggestion(selected).company_name) }}</span>
             </div>
@@ -253,6 +273,7 @@ const reply = (mail) => `mailto:${mail.from}?subject=${encodeURIComponent(`Re: $
       </section>
       <section v-else-if="!phone" class="pf-col pf-right"><p class="mut pf-none">{{ t('pf_noneSelected') }}</p></section>
     </div>
+    <DraftDialog v-if="draft" :draft="draft" @close="draft = null" @changed="load" />
   </div>
 </template>
 

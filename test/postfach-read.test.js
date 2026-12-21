@@ -325,3 +325,39 @@ test('all mails are listed newest first, filtered by application, and an assignm
   const { body: { key } } = await ctx.call('POST', '/api/v1/keys', { name: 'Testschlüssel' });
   assert.equal((await ctx.call('POST', `${MAIL}/mails/${mine.id}/unassign`, undefined, { authorization: `Bearer ${key}` })).status, 403);
 });
+
+test('kind of an answer: by words, no AI; deleting moves the mail to the server Trash first and keeps it when that fails', async (t) => {
+  const moves = [];
+  let fail = false;
+  const ctx = await fixture(t, () => ({
+    async connect() { if (fail) throw new Error('down'); },
+    async list() { return [{ path: 'Papierkorb', specialUse: '\\Trash' }]; },
+    async mailboxOpen(folder) { moves.push(['open', folder]); },
+    async search(query) { moves.push(['search', query.header['message-id']]); return [7]; },
+    async messageMove(uids, to) { moves.push(['move', uids, to]); return { destination: to }; },
+    async logout() {},
+  }));
+  const id = ctx.application(ctx.company('www.kinds.example'));
+  const kinds = {};
+  for (const [key, subject, text] of [
+    ['inv', 'Einladung zum Gespräch', 'Wir laden Sie zu einem Telefonat ein.'], ['rej', 'Ihre Bewerbung', 'Leider müssen wir Ihnen absagen.'],
+    ['qst', 'Rückfrage', 'Haben Sie ein Zeugnis?'], ['con', 'Eingangsbestätigung', 'Danke.'], ['plain', 'Hallo', 'Guten Tag.']]) {
+    const raw = Buffer.from(eml(key, { from: 'jobs@kinds.example', text }).toString().replace(`Beispiel ${key}`, subject));
+    kinds[key] = (await ctx.importEml(raw, id)).body;
+  }
+  assert.deepEqual(Object.fromEntries(Object.entries(kinds).map(([k, m]) => [k, m.kind])),
+    { inv: 'invitation', rej: 'rejection', qst: 'question', con: 'confirmation', plain: null });
+
+  const account = ctx.account();
+  const stored = ctx.store.insert('postfach_mails', { account_id: account.id, direction: 'in', source: 'imap', message_id: '<weg@example.com>', from_addr: 'a@kinds.example', subject: 'Weg' });
+  fail = true;
+  assert.equal((await ctx.call('POST', `${MAIL}/mails/${stored.id}/trash`)).status, 502);
+  assert.ok(ctx.store.get('postfach_mails', stored.id), 'the mail stays when the server could not be reached');
+  fail = false;
+  assert.equal((await ctx.call('POST', `${MAIL}/mails/${stored.id}/trash`)).status, 204);
+  assert.deepEqual(moves, [['open', 'Bewerbungen'], ['search', '<weg@example.com>'], ['move', [7], 'Papierkorb']]);
+  assert.equal(ctx.store.get('postfach_mails', stored.id), undefined);
+  assert.equal((await ctx.call('POST', `${MAIL}/mails/${kinds.inv.id}/trash`)).status, 204, 'a loaded .eml only leaves Jobinator, no server involved');
+  const sentMail = ctx.store.insert('postfach_mails', { direction: 'out', source: 'send', subject: 'x' });
+  assert.equal((await ctx.call('POST', `${MAIL}/mails/${sentMail.id}/trash`)).status, 409);
+});

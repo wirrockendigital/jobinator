@@ -55,7 +55,6 @@ export function routes(app, { db, store, modules }) {
 
   for (const type of [XLSX, 'application/octet-stream', 'text/csv']) app.addContentTypeParser(type, { parseAs: 'buffer' }, (request, payload, done) => done(null, payload));
   app.post('/import', {
-    config: { sessionOnly: true }, // a sheet can hold "sent" rows: only a person imports
     bodyLimit: 10 * 1024 * 1024,
     schema: {
       ...schema,

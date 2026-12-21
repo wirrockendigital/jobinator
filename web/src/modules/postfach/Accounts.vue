@@ -138,7 +138,7 @@ const remove = (account) => confirm(t('mailRemoveConfirm')) && run(async () => {
           <div class="field"><label for="mail-smtp-port">{{ t('mailPort') }}</label><input id="mail-smtp-port" v-model.number="form.smtp_port" type="number" class="w-xs" min="1" max="65535" /></div>
         </div>
         <div class="field"><label for="mail-user">{{ t('mailUsername') }} <span class="mut">{{ t('set_optional') }}</span></label><small class="mut">{{ t('set_userHint') }}</small><input id="mail-user" v-model.trim="form.username" autocomplete="off" maxlength="500" /></div>
-        <div class="field"><label for="mail-name">{{ t('mailDisplayName') }} <span class="mut">{{ t('set_optional') }}</span></label><input id="mail-name" v-model.trim="form.display_name" maxlength="200" /></div>
+        <div class="field"><label for="mail-name">{{ t('mailDisplayName') }} <span class="mut">{{ t('set_optional') }}</span></label><input id="mail-name" v-model.trim="form.display_name" maxlength="200" :placeholder="t('mailNameFromMe')" /></div>
         <div class="field"><label for="mail-read">{{ t('mailReadFolder') }}</label><input id="mail-read" v-model.trim="form.read_folder" class="w-mid" maxlength="500" /></div>
         <div class="field"><label for="mail-sent">{{ t('mailSentFolder') }} <span class="mut">{{ t('set_optional') }}</span></label><small class="mut">{{ t('mailSentFolderAuto') }}</small><input id="mail-sent" v-model.trim="form.sent_folder" class="w-mid" maxlength="500" /></div>
       </details>

@@ -35,7 +35,7 @@ const save = () => run(async () => {
   message.value = t('saved');
 });
 const discard = () => run(load);
-const removeKey = () => run(async () => show(await api('/ai', { method: 'PUT', body: { litellm_key: '' } }), search.value));
+const removeKey = () => run(async () => { ai.value = await api('/ai', { method: 'PUT', body: { litellm_key: '' } }); }); // only the key: unsaved fields stay
 const ask = () => run(async () => {
   message.value = t('aiAsking');
   message.value = (await api('/ai/test', { method: 'POST' })).reply;
