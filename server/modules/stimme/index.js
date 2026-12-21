@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto';
 import { createTable } from '../../db.js';
 import { getSettings, setSetting, httpError } from '../../records.js';
 import { createSecrets } from '../../secrets.js';
-import { cvRoutes, stations, certNote, references, HIDDEN } from './cv.js';
+import { cvRoutes, stations, certNote, references, HIDDEN, redact } from './cv.js';
 import { assistRoutes } from './assist.js';
 import * as docx from '../studio/docx.js';
 import * as pdf from '../studio/pdf.js';
@@ -78,7 +78,7 @@ export function takeOver(store) {
       patch.voice = JSON.stringify({ ...VOICE, tone_line: row.style ?? '', never: (row.taboo ?? '').split(/[,\n]/).map((s) => s.trim()).filter(Boolean) });
     }
     const station = stations(store).find((s) => !s.hidden);
-    if (row.cv_facts?.trim() && station) {
+    if (row.cv_facts?.trim() && station && getProfile(store).visibility.cv_facts !== 'private') {
       const facts = `Aus „Lebenslauf in Stichpunkten“: ${row.cv_facts.trim()}`;
       store.update('stimme_stations', station.id, { description: [station.description?.trim(), facts].filter(Boolean).join('\n\n') });
       patch.cv_facts = '';
@@ -151,7 +151,7 @@ export function profileForAi(store) {
     ...projects.filter((x) => x.station_id === s.id).map(project)].join('\n');
   // only the status and the number: no names, years or dates
   const family = [p.marital_status && `Marital status: ${p.marital_status}`, p.children.length && `Children: ${p.children.length}`].filter(Boolean).join('\n');
-  return [
+  return redact([
     'Only claim about the person what is stated in this profile or the evidence below. Never invent facts.',
     '',
     ...lines('Name', p.name),
@@ -163,7 +163,7 @@ export function profileForAi(store) {
     ...lines('What makes this person stand out', stand),
     ...lines('Evidence', proofs.map((e) => `- ${e.statement} (source: ${e.source || 'none given'})`).join('\n')),
     ...lines('Writing voice (binding rules)', voice),
-  ].join('\n').trim();
+  ].join('\n').trim());
 }
 const TONE = { sachlich: 'factual', ausgewogen: 'balanced', persoenlich: 'personal' };
 const LENGTH = { knapp: 'short', mittel: 'medium', ausfuehrlich: 'detailed' };

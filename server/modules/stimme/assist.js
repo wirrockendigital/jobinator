@@ -12,7 +12,7 @@ const PROBE = 'stimme.probe';
 export function assistRoutes(app, { store, ai }, h) {
   const { getProfile, profileForAi, checkText, stations, evidence, visibleEntry, fileText, closingOf, object, str, tags, TONE, LENGTH, RULES } = h;
   async function askJson(system, prompt) {
-    const answer = await ai.complete({ personal: true, system: `${system}\nAnswer only with one JSON object, no other text.`, prompt });
+    const answer = await ai.complete({ personal: true, system: `${system}\nAnswer only with one JSON object, no other text.`, prompt: redact(prompt) });
     try { return JSON.parse(String(answer).match(/\{[\s\S]*\}/)[0]); } catch { throw bad(); }
   }
   const profile = () => {

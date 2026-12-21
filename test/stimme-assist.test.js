@@ -125,3 +125,16 @@ test('import: a document sorted into the structure, cut to the limits, nothing s
   assert.equal(file.statusCode, 200);
   assert.match(ai.requests[1].prompt, /Kernsatz: Ich baue Abläufe\./);
 });
+
+
+test('AI prompts redact contact and birth data in free profile fields and assistant answers', async (t) => {
+  const ai = fakeAi({ perspectives: { perspectives: [{ text: 'Abläufe', ref: 'R1' }] },
+    'core statements': { cores: [1, 2, 3].map((n) => ({ text: `Satz ${n}` })) } });
+  const { call } = await signedIn(t, { ai });
+  await CV(call);
+  await call('PUT', '/api/v1/stimme/profile', { usp: 'Kontakt: fiktiv@example.org', voice: { tone_line: 'geboren am 03.04.1990' } });
+  await call('POST', '/api/v1/stimme/stations', { kind: 'job', role: 'Kontakt fiktiv@example.org' });
+  await call('POST', `${API}/perspectives`);
+  await call('POST', `${API}/core`, { answers: { today: 'Schreib an fiktiv@example.org' } });
+  for (const { prompt } of ai.requests) assert.doesNotMatch(prompt, /fiktiv@example\.org|03\.04\.1990/);
+});

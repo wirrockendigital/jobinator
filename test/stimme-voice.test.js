@@ -120,3 +120,14 @@ test('own texts, versions and learned rules', async (t) => {
   assert.deepEqual(versions.map((x) => x.changes[0]), ['Lieber „Mein Wissen habe ich mir selbst erarbeitet“ statt „Als Autodidakt“', '„spannend“ auf die Liste „Nie so“']);
   assert.deepEqual((await call('GET', `${API}/learn?status=open`)).body, []);
 });
+
+
+test('takeover keeps private legacy facts private', async (t) => {
+  const { dataDir } = await signedIn(t);
+  const store = storeOf(t, dataDir);
+  store.insert('stimme_profile', { name: 'Erika Beispiel', cv_facts: 'Vertraulicher Lebenslauf', visibility: JSON.stringify({ cv_facts: 'private' }) });
+  store.insert('stimme_stations', { kind: 'job', role: 'Sachbearbeitung' });
+  takeOver(store);
+  assert.equal(store.list('stimme_profile')[0].cv_facts, 'Vertraulicher Lebenslauf');
+  assert.doesNotMatch(profileForAi(store), /Vertraulicher Lebenslauf/);
+});
