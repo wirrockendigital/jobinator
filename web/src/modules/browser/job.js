@@ -135,10 +135,10 @@ async function apply(found) {
   } catch (e) {
     if (e.message !== 'company required') throw e;
     Object.assign(job, { needCompany: true, pane: 'info' }); // the pane asks for the company, then "Bewerben" again
-    if (job.page) await lookup();
+    await lookup();
   }
 }
-export const take = () => act(async () => { await find(); job.toast = 'taken'; if (job.page) await lookup(); });
+export const take = () => act(async () => { await find(); job.toast = 'taken'; await lookup(); });
 export const applyNow = () => act(async () => apply(await find()));
 
 export function openForm(mode) {
