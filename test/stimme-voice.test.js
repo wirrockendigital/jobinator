@@ -61,7 +61,7 @@ test('profileForAi: two blocks, only what is filled; usp private keeps both usp 
   assert.doesNotMatch(text, /Questions they ask|Summary:/);
   for (const part of ['## Writing voice (binding rules)', 'Tone and attitude: Persönlich und klar.', 'Tone: personal. Length: medium.', 'Evidence first',
     'write "verantwortet", not "zuständig gewesen"', '- Hiermit bewerbe ich mich', 'do not copy it word for word', '- Warum genau diese Stelle',
-    'ends exactly with: "Über ein Gespräch würde ich mich freuen."', 'Salutation without a name: Guten Tag,', 'Salutation with a name (pattern): Guten Tag Frau Muster,', 'Sign-off: Freundliche Grüße']) {
+    'never write it yourself): "Über ein Gespräch würde ich mich freuen."', 'Salutation without a name: Guten Tag,', 'Salutation with a name (pattern): Guten Tag Frau Muster,', 'Sign-off: Freundliche Grüße']) {
     assert.ok(text.includes(part), part);
   }
   assert.doesNotMatch(text, /conditional/);

@@ -7,6 +7,7 @@ import { createTable } from '../../db.js';
 import { getSettings, setSetting, httpError } from '../../records.js';
 import { createSecrets } from '../../secrets.js';
 import { cvRoutes, stations, certNote, references, HIDDEN } from './cv.js';
+import { assistRoutes } from './assist.js';
 import * as docx from '../studio/docx.js';
 import * as pdf from '../studio/pdf.js';
 import { defaultTemplate } from '../studio/index.js';
@@ -20,6 +21,7 @@ const USP_DOC = { perspectives: [], principles: [], questions: [], today: '', su
 const VOICE = { tone_line: '', tone: 'ausgewogen', length: 'mittel', rules: { evidence: true, no_retell: true, true_only: true, conditional: true },
   prefer: [], never: [], opening: '', closing: '', salutation_named: '',
   structure: ['Warum genau diese Stelle', 'Ein konkreter Beleg aus deiner Arbeit', 'Was du dort tun würdest', 'Persönlicher Bezug, wenn es einen gibt (einmal)', 'Gehalt und Eintritt, getrennt vom Rest'] };
+export const DEFAULT_CLOSING = 'Über ein persönliches Gespräch würde ich mich sehr freuen.';
 const JSON_FIELDS = { roles: [], children: [], links: [], visibility: {}, usp_doc: USP_DOC, voice: VOICE };
 const MARITAL = ['single', 'married', 'partnership', 'divorced', 'widowed'];
 const MARITAL_DE = { single: 'ledig', married: 'verheiratet', partnership: 'in Partnerschaft', divorced: 'geschieden', widowed: 'verwitwet' };
@@ -140,7 +142,7 @@ export function profileForAi(store) {
     ...bullets('Never use these phrases (one ending in "…" also as the start of a longer phrase):', v.never),
     v.opening && `Example opening of a cover letter (an example of the tone, do not copy it word for word): "${v.opening}"`,
     ...bullets('Structure of a cover letter, in this order:', v.structure),
-    v.closing && `The main text of a cover letter ends exactly with: "${v.closing}"`,
+    v.closing && `Closing sentence of a cover letter (added after the main text automatically; never write it yourself): "${v.closing}"`,
     p.salutation && `Salutation without a name: ${p.salutation}`, v.salutation_named && `Salutation with a name (pattern): ${v.salutation_named}`,
     p.signoff && `Sign-off: ${p.signoff}`].filter(Boolean).join('\n');
   const project = (x) => `  - Project: ${[x.title, x.role, x.team_size && `team of ${x.team_size}`, x.tech && `tech: ${x.tech}`, x.result && `result: ${x.result}`, x.description].filter(Boolean).join('; ')}`;
@@ -188,6 +190,19 @@ export function checkText(store, text, { cover = false } = {}) {
 }
 
 export const voiceOf = (store) => getProfile(store).voice;
+/** The closing sentence of a letter: the voice's, else the one the templates always had. */
+const closingOf = (store) => voiceOf(store).closing.trim() || DEFAULT_CLOSING;
+
+/** Text of an uploaded PDF or DOCX (raw body). */
+async function fileText(bytes) {
+  if (!Buffer.isBuffer(bytes)) throw httpError(415, 'send a PDF or DOCX as the request body');
+  let text;
+  try {
+    text = bytes.subarray(0, 5).toString() === '%PDF-' ? await pdf.pdfText(bytes) : bytes.subarray(0, 2).toString() === 'PK' ? docx.docxText(bytes) : null;
+  } catch { throw httpError(400, 'unreadable file'); }
+  if (text == null) throw httpError(415, 'unsupported file type (PDF or DOCX)');
+  return text;
+}
 
 /** A question for the person from an edited AI draft (the comparison itself comes later). */
 export const addLearn = (store, { kind, yes, no = '', source = '', application_id = null, document_id = null }) =>
@@ -214,7 +229,7 @@ export function placeholders(store) {
     Adresse: [open('street'), zipCity].filter(Boolean).join(', '), Telefon: open('phone'), Mobil: open('mobile'), Email: open('email'),
     Familienstand: open('marital_status') && (MARITAL_DE[p.marital_status] ?? ''),
     Geburtsdatum: open('birth_date') && date(new Date(`${open('birth_date')}T00:00`)), Geburtsort: open('birth_place'),
-    Datum: date(new Date()), Anrede: open('salutation'), Grussformel: open('signoff'),
+    Datum: date(new Date()), Anrede: open('salutation'), Grussformel: open('signoff'), Schlusssatz: closingOf(store),
   };
 }
 
@@ -371,16 +386,8 @@ export function routes(app, ctx) {
   app.post('/texts', { schema: { tags, body: object({ title, text: { type: 'string', minLength: 1, maxLength: 200000 } }, ['title', 'text']) } },
     (request, reply) => reply.code(201).send(addText(request.body.title, 'pasted', request.body.text)));
   app.post('/texts/file', { bodyLimit: 20 * 1024 * 1024, schema: { tags, summary: 'Add a PDF or DOCX (raw body): only its text is kept, not the file', querystring: object({ title }, ['title']) } },
-    async (request, reply) => {
-      const bytes = request.body;
-      if (!Buffer.isBuffer(bytes)) throw httpError(415, 'send a PDF or DOCX as the request body');
-      let text;
-      try {
-        text = bytes.subarray(0, 5).toString() === '%PDF-' ? await pdf.pdfText(bytes) : bytes.subarray(0, 2).toString() === 'PK' ? docx.docxText(bytes) : null;
-      } catch { throw httpError(400, 'unreadable file'); }
-      if (text == null) throw httpError(415, 'unsupported file type (PDF or DOCX)');
-      return reply.code(201).send(addText(request.query.title, 'file', text));
-    });
+    async (request, reply) => reply.code(201).send(addText(request.query.title, 'file', await fileText(request.body))));
+  assistRoutes(app, ctx, { getProfile, profileForAi, checkText, stations, evidence, visibleEntry, fileText, closingOf, object, str, tags, TONE, LENGTH, RULES });
   app.delete('/texts/:id', { schema }, (request, reply) => {
     if (!store.remove('stimme_texts', request.params.id)) throw httpError(404, 'not found');
     return reply.code(204).send();

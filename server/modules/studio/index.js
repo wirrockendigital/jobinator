@@ -8,7 +8,7 @@ import { createTable } from '../../db.js';
 import { httpError, setSetting, updateRecord } from '../../records.js';
 import * as docx from './docx.js';
 import * as pdf from './pdf.js';
-import { placeholders, profileForAi, checkText, voiceOf, visibleEntry, defaultPhoto, signaturePng, certNotePdf, cvValues, cvFor, fillCv } from '../stimme/index.js';
+import { placeholders, profileForAi, checkText, addLearn, voiceOf, visibleEntry, defaultPhoto, signaturePng, certNotePdf, cvValues, cvFor, fillCv } from '../stimme/index.js';
 import { certNote } from '../stimme/cv.js';
 import { macApps } from '../../wordcraft.js';
 
@@ -77,7 +77,7 @@ const SAMPLE = {
   Name: 'Erika Beispiel', NAME: 'ERIKA BEISPIEL', Headline: 'Teamleiterin Einkauf', FACHGEBIET: 'Einkauf und Lieferanten', Strasse: 'Beispielweg 3', PLZ: '12345', Ort: 'Musterstadt',
   PLZ_Ort: '12345 Musterstadt', Adresse: 'Beispielweg 3, 12345 Musterstadt', Telefon: '01234 567890', EMail: 'erika@example.org', Email: 'erika@example.org',
   Datum: '20.12.2026', Anrede: 'Sehr geehrte Damen und Herren,', Grussformel: 'Mit freundlichen Grüßen', Stelle: 'Teamleiterin Einkauf', Firma: 'Musterwerk GmbH',
-  Firma_Anschrift: 'Werkstraße 1, 12345 Musterstadt', Anlagen: 'Lebenslauf, Zeugnisse',
+  Firma_Anschrift: 'Werkstraße 1, 12345 Musterstadt', Anlagen: 'Lebenslauf, Zeugnisse', Schlusssatz: 'Über ein persönliches Gespräch würde ich mich sehr freuen.',
 };
 const SAMPLE_BY_TYPE = {
   anschreiben: {
@@ -116,6 +116,61 @@ function parseJson(text) {
   }
 }
 
+const EDGE = /^[\s,;:.!?„“"'()–-]+|[\s,;:.!?„“"'()–-]+$/gu;
+/** Short phrases a person replaced or struck in a text, word by word within a sentence: [{ no, yes }] (yes '' = struck). */
+// shortcut: a plain LCS over the words; texts over ~2000 words each are skipped.
+export function editsOf(before, after) {
+  const words = (s) => s.replace(/\n+/g, ' ¶ ').split(/\s+/).filter(Boolean);
+  const a = words(before), b = words(after);
+  if (a.length * b.length > 4e6) return [];
+  const lcs = Array.from({ length: a.length + 1 }, () => new Uint16Array(b.length + 1));
+  for (let i = a.length - 1; i >= 0; i--) for (let j = b.length - 1; j >= 0; j--) lcs[i][j] = a[i] === b[j] ? lcs[i + 1][j + 1] + 1 : Math.max(lcs[i + 1][j], lcs[i][j + 1]);
+  // runs of [same, gone, come]; a change, then at most 2 same words, then a change: one change ("Als Autodidakt habe ich" → "Mein Wissen habe ich mir selbst erarbeitet: Ich habe")
+  const runs = [];
+  const add = (k, w) => { // k: 0 same, 1 gone, 2 come
+    let last = runs.at(-1);
+    if (!last || (k === 0) !== last.same) runs.push(last = { same: k === 0, gone: [], come: [] });
+    if (k !== 2) last.gone.push(w);
+    if (k !== 1) last.come.push(w);
+  };
+  for (let i = 0, j = 0; i < a.length || j < b.length;) {
+    if (i < a.length && j < b.length && a[i] === b[j]) { add(0, a[i]); i++; j++; } else if (j >= b.length || (i < a.length && lcs[i + 1][j] >= lcs[i][j + 1])) add(1, a[i++]);
+    else add(2, b[j++]);
+  }
+  for (let k = runs.length - 2; k > 0; k--) {
+    const [x, y, z] = runs.slice(k - 1, k + 2);
+    if (y.same && !x.same && !z.same && y.gone.length <= 2) runs.splice(k - 1, 3, { same: false, gone: [...x.gone, ...y.gone, ...z.gone], come: [...x.come, ...y.come, ...z.come] });
+  }
+  // within one sentence: no paragraph and no sentence end inside the change
+  const out = runs.filter((r) => !r.same && ![...r.gone, ...r.come].some((w, k, all) => w === '¶' || (k < all.length - 1 && /[.!?]$/.test(w))))
+    .map((r) => ({ no: r.gone.join(' ').replace(EDGE, ''), yes: r.come.join(' ').replace(EDGE, '') }));
+  return out.filter((e) => e.no && (e.yes ? e.no.split(' ').length <= 8 && e.yes.split(' ').length <= 12 : e.no.split(' ').length <= 4));
+}
+
+/** After a person saved a version: open questions (stimme_learn) from what they changed in the AI draft before it. Returns how many are new. */
+export function learnFromEdit(store, files, doc) {
+  const draft = store.list('studio_documents', { application_id: doc.application_id, doc_type: doc.doc_type })
+    .filter((d) => d.source === 'draft' && d.version < doc.version).at(-1);
+  if (!draft) return 0;
+  const company = store.get('companies', store.get('applications', doc.application_id)?.company_id ?? '');
+  // names are facts, not style: a change that only swaps a known name or a number is no rule
+  const names = [company?.name, ...store.list('contacts', { company_id: company?.id ?? '' }).map((c) => c.name), placeholders(store).Name].filter(Boolean).map((n) => n.toLowerCase());
+  const factual = (s) => Boolean(s) && (/^[\d\s.,%€/–-]+$/u.test(s) || names.some((n) => s.toLowerCase().includes(n) || (/^\p{Lu}/u.test(s) && n.includes(s.toLowerCase()))));
+  const { never, prefer } = voiceOf(store);
+  const known = (kind, yes, no) => store.list('stimme_learn', { kind, yes, no }).length
+    || (kind === 'never' ? never.some((w) => w.toLowerCase() === yes.toLowerCase()) : prefer.some((x) => x.yes === yes && x.no === no));
+  const source = `geändert im ${LABEL[doc.doc_type]}${company ? ` an ${company.name}` : ''}, ${new Date().toLocaleDateString('de-DE')}`;
+  let added = 0;
+  for (const e of editsOf(docx.docxText(files.read(draft.file_id)), docx.docxText(files.read(doc.file_id)))) {
+    if (added === 5) break;
+    const [kind, yes, no] = e.yes ? ['prefer', e.yes, e.no] : ['never', e.no, ''];
+    if (factual(e.no) || factual(e.yes) || known(kind, yes, no)) continue;
+    addLearn(store, { kind, yes, no, source, application_id: doc.application_id, document_id: doc.id });
+    added++;
+  }
+  return added;
+}
+
 export function routes(app, ctx) {
   const { store, files, ai } = ctx;
   const tags = [id];
@@ -137,6 +192,16 @@ export function routes(app, ctx) {
       }
       setSetting(store, 'studio.builtin', JSON.stringify([...added]));
     });
+  }
+  // A built-in file stored before a new placeholder came (like {{Schlusssatz}}) gets the shipped one; nobody can edit built-ins.
+  if (ctx.primary()) {
+    for (const t of store.list('studio_templates').filter((x) => isBuiltIn(x.family))) {
+      const url = new URL(`${t.family.toLowerCase()}/${FILE_OF[t.doc_type]}.docx`, VORLAGEN);
+      if (!existsSync(url)) continue;
+      const shipped = docx.prepareTemplate(docx.open(readFileSync(url)));
+      const have = docx.placeholders(docx.open(files.read(t.file_id)));
+      if (docx.placeholders(shipped).some((n) => !have.includes(n))) files.replace(t.file_id, docx.save(shipped));
+    }
   }
 
   const get = (table, rowId) => {
@@ -445,7 +510,8 @@ export function routes(app, ctx) {
       const bytes = raw(request);
       docx.check(bytes);
       const before = current(appId, request.params.docType);
-      return reply.code(201).send(addVersion(appId, request.params.docType, bytes, { template_id: before?.template_id ?? null, source: request.query.source ?? 'upload' }));
+      const made = addVersion(appId, request.params.docType, bytes, { template_id: before?.template_id ?? null, source: request.query.source ?? 'upload' });
+      return reply.code(201).send({ ...made, learn: learnFromEdit(store, files, made) });
     });
 
     scope.post('/applications/:id/draft', {
@@ -495,13 +561,6 @@ export function routes(app, ctx) {
         // one more try when a never-phrase slipped in; what it brings is taken as it is
         const banned = checkText(store, Object.values(texts).join('\n')).problems.filter((x) => x.rule === 'never').map((x) => `"${x.found}"`);
         if (banned.length) texts = read(await ask(`\n\nDEIN LETZTER ENTWURF enthielt Wendungen, die auf der Liste "Never use" stehen: ${banned.join(', ')}. Schreib alle Texte neu, ohne diese Wendungen.`));
-        // shortcut: the main text ends in {{Motivation}} (Sand's last text before the signature); a template without it gets no closing sentence.
-        // Sand has a closing sentence of its own after it: one the template already has is not added again.
-        const { closing } = voiceOf(store);
-        if (docType === 'anschreiben' && closing.trim() && wanted.includes('Motivation') && !(texts.Motivation ?? '').trimEnd().endsWith(closing.trim())
-          && !docx.docxText(files.read(tpl.file_id)).includes(closing.trim())) {
-          texts.Motivation = [texts.Motivation, closing.trim()].filter(Boolean).join('\n');
-        }
       }
       return reply.code(201).send(addVersion(application.id, docType, fill(application, tpl, texts), { template_id: tpl.id, source: 'draft' }));
     });
@@ -762,6 +821,7 @@ export function routes(app, ctx) {
           // the first save makes a version, the next ones of this session replace it (as in the editor)
           if (o.version && newest.file_id === o.version) files.replace(o.version, bytes);
           else o.version = addVersion(doc.application_id, doc.doc_type, bytes, { template_id: newest?.template_id ?? null, source: 'editor' }).file_id;
+          learnFromEdit(store, files, current(doc.application_id, doc.doc_type));
         } else {
           docx.check(bytes, true);
           files.replace(fileId, bytes);

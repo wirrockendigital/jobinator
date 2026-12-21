@@ -2,11 +2,11 @@
 import { httpError } from './records.js';
 import { MAPPE_KINDS } from './files.js';
 import { check } from './modules/studio/docx.js';
-import { isBuiltIn } from './modules/studio/index.js';
+import { isBuiltIn, learnFromEdit } from './modules/studio/index.js';
 
 const LIMIT = 50 * 1024 * 1024;
 
-export function fileContentRoutes(app, { db, files }) {
+export function fileContentRoutes(app, { db, store, files }) {
   // Documents of the studio module keep every version: never overwritten here, the answer says where to post.
   // Only the newest version, when the editor made it, takes the further saves of the same editing session (fresh:
   // its first save makes a version of its own): autosave would make a version a minute.
@@ -34,7 +34,10 @@ export function fileContentRoutes(app, { db, files }) {
       const document = versioned(id, request.query.fresh === '1');
       if (document) return reply.code(409).send({ error: 'versioned', ...document });
       if (/\.docx$/i.test(meta.name)) check(request.body, meta.kind === 'template');
-      return files.replace(id, request.body);
+      const replaced = files.replace(id, request.body);
+      // a further editor save of a studio version: what the person changed in the AI draft may become a rule
+      const doc = meta.kind === 'document' && store.list('studio_documents', { file_id: id })[0];
+      return doc ? { ...replaced, learn: learnFromEdit(store, files, doc) } : replaced;
     });
   });
 }

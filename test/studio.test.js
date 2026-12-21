@@ -1,12 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { unzipSync, strFromU8 } from 'fflate';
+import { unzipSync, strFromU8, strToU8 } from 'fflate';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { PDFDocument } from 'pdf-lib';
 import { DatabaseSync } from 'node:sqlite';
 import { join } from 'node:path';
 import { signedIn, start } from './helpers.js';
 import * as docx from '../server/modules/studio/docx.js';
-import { clean } from '../server/modules/studio/index.js';
+import { clean, editsOf } from '../server/modules/studio/index.js';
 import { certificates, pageCount, pdfText } from '../server/modules/studio/pdf.js';
 import { setupProfile, completeCv, photoJpeg, PROFILE_TEXT, JOB_AD, CERTIFICATES, SIGNATURE_SIZE, signaturePng, photoPng, certificatePdf, standInAi, pdfImages } from './studio-fixtures.js';
 
@@ -545,7 +546,7 @@ test('the explanation comes from the chosen family; examples are rendered with i
   assert.equal((await raw('GET', `/api/v1/studio/templates/${note.id}/sample/99`)).status, 404);
 });
 
-test('AI draft keeps the writing voice: rules in the prompt, one retry on a never-phrase, the closing sentence ends the main text', async (t) => {
+test('AI draft keeps the writing voice: rules in the prompt, one retry on a never-phrase; {{Schlusssatz}} from the voice', async (t) => {
   const ai = standInAi();
   const { call, raw, base } = await setup(t, { ai });
   const closing = 'Ich würde mich freuen, Sie kennenzulernen.';
@@ -555,20 +556,68 @@ test('AI draft keeps the writing voice: rules in the prompt, one retry on a neve
   assert.equal(ai.requests.length, 2, 'exactly one retry, though the stand-in repeats the phrase');
   const [first, second] = ai.requests;
   assert.match(first.system, /Regeln der Schreibstimme/);
-  assert.doesNotMatch(first.system, /sachlich, konkret und freundlich/);
-  assert.match(first.prompt, /Writing voice \(binding rules\)[\s\S]*Tone: factual[\s\S]*- Mit großem Interesse habe ich …[\s\S]*ends exactly with: "Ich würde mich freuen, Sie/);
+  assert.doesNotMatch(first.system, /sachlich, konkret und freundlich|Schlusssatz/);
+  assert.match(first.prompt, /Writing voice \(binding rules\)[\s\S]*Tone: factual[\s\S]*- Mit großem Interesse habe ich …[\s\S]*never write it yourself\): "Ich würde mich freuen, Sie/);
   assert.match(second.prompt, /enthielt Wendungen[^\n]*"Mit großem Interesse habe ich …"/);
-  const xml = xmlOf((await raw('GET', `/api/v1/files/${draft.body.file_id}`)).bytes);
-  assert.equal(xml.split(closing).length, 2, 'the closing sentence once');
-  assert.ok(xml.indexOf('Ich möchte meine Erfahrung im Außendienst') < xml.indexOf(closing), 'after the main text');
+  const text = docx.docxText((await raw('GET', `/api/v1/files/${draft.body.file_id}`)).bytes);
+  assert.match(text, /Ich möchte meine Erfahrung im Außendienst[^\n]*\nIch würde mich freuen, Sie kennenzulernen\.\n/, 'the closing right after the main text, once');
+  assert.doesNotMatch(text, /persönliches Gespräch/);
 
-  ai.complete = async (request) => { ai.requests.push(request); return JSON.stringify({ Motivation: `Ich möchte zu Ihnen. ${closing}` }); };
-  const again = await call('POST', `${base}/draft`, {});
-  assert.equal(xmlOf((await raw('GET', `/api/v1/files/${again.body.file_id}`)).bytes).split(closing).length, 2, 'not doubled');
-  assert.equal(ai.requests.length, 3, 'no retry without a never-phrase');
+  await call('PUT', '/api/v1/stimme/profile', { voice: { closing: '' } });
+  const plain = (await call('POST', `${base}/documents`, { doc_type: 'anschreiben' })).body;
+  assert.match(docx.docxText((await raw('GET', `/api/v1/files/${plain.file_id}`)).bytes), /Über ein persönliches Gespräch würde ich mich sehr freuen\./, 'empty voice: the sentence the templates always had');
+});
 
-  const sands = 'Über ein persönliches Gespräch würde ich mich sehr freuen.'; // fixed text of the Sand letter
-  await call('PUT', '/api/v1/stimme/profile', { voice: { closing: sands } });
-  const third = await call('POST', `${base}/draft`, {});
-  assert.equal(xmlOf((await raw('GET', `/api/v1/files/${third.body.file_id}`)).bytes).split(sands).length, 2, 'the template has it already');
+test('built-in templates stored before {{Schlusssatz}} get the shipped file on the next start', async (t) => {
+  const { app, dataDir } = await signedIn(t);
+  const db = new DatabaseSync(join(dataDir, 'jobinator.sqlite'));
+  const tpl = db.prepare("SELECT file_id FROM studio_templates WHERE family = 'Sand' AND doc_type = 'anschreiben'").get();
+  const file = join(dataDir, 'files', tpl.file_id);
+  const zip = docx.open(readFileSync(file));
+  zip['word/document.xml'] = strToU8(strFromU8(zip['word/document.xml']).replace('{{Schlusssatz}}', 'Über ein persönliches Gespräch würde ich mich sehr freuen.'));
+  writeFileSync(file, docx.save(zip));
+  db.close();
+  await app.close();
+  await start(t, dataDir);
+  assert.ok(docx.placeholders(docx.open(readFileSync(file))).includes('Schlusssatz'));
+});
+
+test('what a person changes in an AI draft becomes open questions: replaced and struck phrases, no names or numbers, nothing twice', async (t) => {
+  const ai = standInAi();
+  const { call, raw, base, cookies, app } = await setup(t, { ai });
+  const draft = (await call('POST', `${base}/draft`, {})).body;
+  const edit = (bytes, pairs) => {
+    const zip = docx.open(bytes);
+    let xml = strFromU8(zip['word/document.xml']);
+    for (const [from, to] of pairs) { assert.ok(xml.includes(from), from); xml = xml.replace(from, to); }
+    zip['word/document.xml'] = strToU8(xml);
+    return docx.save(zip);
+  };
+  const bytes = edit((await raw('GET', `/api/v1/files/${draft.file_id}`)).bytes, [
+    ['mit großem Interesse habe ich', 'gern habe ich'], // replaced: prefer
+    ['strukturiert und ', ''], // struck: never
+    ['bei der Musterwerk GmbH', 'bei der Muster Solar GmbH'], // a name: no rule
+    ['Seit 2021', 'Seit 2020'], // a number: no rule
+  ]);
+  const headers = { 'content-type': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' };
+  const saved = await raw('POST', `${base}/documents/anschreiben/versions?source=editor`, bytes, headers);
+  assert.equal(saved.status, 201);
+  assert.equal(saved.json().learn, 2);
+  const open = (await call('GET', '/api/v1/stimme/learn?status=open')).body;
+  assert.deepEqual(open.map((x) => [x.kind, x.yes, x.no]), [['prefer', 'gern', 'mit großem Interesse'], ['never', 'strukturiert und', '']]);
+  assert.match(open[0].source, /^geändert im Anschreiben an Musterwerk GmbH, \d\d\.\d\d\.\d{4}$/);
+  // the next editor save of the same session replaces the file: compared again, nothing asked twice
+  await call('POST', `/api/v1/stimme/learn/${open[1].id}/resolve`, { as: 'here' });
+  const more = edit(bytes, [['Ich möchte meine', 'Gern würde ich meine']]);
+  const again = await app.inject({ method: 'PUT', url: `/api/v1/files/${saved.json().file_id}/content`, payload: more, headers, cookies });
+  assert.equal(again.json().learn, 1);
+  assert.equal((await call('GET', '/api/v1/stimme/learn?status=open')).body.length, 2);
+});
+
+test('editsOf: word level within a sentence, short phrases only', () => {
+  assert.deepEqual(editsOf('Als Autodidakt habe ich das gebaut.', 'Mein Wissen habe ich mir selbst erarbeitet: Ich habe das gebaut.'), [{ no: 'Als Autodidakt habe ich', yes: 'Mein Wissen habe ich mir selbst erarbeitet: Ich habe' }]);
+  assert.deepEqual(editsOf('Eine sehr spannende Aufgabe.', 'Eine Aufgabe.'), [{ no: 'sehr spannende', yes: '' }]);
+  assert.deepEqual(editsOf('Satz eins. Satz zwei.', 'Satz drei und vier.'), [], 'across a sentence end');
+  assert.deepEqual(editsOf('a b c d e f g', 'a g'), [], 'struck: at most 4 words');
+  assert.deepEqual(editsOf('Absatz eins\nAbsatz zwei', 'Absatz eins Absatz zwei'), [], 'across a paragraph');
 });
