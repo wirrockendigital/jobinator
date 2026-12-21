@@ -32,7 +32,7 @@ onMounted(async () => {
 // a page main.js refuses just does not load, without an error event.
 function local(url) {
   const host = (URL.parse(url)?.hostname ?? '').replace(/^\[|\]$/g, '').toLowerCase();
-  return host === 'localhost' || /\.(localhost|local)$/.test(host) || /^(0|10|127)\.|^169\.254\.|^192\.168\.|^172\.(1[6-9]|2\d|3[01])\./.test(host)
+  return host === 'localhost' || /\.(localhost|local|ts\.net)$/.test(host) || /^(0|10|127)\.|^169\.254\.|^192\.168\.|^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.|^172\.(1[6-9]|2\d|3[01])\./.test(host)
     || (host.includes(':') && /^(::1?$|f[cd]|fe[89ab]|::ffff:)/.test(host));
 }
 function go(input) {
