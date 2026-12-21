@@ -309,3 +309,19 @@ test('EML import enforces content type and size limits', async (t) => {
   assert.equal((await ctx.importEml(Buffer.alloc(25 * 1024 * 1024 + 1))).status, 413);
   assert.equal(ctx.store.list('postfach_mails').length, 0);
 });
+
+test('all mails are listed newest first, filtered by application, and an assignment can be undone', async (t) => {
+  const ctx = await fixture(t);
+  const id = ctx.application(ctx.company());
+  const { body: mine } = await ctx.importEml(eml('mine'), id);
+  const { body: loose } = await ctx.importEml(eml('loose'));
+  const all = (query = '') => ctx.call('GET', `${MAIL}/mails${query}`).then((r) => r.body.map((m) => m.id).sort());
+  assert.deepEqual(await all(), [loose.id, mine.id].sort());
+  assert.deepEqual(await all(`?application_id=${id}`), [mine.id]);
+  assert.equal((await ctx.call('POST', `${MAIL}/mails/${mine.id}/unassign`)).body.application_id, null);
+  assert.deepEqual((await ctx.unassigned()).body.map((m) => m.id).sort(), [loose.id, mine.id].sort());
+  assert.deepEqual(await all(`?application_id=${id}`), []);
+  assert.equal((await ctx.call('POST', `${MAIL}/mails/nope/unassign`)).status, 404);
+  const { body: { key } } = await ctx.call('POST', '/api/v1/keys', { name: 'Testschlüssel' });
+  assert.equal((await ctx.call('POST', `${MAIL}/mails/${mine.id}/unassign`, undefined, { authorization: `Bearer ${key}` })).status, 403);
+});

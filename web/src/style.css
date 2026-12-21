@@ -408,3 +408,7 @@ main:has(>.bw){height:calc(100dvh - 58px - env(safe-area-inset-bottom));padding:
 .printonly{display:none}
 @media(max-width:700px){main:has(>.bp-head){padding-bottom:76px}.bp-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.bp-two{grid-template-columns:1fr}.bp-fun{grid-template-columns:90px minmax(0,1fr) 74px;padding:6px 12px;font-size:12.5px}.bp-head .seg{flex:1 1 100%}}
 @media print{.top,.pane,#more,.tabs,.bp-range,.bp-head{display:none}.printonly{display:block}main{padding:0}.bp-sign{margin-top:40px;border-top:1px solid #000;width:260px;padding-top:4px}}
+/* Postfach (mockups/ui-entwurf-postfach-gespraeche.html): two areas over the full height and width, both scroll alone */
+main:has(>.mbox){display:flex;flex-direction:column;height:100vh;box-sizing:border-box;padding-bottom:0}main:has(>.mbox)>.mbox{flex:1;min-height:0;display:flex;flex-direction:column;max-width:none;margin-inline:0;min-width:0}
+@media(max-width:700px){main:has(>.mbox){height:auto;padding-bottom:14px}main:has(>.mbox)>.mbox{display:block}}
+dialog.pf-wide{width:min(680px,calc(100vw - 28px))}@media(max-width:700px){dialog.pf-wide{width:100%}}

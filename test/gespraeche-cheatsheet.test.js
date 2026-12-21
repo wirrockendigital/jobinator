@@ -88,3 +88,12 @@ test('public page escapes notes and preparation; the share table is not synced',
   const text = (await import('node:fs')).readFileSync(new URL('../server/modules/abgleich/index.js', import.meta.url), 'utf8');
   assert.match(text, /OWN_TABLES = new Set\(\[[^\]]*'gespraeche_shares'/);
 });
+
+test('cheatsheet: carries the salary and start wishes when they are stored', async (t) => {
+  const { call, meeting, sheet } = await setup(t);
+  const m = await meeting('2099-03-01T10:00');
+  assert.deepEqual(Object.values((await sheet(m.id)).body.wishes).filter(Boolean), []);
+  await call('PUT', '/api/v1/radar/wishes', { salary_target: 54000, available_from: '2027-03-01', text: 'privat' });
+  const { wishes } = (await sheet(m.id)).body;
+  assert.deepEqual(wishes, { salary_target: 54000, available_from: '2027-03-01', notice_period: '' });
+});
