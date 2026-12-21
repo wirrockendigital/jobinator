@@ -140,7 +140,7 @@ export function summary(id) {
     }
     case 'ausmacht': {
       const v = me.versions.find((x) => x.kind === 'usp');
-      return v ? [`${t('sv_version')} ${v.number}`] : [empty];
+      return v ? [`${t('sv_version')} ${v.number}`] : p.usp ? [t('set_setUp')] : [empty]; // a core statement from before the versions
     }
     case 'stimme': {
       const n = me.learn.length;
