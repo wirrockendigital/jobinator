@@ -1,10 +1,7 @@
 import Today from './Today.vue';
 import Pipeline from './Pipeline.vue';
-import Table from './Table.vue';
 import Calendar from './Calendar.vue';
-import Evidence from './Evidence.vue';
 import Reports from './Reports.vue';
-import Stats from './Stats.vue';
 import Import from './Import.vue';
 
 export default {
@@ -12,11 +9,9 @@ export default {
   views: [
     { id: 'today', area: 'today', component: Today },
     { id: 'pipeline', area: 'applications', component: Pipeline },
-    { id: 'table', area: 'applications', component: Table },
-    { id: 'reports', area: 'applications', component: Reports }, // statistics and the evidence list, switched
-    { id: 'calendar', area: 'applications', component: Calendar, hidden: true },
-    { id: 'evidence', area: 'applications', component: Evidence, hidden: true },
-    { id: 'stats', area: 'applications', component: Stats, hidden: true },
+    { id: 'table', area: 'applications', component: Pipeline, hidden: true }, // #/table/<group>: the same page in its list view
+    { id: 'calendar', area: 'calendar', component: Calendar },
+    { id: 'reports', area: 'reports', component: Reports }, // overview and proof for the job office
     { id: 'import', area: 'settings', component: Import },
   ],
 };

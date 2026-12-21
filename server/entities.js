@@ -18,7 +18,7 @@ export const ENTITIES = {
     fields: { company_id: id, job_id: optId, status: { type: 'string', enum: STATUSES }, follow_up_at: date, source: text, applied_at: date, notes: text, job_profile_id: optId },
   },
   events: { required: ['application_id', 'text'], fields: { application_id: id, at: dateTime, type: { type: 'string', enum: ['note', 'status'] }, from_status: text, to_status: text, text } },
-  tasks: { required: ['title'], fields: { application_id: optId, title: name, kind: { type: 'string', enum: ['task', 'appointment'] }, due_at: dateTime, done: { type: 'boolean' }, notes: text } },
+  tasks: { required: ['title'], fields: { application_id: optId, title: name, kind: { type: 'string', enum: ['task', 'appointment', 'deadline'] }, due_at: dateTime, done: { type: 'boolean' }, notes: text, location: text } },
   documents: { required: ['name'], fields: { application_id: optId, name, kind: text, notes: text } },
 };
 
