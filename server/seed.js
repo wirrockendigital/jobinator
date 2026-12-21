@@ -65,6 +65,7 @@ function fill(store) {
   const task = (application, title, extra) => createRecord(store, 'tasks', { application_id: application.id, title, ...extra });
   const meeting = task(solar, 'Vorstellungsgespräch Muster Solar', { kind: 'appointment', due_at: `${day(3)}T10:00` });
   const call = task(medien, 'Telefonat zum Angebot', { kind: 'appointment', due_at: `${day(6)}T15:30` });
+  task(solar, 'Erstes Kennenlernen am Telefon', { kind: 'appointment', due_at: `${day(-6)}T09:00` }); // past, no outcome yet: "Wie lief es?"
   task(musterwerk, 'Unterlagen prüfen und absenden', { due_at: day(0) });
   task(testwerk, 'Ansprechperson recherchieren', { due_at: day(2) });
   task(digital, 'Rückfrage beantworten', { due_at: day(1) });
@@ -143,17 +144,19 @@ function fillModules(store, files, dataDir, { solar, logistik, testwerk, meeting
   const search = store.insert('radar_profiles', { name: 'Automatisierung rund um Musterstadt', active: true,
     keywords: json(['Automatisierung', 'Koordination']), locations: json(['Musterstadt']), radius_km: 40, remote: 'any',
     salary_min: 48000, contract: json(['unbefristet']), ko: json(['Schichtdienst']), wishes: '{}', excluded_companies: '[]' });
-  for (const [title, company_name, score, score_reason, status, remote] of [
+  for (const [title, company_name, score, score_reason, status, remote, dismiss_reason] of [
     ['Prozessautomatisierung mit Low-Code', 'Beispiel Werke GmbH', 92, 'Aufgaben passen zu den Belegen, Ort im Umkreis.', 'new', 'hybrid'],
     ['IT-Koordination', 'Muster Kliniken gGmbH', 78, 'Koordination passt, Branche ist neu.', 'kept', 'onsite'],
     ['Anwendungsbetreuung ERP', 'Demo Handel AG', 61, 'Teilweise passend: ERP-Erfahrung fehlt.', 'new', 'remote'],
     ['Leitung Schichtplanung', 'Probe Guss KG', 0, 'K.-o.-Begriff: Schichtdienst', 'new', 'onsite'],
+    ['Sachbearbeitung Digitalisierung', null, 72, 'Aufgaben passen, die Anzeige nennt nur eine Personalagentur.', 'new', 'hybrid'],
+    ['Teamassistenz Teilzeit', 'Platzhalter Bau GmbH', 38, 'Deutlich unter dem Mindestgehalt.', 'dismissed', 'onsite', 'salary'],
   ]) {
     const url = `https://jobs.example.com/${createHash('sha1').update(title).digest('hex').slice(0, 8)}`;
     store.insert('radar_finds', { profile_id: search.id, title, company_name, location: 'Musterstadt', remote, url,
       description: `${title} in Musterstadt. Unbefristet, 30 Tage Urlaub.`, sources: json([{ source: 'manual', source_ref: url, url, seen_at: ago(1) }]),
-      fingerprint: `${company_name}|${title}|musterstadt`.toLowerCase(), status, score, score_reason,
-      ko_hit: score ? null : score_reason, scored_at: ago(1) });
+      fingerprint: `${company_name ?? ''}|${title}|musterstadt`.toLowerCase(), status, score, score_reason,
+      ko_hit: score ? null : score_reason, scored_at: ago(1), dismiss_reason });
   }
 
   // scout and initiativ
@@ -173,6 +176,14 @@ function fillModules(store, files, dataDir, { solar, logistik, testwerk, meeting
   store.insert('initiativ_targets', { company_id: testwerk.company.id, status: 'ready', reason: 'Sucht laut Webseite Unterstützung in der IT.',
     occasions: json([{ text: 'Umzug in neue Räume', url: 'https://testwerk.example.org/news' }]),
     sources: json(['https://testwerk.example.org']), application_id: null, notes: 'Anschreiben auf die Werkzeuge beziehen.' });
+  for (const [name, host, status, reason, occasion] of [
+    ['Kulisse Werkstatt GmbH', 'werkstatt.example.net', 'new', 'Kleiner Betrieb, baut gerade eine eigene IT auf.', null],
+    ['Platzhalter Medizintechnik AG', 'medizin.example.org', 'researching', 'Digitalisiert die Auftragsabwicklung.', 'Neue Halle im Bau'],
+  ]) {
+    const company = createRecord(store, 'companies', { name, website: `https://${host}` });
+    store.insert('initiativ_targets', { company_id: company.id, status, reason, application_id: null,
+      occasions: json(occasion ? [{ text: occasion, url: `https://${host}/news` }] : []), sources: json([`https://${host}`]) });
+  }
 
   // links: rows as if Shlink had answered; the connection has no key, so nothing is polled
   store.insert('links_shlink', { url: 'https://s.example.org' });
