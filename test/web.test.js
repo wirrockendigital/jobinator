@@ -4,7 +4,7 @@ import { errorText, fileSize } from '../web/src/errors.js';
 import { likely } from '../web/src/modules/postfach/match.js';
 
 test('error codes become everyday words, unknown ones say so', () => {
-  assert.match(errorText('not a readable .xlsx file', 'de'), /keine lesbare Excel-Datei/);
+  assert.match(errorText('not a readable table', 'de'), /konnte nicht gelesen werden/);
   assert.equal(errorText('body/name must NOT have fewer than 1 characters', 'en'), 'Please check your inputs.');
   assert.equal(errorText('sourceBusy', 'de', { sourceBusy: ['Läuft schon.', 'Running.'] }), 'Läuft schon.');
   // a word of the interface is not an error text

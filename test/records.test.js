@@ -131,8 +131,8 @@ test('importing the fictional spreadsheet twice adds nothing twice', async (t) =
     method: 'POST', url: '/api/v1/verwaltung/import', cookies, payload,
     headers: { 'content-type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' },
   })).json();
-  assert.deepEqual(await upload(), { created: 4, duplicates: 0, skipped: [9] });
-  assert.deepEqual(await upload(), { created: 0, duplicates: 4, skipped: [9] });
+  assert.deepEqual(await upload(), { created: 4, duplicates: 0, skipped: [9], dateUnclear: 0 });
+  assert.deepEqual(await upload(), { created: 0, duplicates: 4, skipped: [9], dateUnclear: 0 });
   const recent = (await call('GET', '/api/v1/verwaltung/today')).body.recent;
   assert.equal(recent.length, 1);
   assert.equal(recent[0].type, 'import');

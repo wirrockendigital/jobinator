@@ -1,4 +1,4 @@
-// Import of an old applications spreadsheet, columns found by their header names.
+// Import of an old applications table (.xlsx or .csv), columns found by their header names or assigned by the user.
 import { createHash } from 'node:crypto';
 import readXlsxFile from 'read-excel-file/node';
 import { createRecord, today, httpError } from '../../records.js';
@@ -40,17 +40,50 @@ function parseHeader(cell, index) {
   return { name, legend, field: cell == null ? undefined : COLUMNS.find(([, re]) => re.test(key))?.[0] };
 }
 
+/** The header row: the first with a company column, else the first with two known columns, else the first filled row. */
 function findTable(sheets) {
+  let fallback;
   for (const { data } of sheets) {
     for (let i = 0; i < Math.min(data.length, 30); i++) {
       const columns = Array.from(data[i], parseHeader);
-      if (columns.some((c) => c.field === 'company') && columns.filter((c) => c.field).length >= 2) {
-        return { columns, rows: data.slice(i + 1), first: i + 2 };
-      }
+      const known = columns.filter((c) => c.field).length;
+      const found = { columns, rows: data.slice(i + 1), first: i + 2 };
+      if (columns.some((c) => c.field === 'company') && known >= 2) return found;
+      if (known >= 2) fallback ??= found;
+      else if (data[i].some((c) => c != null && String(c).trim() !== '')) fallback ??= found;
     }
   }
-  throw httpError(400, 'no header row with a company column found');
+  if (!fallback) throw httpError(400, 'not a readable table');
+  return fallback;
 }
+
+/** Text of a .csv: UTF-8, else Windows-1252 (what German Excel writes). Delimiter ; , or tab by the first line; quotes may hold the delimiter and line breaks. */
+export function parseCsv(buffer) {
+  let text;
+  try { text = new TextDecoder('utf-8', { fatal: true }).decode(buffer); } catch { text = new TextDecoder('windows-1252').decode(buffer); }
+  text = text.replace(/^\uFEFF/, '');
+  const head = text.split(/\r?\n/, 1)[0].replace(/"[^"]*"/g, '');
+  const sep = [';', ',', '\t'].map((c) => [c, head.split(c).length]).sort((a, b) => b[1] - a[1])[0][0];
+  const data = [];
+  let row = [], cell = '', quoted = false;
+  const endCell = () => { row.push(cell.trim() === '' ? null : cell.trim()); cell = ''; };
+  const endRow = () => { endCell(); if (row.some((c) => c != null)) data.push(row); row = []; };
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (quoted) {
+      if (c !== '"') cell += c;
+      else if (text[i + 1] === '"') cell += text[i++];
+      else quoted = false;
+    } else if (c === '"' && cell === '') quoted = true;
+    else if (c === sep) endCell();
+    else if (c === '\n') endRow();
+    else if (c !== '\r') cell += c;
+  }
+  endRow();
+  return [{ data }];
+}
+
+const isXlsx = (buffer) => buffer[0] === 0x50 && buffer[1] === 0x4b; // a zip file starts with "PK"
 
 function asDate(value) {
   if (value instanceof Date) return value.toISOString().slice(0, 10);
@@ -69,6 +102,8 @@ function mapRow(columns, row) {
     const shown = value instanceof Date ? asDate(value) : column.legend[String(value)] ?? String(value).trim();
     const note = () => out.notes.push(`${column.name}: ${shown}`);
     const { field } = column;
+    if (field === 'skip') return;
+    if (field === 'applied' && !asDate(value)) out.dateUnclear = true;
     if (field === 'applied' && asDate(value)) out.applied = asDate(value);
     else if (field === 'appointment' && asDate(value)) out.appointments.push({ title: column.name, due_at: asDate(value) });
     else if (field === 'status') {
@@ -85,10 +120,28 @@ function mapRow(columns, row) {
   return out;
 }
 
-export async function importXlsx(store, buffer) {
-  const sheets = await readXlsxFile(buffer).catch(() => { throw httpError(400, 'not a readable .xlsx file'); });
+const FIELDS = new Set(COLUMNS.map(([f]) => f).concat('skip', 'note'));
+const PREVIEW_ROWS = 6;
+const example = (rows, i) => {
+  const v = rows.map((r) => r[i]).find((x) => x != null && String(x).trim() !== '');
+  return v instanceof Date ? asDate(v) : v == null ? '' : String(v).trim().slice(0, 60);
+};
+
+/**
+ * Imports a table (.xlsx or .csv). `map` {columnIndex: field} overrides the detected columns ('note' = into the notes, 'skip' = leave out).
+ * With `dryRun` nothing is written; the result then also lists the columns and the first rows with what would happen to them.
+ */
+export async function importFile(store, buffer, { map = {}, dryRun = false } = {}) {
+  if (!buffer.length) throw httpError(400, 'empty body');
+  const sheets = isXlsx(buffer) ? await readXlsxFile(buffer).catch(() => { throw httpError(400, 'not a readable table'); }) : parseCsv(buffer);
   const { columns, rows, first } = findTable(sheets);
-  const result = { created: 0, duplicates: 0, skipped: [] };
+  if (!rows.length) throw httpError(400, 'not a readable table'); // a header and nothing below it
+  for (const [i, field] of Object.entries(map)) {
+    if (!/^\d+$/.test(i) || !FIELDS.has(field) || !columns[i]) throw httpError(400, 'invalid column mapping');
+    columns[i] = { ...columns[i], field: field === 'note' ? undefined : field, chosen: true };
+  }
+  const result = { created: 0, duplicates: 0, skipped: [], dateUnclear: 0 };
+  const preview = [];
   const seen = new Map();
 
   store.tx(() => {
@@ -98,13 +151,17 @@ export async function importXlsx(store, buffer) {
       while (cells.length && cells.at(-1) == null) cells.pop();
       if (!cells.length) return;
       const data = mapRow(columns, cells);
-      if (!data.company) return result.skipped.push(first + index);
+      const show = (hint) => preview.length < PREVIEW_ROWS && preview.push({ company: data.company ?? '', title: data.title ?? '', applied: data.applied ?? '', status: data.status, hint });
+      if (!data.company) return show('no_company'), result.skipped.push(first + index);
 
       // shortcut: the key is the row's content, so a row edited in the sheet imports as a new application.
       const hash = createHash('sha256').update(JSON.stringify(cells)).digest('hex');
       seen.set(hash, (seen.get(hash) ?? 0) + 1);
       const key = `${hash}#${seen.get(hash)}`;
-      if (store.list('verwaltung_imports', { key }).length) return result.duplicates++;
+      if (store.list('verwaltung_imports', { key }).length) return show('duplicate'), result.duplicates++;
+      show(data.dateUnclear ? 'date_unclear' : 'new');
+      if (data.dateUnclear) result.dateUnclear++;
+      if (dryRun) return result.created++;
 
       let company = companies.get(data.company.toLowerCase());
       if (!company) {
@@ -130,5 +187,10 @@ export async function importXlsx(store, buffer) {
       result.created++;
     });
   });
-  return result;
+  if (!dryRun) return result;
+  // channel has no field of its own and a remark column goes there anyway: both show as "into the notes"
+  return {
+    ...result, preview,
+    columns: columns.map((c, i) => ({ index: i, name: c.name, field: c.field && c.field !== 'channel' && c.field !== 'notes' ? c.field : 'note', recognized: Boolean(c.field) || Boolean(c.chosen), example: example(rows, i) })).filter((c) => c.recognized || c.example),
+  };
 }
