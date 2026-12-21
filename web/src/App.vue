@@ -29,13 +29,17 @@ const ICONS = {
   more: 'M5 12h.01M12 12h.01M19 12h.01',
   me: 'M12 4a4 4 0 100 8 4 4 0 000-8M4 21a8 8 0 0116 0',
   profiles: 'M12 4a8 8 0 100 16 8 8 0 000-16M12 8a4 4 0 100 8 4 4 0 000-8M12 11.5a.5.5 0 100 1 .5.5 0 000-1',
+  calendar: 'M4 6a2 2 0 012-2h12a2 2 0 012 2v13a2 2 0 01-2 2H6a2 2 0 01-2-2zM4 10h16M8 3v4M16 3v4',
+  reports: 'M4 20V4M4 20h16M8 16v-5M13 16V7M18 16v-8',
   samples: 'M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2zM8 14l3-3 2 2 3-3',
 };
 // areas in their order, with the order of their pages; others follow as their module lists them
 const NAV = {
   today: ['today'],
   find: ['radar', 'targets'],
-  applications: ['pipeline', 'table', 'reports'],
+  applications: ['pipeline'],
+  calendar: ['calendar'],
+  reports: ['reports'],
   profiles: ['jobprofiles'],
   samples: ['samples'],
   me: ['me'],
@@ -43,7 +47,7 @@ const NAV = {
   settings: ['settings'],
 };
 const PHONE = ['today', 'applications', 'profiles', 'me']; // bottom bar; everything else is under "more"
-const WIDE = ['pipeline', 'table', 'calendar', 'evidence', 'editor', 'browser']; // boards and tables use the full width, every other page stands centred
+const WIDE = ['pipeline', 'table', 'calendar', 'editor', 'browser']; // boards, tables and the calendar use the full width, every other page stands centred
 
 const hash = ref(location.hash);
 addEventListener('hashchange', (event) => {

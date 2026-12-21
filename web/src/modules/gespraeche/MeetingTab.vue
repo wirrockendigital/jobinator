@@ -1,5 +1,5 @@
 <script setup>
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { guard } from '../../guard.js';
 import { api } from '../../api.js';
 import { t } from '../../i18n.js';
@@ -18,10 +18,10 @@ const MODES = [
 const props = defineProps({ applicationId: String });
 const meetings = ref(null);
 const busy = ref(''), error = ref(''), message = ref('');
-const FIELDS = ['mode', 'place', 'people', 'notes', 'prep'];
+const FIELDS = ['mode', 'place', 'people', 'notes', 'result', 'prep'];
 
 // what the server has, per appointment: typed text that differs would be lost on leaving
-const stored = {};
+const stored = reactive({});
 const body = (m) => Object.fromEntries(FIELDS.map((f) => [f, m[f] || null]));
 const keep = (m, data = body(m)) => (stored[m.task_id] = data);
 const changed = (m) => Object.entries(body(m)).filter(([f, v]) => v !== stored[m.task_id]?.[f]);
@@ -46,7 +46,20 @@ async function load() {
     meetings.value = list;
   } catch (e) { error.value = e.text; }
 }
+// "Wie lief es?": past interviews; the thank-you mail is built from stored data only and is a suggestion, nothing is sent
+const me = ref('');
+const past = (m) => m.due_at && Date.parse(m.due_at.length > 10 ? m.due_at : `${m.due_at}T23:59`) < Date.now();
+const thanks = reactive({}); // task id -> 'shown' | 'copied' | 'dropped'
+const thanksText = (m) => [`${t('gp_hello')}${m.people ? ` ${m.people.split(',')[0].trim()}` : ''},`, '',
+  t('gp_thanks').replace('{date}', when(m.due_at).split(',')[0]).replace('{job}', [m.job_title, m.company_name].filter(Boolean).join(', ')), '', t('gp_regards'), me.value].join('\n');
+async function copyThanks(m) {
+  try {
+    await navigator.clipboard.writeText(thanksText(m));
+    thanks[m.task_id] = 'copied';
+  } catch { error.value = t('copyFailed'); }
+}
 onMounted(() => {
+  api('/stimme/profile').then((p) => { me.value = p.name ?? ''; }).catch(() => {});
   addEventListener('beforeunload', onUnload);
   guard.checks.add(leaving);
   return load();
@@ -91,6 +104,7 @@ const prepare = (m) => {
 <template>
   <p v-if="error" role="alert">{{ error }}</p>
   <p v-if="message" role="status">{{ message }}</p>
+  <p class="actions"><a class="btn" href="/api/v1/gespraeche/meetings.ics" download>{{ t('mtIcsAll') }}</a></p>
   <section v-if="!meetings?.length" class="card"><h3>{{ t('meeting') }}</h3>
     <ListState :list="meetings" :text="t('mtNone')" :failed="!!error"><a class="btn" :href="`#/application/${applicationId}/uebersicht`">{{ t('mtNoneLink') }}</a></ListState>
   </section>
@@ -103,6 +117,15 @@ const prepare = (m) => {
       <label>{{ t('mtPlace') }} <input v-model="m.place" maxlength="2000" /></label>
       <label>{{ t('mtPeople') }} <input v-model="m.people" maxlength="2000" /></label>
       <label>{{ t('notes') }} <textarea v-model="m.notes" rows="4" maxlength="20000"></textarea></label>
+      <template v-if="past(m)">
+        <label>{{ t('gp_result') }} <small class="hint">{{ t('gp_resultHint') }}</small> <textarea v-model="m.result" rows="4" maxlength="20000"></textarea></label>
+        <p v-if="stored[m.task_id]?.result" class="okt" role="status">✓ {{ t('gp_resultSaved') }}</p>
+        <div v-if="thanks[m.task_id] !== 'dropped'" class="gp-thanks">
+          <b>{{ t('gp_thanksTitle') }}</b> <span class="mut">{{ t('gp_thanksHint') }}</span>
+          <div class="gp-text">{{ thanksText(m) }}</div>
+          <p class="actions"><button type="button" @click="copyThanks(m)">{{ thanks[m.task_id] === 'copied' ? `✓ ${t('copied')}` : t('gp_thanksCopy') }}</button><button type="button" @click="thanks[m.task_id] = 'dropped'">{{ t('gp_thanksDrop') }}</button></p>
+        </div>
+      </template>
       <label>{{ t('mtPrep') }} <textarea v-model="m.prep" rows="14" maxlength="100000"></textarea></label>
       <p v-if="m.prep_at" class="mut">{{ t('mtCheck') }} ({{ when(m.prep_at) }})</p>
       <p class="actions">
@@ -117,5 +140,7 @@ const prepare = (m) => {
 
 <style scoped>
 fieldset { border: 0; padding: 0; margin: 0; min-width: 0 }
+.gp-thanks { border: 1px dashed var(--line2); border-radius: 10px; padding: 12px; margin: 8px 0 }
+.gp-text { white-space: pre-wrap; margin: 8px 0 }
 textarea { resize: vertical }
 </style>

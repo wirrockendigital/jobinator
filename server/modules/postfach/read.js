@@ -244,6 +244,13 @@ export function readRoutes(app, ctx) {
     return mails(request.params.id, request.auth);
   });
   app.get('/unassigned', { schema }, (request) => mails(null, request.auth).filter((mail) => !mail.matched_by));
+  // every mail, newest first; ?application_id= keeps one application's. Mails a module claimed without an application are left out.
+  app.get('/mails', {
+    schema: { ...schema, summary: 'All mails, newest first', querystring: { type: 'object', properties: { application_id: { type: 'string', maxLength: 64 } } } },
+  }, (request) => store.list(MAILS)
+    .filter((mail) => (request.query.application_id ? mail.application_id === request.query.application_id : mail.application_id || !mail.matched_by))
+    .sort((a, b) => Date.parse(b.date ?? b.created_at) - Date.parse(a.date ?? a.created_at))
+    .map((mail) => mailView(mail, request.auth)));
   app.get('/mails/:id/eml', human, (request, reply) => {
     const mail = getMail(request.params.id);
     if (!mail.file_id) throw httpError(404, 'EML not found');
@@ -263,6 +270,9 @@ export function readRoutes(app, ctx) {
     if (mail.application_id !== id) mailEvent(store, updated);
     return mailView(updated, request.auth);
   }));
+
+  // undo an assignment: the mail is "not assigned" again (its history entry stays)
+  app.post('/mails/:id/unassign', human, (request) => mailView(store.update(MAILS, getMail(request.params.id).id, { application_id: null, matched_by: null }), request.auth));
 
   app.addContentTypeParser(EML, { parseAs: 'buffer' }, (request, payload, done) => done(null, payload));
   const options = { ...human, bodyLimit: 25 * 1024 * 1024, schema: { ...schema, consumes: [EML] } };

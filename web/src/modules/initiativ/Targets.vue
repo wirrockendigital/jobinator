@@ -1,87 +1,87 @@
 <script setup>
-import { onMounted, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import { api } from '../../api.js';
 import { t } from '../../i18n.js';
-import Picker from '../../Picker.vue';
+import { openPane } from '../../pane.js';
 import ListState from '../../ListState.vue';
-import Segmented from '../../Segmented.vue';
 import Suggestions from '../scout/Suggestions.vue';
+import TargetNew from './TargetNew.vue';
+import TargetPanel from './TargetPanel.vue';
 
-const props = defineProps({ scoutEnabled: Boolean });
-const mode = ref('targets'); // or the scout's suggestions
-
-const status = ref('new');
-const targets = ref(null);
-const error = ref('');
-const busy = ref(false);
-const form = ref({ name: '', website: '', reason: '' });
+defineProps({ scoutEnabled: Boolean });
 const tabs = ['new', 'researching', 'ready', 'applied', 'dropped'];
-async function run(action, tab = status.value) {
-  if (busy.value) return;
-  busy.value = true; error.value = '';
+const status = ref('new');
+const lists = ref(null); // one list per status
+const error = ref('');
+async function load(tab) {
+  error.value = '';
   try {
-    if (action) await action();
-    targets.value = await api(`/initiativ/targets?status=${tab}`);
-    status.value = tab;
-  } catch (e) { error.value = e.text; }
-  finally { busy.value = false; }
+    lists.value = Object.fromEntries(await Promise.all(tabs.map(async (s) => [s, await api(`/initiativ/targets?status=${s}`)])));
+    if (tab) status.value = tab;
+  } catch (e) { error.value = e.text ?? t('radarError'); }
 }
-onMounted(() => run());
-function patch(target, body, tab = status.value) {
-  return run(() => api(`/initiativ/targets/${target.id}`, { method: 'PATCH', body }), tab);
-}
-function create() {
-  return run(async () => { await api('/initiativ/targets', { method: 'POST', body: form.value }); form.value = { name: '', website: '', reason: '' }; }, 'new');
-}
-function safeLink(value) {
-  try { const url = new URL(value); if (['http:', 'https:'].includes(url.protocol) && !url.username && !url.password) return url.href; } catch { /* No usable link. */ }
-}
+onMounted(() => load());
+const total = computed(() => lists.value && tabs.reduce((n, s) => n + lists.value[s].length, 0));
+const create = () => openPane(TargetNew, { title: t('hs_o_add'), sheet: true, onSaved: () => load('new') });
+const view = (target) => openPane(TargetPanel, { title: target.company_name, sheet: true, target, onChanged: load });
+const next = { new: ['researching', 'hs_o_research'], researching: ['ready', 'initiativ_ready'] };
+const advance = async (target) => {
+  try { await api(`/initiativ/targets/${target.id}`, { method: 'PATCH', body: { status: next[target.status][0] } }); await load(next[target.status][0]); } catch (e) { error.value = e.text ?? t('radarError'); }
+};
+const apply = async (target) => {
+  try { await api(`/initiativ/targets/${target.id}/apply`, { method: 'POST' }); await load('applied'); } catch (e) { error.value = e.text ?? t('radarError'); }
+};
 </script>
 
 <template>
   <div>
-    <h1>{{ t('targets') }}</h1>
-    <Segmented v-if="props.scoutEnabled" v-model="mode" :label="t('targets')" bare :options="[{ value: 'targets', label: t('targets') }, { value: 'scout', label: t('scoutSuggestions') }]" />
-    <Suggestions v-if="mode === 'scout'" />
+    <div class="sphead">
+      <div><h1>{{ t('hs_o_title') }}</h1><p class="mut">{{ t('hs_o_lead') }}</p></div>
+      <button class="btn p" @click="create">{{ t('hs_o_add') }}</button>
+    </div>
+    <div v-if="error" class="card errc" role="alert">
+      <h2>{{ t('hs_o_errT') }}</h2><p class="mut">{{ lists ? error : t('hs_o_errP') }}</p>
+      <button @click="load()">{{ t('hs_retry') }}</button>
+    </div>
+    <p v-else-if="!lists" class="mut" role="status">{{ t('loading') }}</p>
     <template v-else>
-    <form class="card" @submit.prevent="create">
-      <h3>{{ t('initiativManual') }}</h3>
-      <label>{{ t('initiativCompany') }} <input v-model.trim="form.name" required maxlength="500" /></label>
-      <label>{{ t('initiativWebsite') }} <input v-model.trim="form.website" maxlength="20000" /></label>
-      <label>{{ t('initiativReason') }} <textarea v-model="form.reason" maxlength="20000" /></label>
-      <button :disabled="busy">{{ t('initiativCreate') }}</button>
-    </form>
-    <nav class="tabs" :aria-label="t('targets')">
-      <button v-for="tab in tabs" :key="tab" :class="{ on: status === tab }" :aria-pressed="status === tab" :disabled="busy" @click="run(null, tab)">{{ t(`initiativ_${tab}`) }}</button>
-    </nav>
-    <p v-if="error" role="alert">{{ error }}</p>
-    <ListState :list="targets" :text="t('noTargets')" :failed="!!error"><a class="btn" href="#/scout">{{ t('scout') }}</a></ListState>
-    <article v-for="target in targets" :key="target.id" class="card">
-      <h3>{{ target.company_name }}</h3>
-      <p v-if="safeLink(target.website)"><a :href="safeLink(target.website)" target="_blank" rel="noopener noreferrer">{{ target.website }}</a></p>
-      <p v-if="target.reason">{{ target.reason }}</p>
-      <ul v-if="target.occasions.length"><li v-for="(occasion, i) in target.occasions" :key="i">{{ occasion.text }} <a v-if="safeLink(occasion.url)" :href="safeLink(occasion.url)" target="_blank" rel="noopener noreferrer">{{ t('source') }}</a></li></ul>
-      <Picker :model-value="target.contact_id || ''" :label="t('initiativContact')" :disabled="busy || !!target.application_id"
-        :options="[{ value: '', label: t('initiativNoContact') }, ...target.contacts.map((c) => ({ value: c.id, label: c.name, sub: c.role }))]"
-        @change="patch(target, { contact_id: $event || null, notes: target.notes })" />
-      <form v-if="!target.application_id" @submit.prevent="patch(target, { notes: target.notes })">
-        <label>{{ t('notes') }} <textarea v-model="target.notes" maxlength="20000" /></label>
-        <button :disabled="busy">{{ t('save') }}</button>
-      </form>
-      <p v-else-if="target.notes">{{ target.notes }}</p>
-      <div class="inline">
-        <a v-if="target.application_id" class="btn" :href="`#/application/${target.application_id}`">{{ t('radarApplication') }}</a>
-        <template v-else>
-          <button v-if="target.status !== 'ready'" :disabled="busy" @click="patch(target, { status: 'ready', notes: target.notes }, 'ready')">{{ t('initiativReady') }}</button>
-          <button v-if="target.status !== 'dropped'" :disabled="busy" @click="patch(target, { status: 'dropped', notes: target.notes }, 'dropped')">{{ t('initiativDrop') }}</button>
-          <button class="p" :disabled="busy" @click="run(async () => { await api(`/initiativ/targets/${target.id}`, { method: 'PATCH', body: { notes: target.notes } }); await api(`/initiativ/targets/${target.id}/apply`, { method: 'POST' }); }, 'applied')">{{ t('initiativApply') }}</button>
-        </template>
-      </div>
-    </article>
+      <Suggestions v-if="scoutEnabled" @changed="load()" />
+      <ListState v-if="!total" :list="[]" :title="t('hs_o_emptyT')" :text="t('hs_o_emptyP')">
+        <button @click="create">{{ t('hs_o_add') }}</button>
+        <p v-if="scoutEnabled" class="mut"><a class="link" href="#/scoutProfiles">{{ t('hs_o_setup') }}</a> {{ t('hs_o_setupTail') }}</p>
+      </ListState>
+      <template v-else>
+        <nav class="tabs" role="tablist" :aria-label="t('hs_o_title')">
+          <button v-for="s in tabs" :key="s" role="tab" :class="{ on: status === s }" :aria-selected="status === s" @click="status = s">{{ t(`initiativ_${s}`) }} <span class="num">{{ lists[s].length }}</span></button>
+        </nav>
+        <div class="card list">
+          <p v-if="!lists[status].length" class="mut">{{ t('hs_o_tabEmpty') }}</p>
+          <div v-for="target in lists[status]" :key="target.id" class="trow">
+            <button class="grow open" @click="view(target)">
+              <b>{{ target.company_name }}</b>
+              <span class="mut">{{ target.occasions[0]?.text || target.reason || '' }}</span>
+            </button>
+            <span class="tag">{{ t(`initiativ_${target.status}`) }}</span>
+            <button v-if="next[target.status]" @click="advance(target)">{{ t(next[target.status][1]) }}</button>
+            <button v-else-if="target.status === 'ready'" @click="apply(target)">{{ t('initiativApply') }}</button>
+            <button v-else @click="view(target)">{{ t('hs_o_view') }}</button>
+          </div>
+        </div>
+      </template>
     </template>
   </div>
 </template>
+
 <style scoped>
-article, form.card { margin-bottom: 12px; min-width: 0; overflow-wrap: anywhere; }
-p { margin: 0 0 8px; }
+.sphead p { margin: 0 0 12px; }
+.errc { border-color: var(--err); margin-bottom: 12px; }
+.errc h2 { margin: 0 0 4px; font-size: 18px; }
+.num { background: var(--soft); border-radius: 99px; padding: 0 .45rem; font-size: 12px; margin-left: 2px; }
+.tabs button.on { border-color: var(--fg); color: var(--fg); font-weight: 600; }
+.list { padding: 0 14px; }
+.list p { margin: 12px 0; }
+.trow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 0; border-top: 1px solid var(--line); }
+.trow:first-child { border-top: 0; }
+.grow { flex: 1 1 14em; min-width: 0; }
+button.open { display: flex; flex-direction: column; align-items: flex-start; border: 0; background: none; padding: 0; text-align: left; overflow-wrap: anywhere; }
 </style>

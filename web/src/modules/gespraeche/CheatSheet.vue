@@ -1,7 +1,7 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { api } from '../../api.js';
-import { t } from '../../i18n.js';
+import { fmt, lang, t } from '../../i18n.js';
 import { when } from './when.js';
 
 const props = defineProps({ taskId: String, standalone: Boolean });
@@ -33,7 +33,12 @@ const parts = computed(() => (sheet.value?.prep ?? '').split(/\n(?=#+ )/).filter
   return m ? { title: m[1], text: m[2].trim() } : { title: '', text: p.trim() };
 }));
 const meta = computed(() => [sheet.value?.meeting.due_at && when(sheet.value.meeting.due_at), sheet.value?.meeting.mode && t(`mt_${sheet.value.meeting.mode}`),
-  sheet.value?.meeting.place, sheet.value?.meeting.people].filter(Boolean).join(' · '));
+  sheet.value?.meeting.place, sheet.value?.meeting.people && `${t('csWith')} ${sheet.value.meeting.people}`].filter(Boolean));
+const web = (url) => /^https?:\/\//.test(url ?? '');
+const host = (url) => { try { return new URL(url).hostname.replace(/^www\./, ''); } catch { return url; } };
+const sources = computed(() => sheet.value?.facts.filter((f) => web(f.source_url)) ?? []);
+const wish = computed(() => sheet.value?.wishes ?? {});
+const money = (n) => `${Number(n).toLocaleString(lang.value === 'de' ? 'de-DE' : 'en-GB')} ${t('csPerYear')}`;
 
 async function prepare() {
   if (busy.value) return;
@@ -76,35 +81,47 @@ async function revoke() {
 
 <template>
   <div ref="box" class="cs">
-    <p v-if="error" role="alert">{{ error }}</p>
+    <div v-if="error" class="cs-err" role="alert">
+      <b>{{ error }}</b>
+      <button v-if="sheet && !parts.length" type="button" :disabled="busy" @click="prepare">{{ t('pf_retry') }}</button>
+    </div>
     <template v-if="sheet">
+      <h2>{{ [sheet.job.company, sheet.job.title].filter(Boolean).join(' · ') }}</h2>
+      <p v-if="meta.length" class="cs-meta"><span v-for="m in meta" :key="m">{{ m }}</span></p>
       <p class="actions">
-        <button v-if="!standalone && canFloat" type="button" @click="floatIt">{{ t('csPip') }}</button>
         <button v-if="!standalone" type="button" @click="ownWindow">{{ t('csWindow') }}</button>
-        <button type="button" @click="phone">{{ t('csPhone') }}</button>
+        <button v-if="!standalone && canFloat" type="button" @click="floatIt">{{ t('csPip') }}</button>
+        <button type="button" :aria-expanded="!!share" @click="phone">{{ t('csPhone') }}</button>
       </p>
       <div v-if="share" class="share">
         <img :src="share.qr" :alt="t('csPhone')" width="180" height="180" />
         <p class="mut">{{ t('csExpires') }} {{ when(share.expires_at) }}</p>
         <button type="button" @click="revoke">{{ t('csRevoke') }}</button>
       </div>
-      <h2>{{ [sheet.job.company, sheet.job.title].filter(Boolean).join(' · ') }}</h2>
-      <p class="mut">{{ meta }}</p>
-      <template v-if="sheet.facts.length">
+      <section v-if="sheet.facts.length">
         <h3>{{ t('csCompany') }}</h3>
-        <p v-for="(f, n) in sheet.facts" :key="n"><b>{{ t(`csTopic_${f.topic}`) }}</b>: {{ f.text }}
-          <a v-if="/^https?:\/\//.test(f.source_url ?? '')" class="mut" :href="f.source_url" target="_blank" rel="noreferrer">↗</a></p>
-      </template>
+        <p v-for="(f, n) in sheet.facts" :key="n"><b>{{ t(`csTopic_${f.topic}`) }}</b>: {{ f.text }}<sup v-if="web(f.source_url)"> [{{ sources.indexOf(f) + 1 }}]</sup></p>
+        <p v-if="sources.length" class="mut">{{ t('csSources') }}:
+          <a v-for="(f, n) in sources" :key="n" :href="f.source_url" target="_blank" rel="noreferrer">[{{ n + 1 }}] {{ host(f.source_url) }}</a></p>
+      </section>
       <template v-if="parts.length">
-        <h3>{{ t('csPrep') }} <span class="mut">({{ t('mtCheck') }})</span></h3>
-        <template v-for="(p, n) in parts" :key="n"><h4 v-if="p.title">{{ p.title }}</h4><div class="t">{{ p.text }}</div></template>
+        <p class="mut">{{ t('mtCheck') }}</p>
+        <section v-for="(p, n) in parts" :key="n"><h3>{{ p.title || t('csPrep') }}</h3><div class="t">{{ p.text }}</div></section>
       </template>
-      <template v-else>
-        <p class="mut">{{ t('csNoPrep') }}</p>
-        <button type="button" :disabled="busy" @click="prepare">{{ t(busy ? 'aiAsking' : 'csMakePrep') }}</button>
-      </template>
-      <h3>{{ t('notes') }}</h3>
-      <textarea v-model="notes" rows="6" maxlength="20000" :aria-label="t('notes')" @input="typed"></textarea>
+      <div v-else class="card nothing cs-empty">
+        <h3>{{ t('csMakePrep') }}</h3>
+        <p class="mut">{{ t('csNoPrep') }} {{ t('csMakeHint') }}</p>
+        <button type="button" class="p" :disabled="busy" @click="prepare">{{ t(busy ? 'aiAsking' : 'csMakePrep') }}</button>
+      </div>
+      <section v-if="wish.salary_target || wish.available_from || wish.notice_period">
+        <h3>{{ t('csSalary') }}</h3>
+        <p><template v-if="wish.salary_target"><b>{{ money(wish.salary_target) }}</b>. </template><template v-if="wish.available_from">{{ t('csFree') }} <b>{{ fmt(wish.available_from) }}</b>. </template><template v-if="wish.notice_period">{{ t('csNotice') }}: {{ wish.notice_period }}.</template></p>
+      </section>
+      <section>
+        <h3>{{ t('notes') }}</h3>
+        <textarea v-model="notes" rows="6" maxlength="20000" :aria-label="t('notes')" @input="typed"></textarea>
+        <p class="mut">{{ t('csAutosave') }}</p>
+      </section>
     </template>
   </div>
 </template>
@@ -114,5 +131,11 @@ async function revoke() {
 .t { white-space: pre-wrap }
 textarea { width: 100%; box-sizing: border-box; resize: vertical }
 .share { text-align: center }
-h3, h4 { margin: 1em 0 .3em }
+h3 { margin: 1.2em 0 .3em }
+.cs-meta { display: flex; flex-wrap: wrap; gap: 4px 14px; color: var(--mut); margin: 0 0 8px }
+.cs-meta span:first-child { color: var(--fg); font-weight: 600 }
+.cs-err { border: 2px solid var(--bad); border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; justify-content: space-between }
+.cs-err b { color: var(--bad) }
+.cs-empty { margin: 12px 0 }
+sup + * , a + a { margin-left: .4em }
 </style>

@@ -18,6 +18,7 @@ test('setup needs the setup code and confirms 2FA', async (t) => {
   const { app, clock } = await start(t);
   const post = (url, payload) => app.inject({ method: 'POST', url, payload });
   assert.equal((await app.inject('/api/v1/auth/status')).json().setup_required, true);
+  assert.equal((await app.inject('/api/v1/auth/status')).json().min_password, 10);
   assert.equal((await post('/api/v1/auth/setup', { code: 'wrong', password: PASSWORD })).statusCode, 401);
   const setup = await post('/api/v1/auth/setup', { code: CODE, password: PASSWORD });
   assert.match(setup.json().otpauth_url, /^otpauth:\/\/totp\//);
@@ -97,6 +98,11 @@ test('API keys: create, use, revoke; sending is for humans only', async (t) => {
 
   const company = (await call('POST', '/api/v1/companies', { name: 'Musterwerk GmbH' }, auth)).body;
   const application = (await call('POST', '/api/v1/applications', { company_id: company.id }, auth)).body;
+  for (const [method, url, body] of [['POST', '/api/v1/applications', { company_id: company.id, status: 'sent' }],
+    ['PATCH', `/api/v1/applications/${application.id}`, { status: 'sent' }], ['POST', '/api/v1/verwaltung/import', undefined]]) {
+    assert.deepEqual(await call(method, url, body, auth), { status: 403, body: { error: 'human_only' } }, `${method} ${url}`);
+  }
+  assert.equal((await call('PATCH', `/api/v1/applications/${application.id}`, { status: 'sent' })).status, 200, 'a person may');
   const sendUrl = `/api/v1/postfach/applications/${application.id}/send`;
   const byKey = await call('POST', sendUrl, undefined, auth);
   assert.deepEqual([byKey.status, byKey.body], [403, { error: 'human_only' }]);

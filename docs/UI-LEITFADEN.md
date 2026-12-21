@@ -21,13 +21,15 @@ Vorbild heißt: Aufbau und Ablauf übernehmen, nicht Optik, Texte oder Marken. Q
 
 - Jede Seite hat dieselbe Form: **Titel oben links**, darunter ein Satz, wozu die Seite da ist (nur wenn nötig). **Hauptaktion oben rechts.** Darunter der Inhalt.
 - **Genau ein Hauptknopf** (Akzentfarbe) je Ansicht. Alles andere ist sekundär oder ein Link.
-- Inhalt höchstens ~1040 px breit und **mittig** im Hauptbereich, außer bei Tabellen und Tafeln (volle Breite). Keine Karten-Raster mit ungleichen Höhen und leeren Flächen; lieber eine Spalte.
+- Inhalt höchstens ~1040 px breit und **mittig** im Hauptbereich, außer bei Tabellen, Tafeln und dem Postfach (volle Breite; das Postfach als Webmailer mit zwei Spalten über die volle Höhe: links die Liste, rechts die Mail, Eric 21.12.2026). Keine Karten-Raster mit ungleichen Höhen und leeren Flächen; lieber eine Spalte.
 - Unterteilung einer Seite: Abschnitte untereinander (mit Sprungliste links, wenn mehr als 4), nicht mehr als 5 Reiter. Reiter nur, wenn die Teile wirklich getrennt bearbeitet werden.
 
 ## 2. Listen zuerst, Formulare auf Abruf
 
 - Daten, von denen es mehrere geben kann (Mailkonten, Suchprofile, Quellen, Nachweise, Stationen), zeigt die Seite **als Liste**. Die Liste hat oben rechts „… hinzufügen“.
 - **Anlegen und Bearbeiten öffnet ein Seitenpanel** (rechts, ~440 px) oder einen Dialog. Nie ein dauerhaft offenes „Neues …“-Formular neben der Liste.
+  - Ausnahme: Wo man den Inhalt beim Ausfüllen sehen muss (Kalender, Spickzettel), **staucht** das Panel die Seite, statt sie zu überdecken; auf dem Handy wird es ein Blatt von unten bzw. Vollbild (Eric, 21.12.2026).
+  - Senden einer Bewerbung ist ein breiter Dialog in der Mitte, kein Panel.
 - Jede Listenzeile zeigt: Name, 1–2 wichtige Eckdaten, Status (z. B. „verbunden“, „aktiv“), rechts Aktionen (häufigste als Knopf, Rest unter „⋯“).
 - **Leerer Zustand** (Polaris): Überschrift nennt den ersten Schritt („Erste Karriereseite eintragen“ statt „Keine Einträge“), dann ein Satz, was das ist und was es bringt, plus genau ein Knopf. Beispiel: „Noch keine Karriereseite. Trag die Jobseite einer Firma ein, Jobinator schaut täglich nach neuen Stellen. [Karriereseite hinzufügen]“.
 
@@ -52,7 +54,7 @@ Vorbild heißt: Aufbau und Ablauf übernehmen, nicht Optik, Texte oder Marken. Q
   - Schalter (an/aus) speichern sofort.
   - Kein frei schwebender Speichern-Knopf zwischen Abschnitten. Der Knopf ist nie ausgegraut (bei Fehlern zeigt er die Fehler) und trägt ein Verb mit Objekt, wo es nicht klar ist.
 - **Fehler** am Feld in Klartext („Die Adresse braucht ein @“), bei mehreren zusätzlich oben eine Liste mit Sprungmarken.
-- Datumsfelder ohne Vorgabe bleiben leer (nie das heutige Datum vorbelegen).
+- Datumsfelder ohne Vorgabe bleiben leer (nie das heutige Datum vorbelegen). Ausnahme: „Nachfassen am“ beim Senden ist mit heute + 7 Tagen vorbelegt (Eric, 21.12.2026).
 
 ## 5. Sichtbarkeit (Lebenslauf / nur KI / privat)
 

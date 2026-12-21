@@ -1,11 +1,11 @@
 <script setup>
 // Status label in its group's colour. Click: menu of all stages. "→ next": the common next step.
 // <StatusPill :status="a.status" :name="a.company_name" :next="false" @change="(status) => …" />
-// name: for the aria label; next: show the next-step button (default true).
+// name: for the aria label; next: show the next-step button (default true); dots: a small "⋯" opens the menu instead of the label (cards).
 import { ref, useId, useTemplateRef } from 'vue';
 import { t, STATUSES, groupOf, nextStatus } from './i18n.js';
 
-defineProps({ status: { type: String, required: true }, name: { type: String, default: '' }, next: { type: Boolean, default: true } });
+defineProps({ status: { type: String, required: true }, name: { type: String, default: '' }, next: { type: Boolean, default: true }, dots: Boolean });
 const emit = defineEmits(['change']);
 const id = useId();
 const button = useTemplateRef('button');
@@ -44,7 +44,9 @@ function choose(status) {
 
 <template>
   <span class="status">
-    <button ref="button" type="button" class="pill" :class="`g-${groupOf(status)}`" :popovertarget="id" aria-haspopup="menu" :aria-expanded="open"
+    <button v-if="dots" ref="button" type="button" class="bp-dots" :popovertarget="id" aria-haspopup="menu" :aria-expanded="open"
+      :aria-label="`${t('bw_changeStage')}${name ? `: ${name}` : ''}`">⋯</button>
+    <button v-else ref="button" type="button" class="pill" :class="`g-${groupOf(status)}`" :popovertarget="id" aria-haspopup="menu" :aria-expanded="open"
       :aria-label="`${t('status')}${name ? ` ${name}` : ''}: ${t(status)}`">{{ t(status) }} ▾</button>
     <button v-if="next && nextStatus(status)" type="button" class="step" :aria-label="`${name} → ${t(nextStatus(status))}`" @click="change(nextStatus(status))">→ {{ t(nextStatus(status)) }}</button>
     <div :id="id" ref="menu" popover class="menu" role="menu" @toggle="toggled" @keydown="key">

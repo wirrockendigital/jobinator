@@ -28,27 +28,47 @@ export function todayRoutes(app, { db, store, modules }) {
     .map((a) => ({ id: a.id, name: a.company_name }));
   // tasks of applications that still run, and tasks without one
   const tasks = (kind, from, to) => db.prepare(`
-    SELECT t.application_id AS id, COALESCE(c.name, t.title) AS name FROM tasks t
+    SELECT t.application_id AS id, COALESCE(c.name, t.title) AS name, t.due_at AS at, t.id AS task_id FROM tasks t
     LEFT JOIN applications a ON a.id = t.application_id LEFT JOIN companies c ON c.id = a.company_id
     WHERE t.deleted_at IS NULL AND NOT COALESCE(t.done, 0) AND t.kind = ? AND substr(t.due_at, 1, 10) BETWEEN ? AND ?
       AND (t.application_id IS NULL OR (a.deleted_at IS NULL AND a.status NOT IN (${open})))
     ORDER BY t.due_at`).all(kind, from, to);
+  // past interviews nobody has followed up: not ticked off, no note, and the application still sits at "interview"
+  // An offer, a closed status or a recorded result means the outcome is recorded.
+  const unreviewed = (nowLocal) => db.prepare(`
+    SELECT t.application_id AS id, c.name AS name, t.due_at AS at, t.id AS task_id FROM tasks t
+    JOIN applications a ON a.id = t.application_id AND a.deleted_at IS NULL AND a.status = 'interview'
+    LEFT JOIN companies c ON c.id = a.company_id
+    WHERE t.deleted_at IS NULL AND t.kind = 'appointment' AND NOT COALESCE(t.done, 0) AND COALESCE(t.notes, '') = ''
+      AND NOT EXISTS (SELECT 1 FROM gespraeche_meetings m WHERE m.task_id = t.id AND m.deleted_at IS NULL AND trim(COALESCE(m.result, '')) <> '')
+      AND (CASE WHEN length(t.due_at) > 10 THEN replace(t.due_at, ' ', 'T') <= ? ELSE t.due_at < ? END)
+    ORDER BY t.due_at DESC`).all(nowLocal, nowLocal.slice(0, 10));
   const found = (sql) => db.prepare(sql).all();
 
   app.get('/today', { schema: { tags: ['verwaltung'] } }, () => {
     const date = today();
     const enabled = getSettings(store, modules).modules;
+    const nowLocal = `${date}T${new Date().toTimeString().slice(0, 5)}`;
+    // one that is already over today goes to "how did it go", not to "prepare"
+    const meetings = enabled.gespraeche ? tasks('appointment', date, plusDays(date, 7))
+      .filter((m) => m.id && !(m.at.length > 10 && m.at.replace(' ', 'T') <= nowLocal)) : [];
+    const soon = meetings.length && meetings[0].at.slice(0, 10) <= plusDays(date, 1);
+    // "What next" order: an interview today or tomorrow, a deadline, a folder ready to send, a follow-up, then
+    // the rest. An interview further out waits behind the follow-ups; "how did it go" is a memory aid, so it
+    // comes after the time-bound rows; finds and suggestions are always the lowest.
     const rows = [
-      enabled.radar && ['finds', found("SELECT COALESCE(company_name, title) AS name FROM radar_finds WHERE deleted_at IS NULL AND status = 'new' ORDER BY score DESC")],
-      enabled.scout && ['suggestions', found("SELECT name FROM scout_suggestions WHERE deleted_at IS NULL AND status = 'new' ORDER BY fit DESC")],
+      soon && ['meetings', meetings],
+      ['due', [...tasks('task', '0000', date), ...tasks('deadline', '0000', date)].sort((a, b) => a.at.localeCompare(b.at))],
       ['ready', applications("a.status = 'ready' ORDER BY a.updated_at")],
-      ['drafts', applications("a.status = 'in_progress' ORDER BY a.updated_at")],
-      ['due', tasks('task', '0000', date)],
       // a follow-up date set by hand wins over the 14 days
       ['followup', applications(`a.status = 'sent' AND (a.follow_up_at <= ?
         OR (a.follow_up_at IS NULL AND a.applied_at <= ?)) ORDER BY COALESCE(a.follow_up_at, a.applied_at)`, date, plusDays(date, -14))],
+      !soon && ['meetings', meetings],
+      enabled.gespraeche && ['review', unreviewed(nowLocal)],
       enabled.postfach && ['mail', found("SELECT from_addr AS name FROM postfach_mails WHERE deleted_at IS NULL AND application_id IS NULL AND COALESCE(matched_by, '') = '' ORDER BY date DESC")],
-      enabled.gespraeche && ['meetings', tasks('appointment', date, plusDays(date, 7)).filter((m) => m.id)],
+      ['drafts', applications("a.status = 'in_progress' ORDER BY a.updated_at")],
+      enabled.radar && ['finds', found("SELECT COALESCE(company_name, title) AS name FROM radar_finds WHERE deleted_at IS NULL AND status = 'new' ORDER BY score DESC")],
+      enabled.scout && enabled.initiativ && ['suggestions', found("SELECT name FROM scout_suggestions WHERE deleted_at IS NULL AND status IN ('new', 'kept') ORDER BY fit DESC")],
     ].filter((r) => r && r[1].length).map(([key, items]) => ({ key, count: items.length, items: items.slice(0, 3) }));
 
     const by_status = Object.fromEntries(found('SELECT status, COUNT(*) AS n FROM applications WHERE deleted_at IS NULL GROUP BY status').map((r) => [r.status, r.n]));

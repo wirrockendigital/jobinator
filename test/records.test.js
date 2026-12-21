@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { start, signedIn } from './helpers.js';
 import { today } from '../server/records.js';
+import { since } from '../server/modules/verwaltung/report.js';
 
 const changes = (dataDir, id) => {
   const db = new DatabaseSync(`${dataDir}/jobinator.sqlite`);
@@ -73,7 +74,8 @@ test('a status change writes a history event, Wiedervorlage can be set and clear
   assert.equal((await call('GET', '/api/v1/verwaltung/today')).body.followups.length, 1);
   assert.equal((await call('GET', '/api/v1/verwaltung/calendar?from=2000-01-01&to=2000-01-31')).body.length, 1);
   assert.equal((await call('GET', '/api/v1/verwaltung/evidence')).body.length, 1);
-  assert.deepEqual((await call('GET', '/api/v1/verwaltung/stats')).body, { total: 1, by_status: { sent: 1 } });
+  const sums = (await call('GET', '/api/v1/verwaltung/stats')).body;
+  assert.deepEqual([sums.total, sums.by_status, sums.sent, sums.answered], [1, { sent: 1 }, 1, 0]);
   assert.equal((await call('PATCH', `/api/v1/applications/${app.id}`, { follow_up_at: null })).body.follow_up_at, null);
   assert.equal((await call('GET', '/api/v1/verwaltung/followups')).body.length, 0);
 });
@@ -130,8 +132,8 @@ test('importing the fictional spreadsheet twice adds nothing twice', async (t) =
     method: 'POST', url: '/api/v1/verwaltung/import', cookies, payload,
     headers: { 'content-type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' },
   })).json();
-  assert.deepEqual(await upload(), { created: 4, duplicates: 0, skipped: [9] });
-  assert.deepEqual(await upload(), { created: 0, duplicates: 4, skipped: [9] });
+  assert.deepEqual(await upload(), { created: 4, duplicates: 0, skipped: [9], dateUnclear: 0 });
+  assert.deepEqual(await upload(), { created: 0, duplicates: 4, skipped: [9], dateUnclear: 0 });
   const recent = (await call('GET', '/api/v1/verwaltung/today')).body.recent;
   assert.equal(recent.length, 1);
   assert.equal(recent[0].type, 'import');
@@ -192,4 +194,42 @@ test('a dead job_profile_id does not block a status change', async (t) => {
   db.close();
   assert.equal((await call('PATCH', `/api/v1/applications/${app.id}`, { status: 'interesting' })).status, 200);
   assert.equal((await call('PATCH', `/api/v1/applications/${app.id}`, { job_profile_id: 'gone' })).status, 400); // a new bad link is still refused
+});
+
+test('reports count from the status history and the evidence list comes as a PDF', async (t) => {
+  const { app, cookies, call } = await signedIn(t);
+  const { company } = await application(call);
+  const make = async (status, extra) => {
+    const a = (await call('POST', '/api/v1/applications', { company_id: company.id, ...extra })).body;
+    for (const s of status) await call('PATCH', `/api/v1/applications/${a.id}`, { status: s });
+    return a;
+  };
+  await make(['sent', 'interview', 'rejected'], { source: 'Portal' }); // rejected after an interview: still a conversation, and an answer
+  await make(['sent'], { source: 'Portal' });
+  await make(['sent', 'interview', 'accepted']);
+  await make([]); // only created
+  const s = (await call('GET', '/api/v1/verwaltung/stats?range=30')).body;
+  assert.deepEqual([s.total, s.sent, s.answered, s.interviews, s.accepted], [5, 3, 2, 2, 1]); // 5 = four made here and the one from application()
+  assert.deepEqual(s.by_source.find((x) => x.name === 'Portal'), { id: 'Portal', name: 'Portal', total: 2, answered: 1 });
+  assert.equal((await call('GET', '/api/v1/verwaltung/stats?range=week')).status, 400);
+  assert.equal((await call('GET', '/api/v1/verwaltung/evidence?range=30')).body.length, 3);
+  const pdf = await app.inject({ method: 'GET', url: '/api/v1/verwaltung/evidence.pdf?range=30', cookies });
+  assert.equal(pdf.statusCode, 200);
+  assert.equal(pdf.headers['content-type'], 'application/pdf');
+  assert.equal(pdf.rawPayload.subarray(0, 5).toString(), '%PDF-');
+});
+
+test('a deadline and its place show in the calendar', async (t) => {
+  const { call } = await signedIn(t);
+  await call('POST', '/api/v1/tasks', { title: 'Zeugnis nachreichen', kind: 'deadline', due_at: '2030-05-03', location: 'per Mail', notes: 'bis 12 Uhr' });
+  const [entry] = (await call('GET', '/api/v1/verwaltung/calendar?from=2030-05-01&to=2030-05-31')).body;
+  assert.deepEqual([entry.type, entry.location, entry.notes], ['deadline', 'per Mail', 'bis 12 Uhr']);
+});
+
+test('report periods include 30 days and clamp three months to the last day', (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date(2025, 4, 31, 12) });
+  assert.equal(since('30'), '2025-05-02');
+  assert.equal(since('3m'), '2025-02-28');
+  t.mock.timers.setTime(new Date(2024, 4, 31, 12).getTime());
+  assert.equal(since('3m'), '2024-02-29');
 });

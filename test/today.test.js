@@ -42,3 +42,51 @@ test('today: only rows with something to do, disabled modules left out; appointm
   assert.equal(data.recent.filter((e) => e.application_id === working.id).length, 1);
   assert.ok(data.recent.find((e) => e.application_id === working.id).entries >= 2);
 });
+
+test('today: "how did it go" for past interviews without an outcome, and the order of rows', async (t) => {
+  const { call } = await signedIn(t);
+  const post = async (table, body) => (await call('POST', `/api/v1/${table}`, body)).body;
+  const get = async () => (await call('GET', '/api/v1/verwaltung/today')).body;
+  const company = await post('companies', { name: 'Muster Solar GmbH' });
+  const application = (extra) => post('applications', { company_id: company.id, ...extra });
+  const talk = (a, extra) => post('tasks', { application_id: a.id, title: 'Gespräch', kind: 'appointment', ...extra });
+
+  const open = await application({ status: 'in_progress' });
+  const noted = await application({ status: 'in_progress' });
+  const offered = await application({ status: 'in_progress' });
+  const later = await application({ status: 'in_progress' });
+  await talk(open, { due_at: `${daysAgo(2)}T10:00` }); // no outcome yet
+  await talk(noted, { due_at: `${daysAgo(2)}T10:00`, notes: 'lief gut' });
+  await talk(offered, { due_at: `${daysAgo(2)}T10:00` });
+  await call('PATCH', `/api/v1/applications/${offered.id}`, { status: 'offer' });
+  await talk(later, { due_at: '2099-01-01T10:00' });
+  await application({ status: 'ready' });
+  let rows = (await get()).rows;
+  assert.deepEqual(rows.find((r) => r.key === 'review').items.map((i) => i.id), [open.id]);
+  assert.deepEqual(rows.map((r) => r.key), ['ready', 'review']); // "ready" outranks "how did it go"
+
+  await post('tasks', { application_id: open.id, title: 'Gespräch', kind: 'appointment', due_at: `${today()}T23:59` }); // tonight
+  rows = (await get()).rows;
+  assert.equal(rows[0].key, 'meetings'); // an interview today comes first
+  await talk(noted, { due_at: `${today()}T00:00` }); // earlier today: over, so no longer "prepare"
+  rows = (await get()).rows;
+  assert.equal(rows.find((r) => r.key === 'meetings').items.some((i) => i.id === noted.id), false);
+  assert.ok(rows.find((r) => r.key === 'review').items.some((i) => i.id === noted.id));
+  const done = await call('PATCH', `/api/v1/tasks/${(await call('GET', '/api/v1/tasks')).body.find((x) => x.application_id === open.id && x.due_at.startsWith(daysAgo(2))).id}`, { done: true });
+  assert.equal(done.status, 200);
+  assert.equal((await get()).rows.find((r) => r.key === 'review').items.some((i) => i.id === open.id), false); // ticked off: recorded
+});
+
+test('today: a recorded result clears the reminder and due deadlines appear', async (t) => {
+  const { call } = await signedIn(t);
+  const company = (await call('POST', '/api/v1/companies', { name: 'Beispiel' })).body;
+  const application = (await call('POST', '/api/v1/applications', { company_id: company.id })).body;
+  const meeting = (await call('POST', '/api/v1/tasks', { application_id: application.id, title: 'Gespräch', kind: 'appointment', due_at: daysAgo(2) })).body;
+  await call('POST', '/api/v1/tasks', { title: 'Frist', kind: 'deadline', due_at: today() });
+  await call('POST', '/api/v1/tasks', { title: 'Später', kind: 'deadline', due_at: today(1) });
+  const rows = async () => (await call('GET', '/api/v1/verwaltung/today')).body.rows;
+  assert.equal((await rows()).find((r) => r.key === 'review').count, 1);
+  assert.equal((await rows()).find((r) => r.key === 'due').count, 1);
+  assert.equal((await call('PUT', `/api/v1/gespraeche/meetings/${meeting.id}`, { result: 'Gut gelaufen' })).status, 200);
+  assert.equal((await rows()).some((r) => r.key === 'review'), false);
+});

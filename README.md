@@ -144,7 +144,7 @@ npm run build
 npm --prefix web run dev   # with `npm start` running
 ```
 
-Spreadsheet import from the command line: `npm run import -- applications.xlsx` (columns are found by their header names; importing the same file again adds nothing twice).
+Spreadsheet import from the command line: `npm run import -- applications.xlsx` (or a `.csv`; columns are found by their header names; importing the same file again adds nothing twice).
 
 ## License
 

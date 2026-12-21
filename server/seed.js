@@ -65,10 +65,12 @@ function fill(store) {
   const task = (application, title, extra) => createRecord(store, 'tasks', { application_id: application.id, title, ...extra });
   const meeting = task(solar, 'Vorstellungsgespräch Muster Solar', { kind: 'appointment', due_at: `${day(3)}T10:00` });
   const call = task(medien, 'Telefonat zum Angebot', { kind: 'appointment', due_at: `${day(6)}T15:30` });
+  task(solar, 'Erstes Kennenlernen am Telefon', { kind: 'appointment', due_at: `${day(-6)}T09:00` }); // past, no outcome yet: "Wie lief es?"
   task(musterwerk, 'Unterlagen prüfen und absenden', { due_at: day(0) });
   task(testwerk, 'Ansprechperson recherchieren', { due_at: day(2) });
   task(digital, 'Rückfrage beantworten', { due_at: day(1) });
   task(logistik, 'Nachgefasst', { due_at: day(-2), done: true });
+  task(digital, 'Zeugnis nachreichen', { kind: 'deadline', due_at: day(4), location: 'per Mail an die Personalabteilung', notes: 'Die Firma möchte noch das letzte Arbeitszeugnis.' });
   createRecord(store, 'documents', { application_id: solar.id, name: 'Stellenanzeige', kind: 'Anzeige' });
 
   // verwaltung: one application that came from a spreadsheet import
@@ -131,6 +133,9 @@ function fillModules(store, files, dataDir, { solar, logistik, testwerk, meeting
     { application_id: solar.id, matched_by: 'domain' });
   createRecord(store, 'events', { application_id: solar.id, type: 'mail_in', text: invite.subject });
   const alert = mail('alarm@jobs.example.com', '2 neue Stellen für dich', 'Automatisierung und IT-Koordination in Musterstadt.', { matched_by: 'alert' });
+  // two mails no application claimed yet: one the sender suggests (Beispiel Logistik), one without a match
+  mail('personal@logistik.example.net', 'Rückfrage zu Ihren Unterlagen', 'Guten Tag Frau Beispiel,\n\nIhre Unterlagen sind vollständig bis auf das letzte Zeugnis. Können Sie es bis Mittwoch nachreichen?\n\nViele Grüße\nMax Mustermann', { date: ago(1) });
+  mail('info@verein.example.com', 'Einladung zum Sommerfest', 'Hallo Erika,\n\nam Samstag feiern wir im Vereinsheim. Kommst du?', { date: ago(2) });
 
   // quellen: everything switched off
   const site = store.insert('quellen_sites', { company_id: solar.company.id, name: 'Muster Solar Karriere',
@@ -143,17 +148,25 @@ function fillModules(store, files, dataDir, { solar, logistik, testwerk, meeting
   const search = store.insert('radar_profiles', { name: 'Automatisierung rund um Musterstadt', active: true,
     keywords: json(['Automatisierung', 'Koordination']), locations: json(['Musterstadt']), radius_km: 40, remote: 'any',
     salary_min: 48000, contract: json(['unbefristet']), ko: json(['Schichtdienst']), wishes: '{}', excluded_companies: '[]' });
-  for (const [title, company_name, score, score_reason, status, remote] of [
+  for (const a of [solar, logistik, testwerk]) updateRecord(store, 'applications', a.id, { job_profile_id: search.id }); // filter chips and reports per job profile
+  const DETAILS = { // what the scoring lists as fitting and missing (shown as ✓ and –)
+    'Prozessautomatisierung mit Low-Code': { fits: ['Low-Code-Projekte aus deinen Belegen werden verlangt', 'Ort liegt im Umkreis', 'Gehalt über deinem Minimum'], missing: [] },
+    'IT-Koordination': { fits: ['Koordination mehrerer Teams passt'], missing: ['Erfahrung im Gesundheitswesen fehlt'] },
+    'Anwendungsbetreuung ERP': { fits: ['Anwenderbetreuung passt', 'Ganz im Homeoffice möglich'], missing: ['ERP-Erfahrung fehlt'] },
+  };
+  for (const [title, company_name, score, score_reason, status, remote, dismiss_reason] of [
     ['Prozessautomatisierung mit Low-Code', 'Beispiel Werke GmbH', 92, 'Aufgaben passen zu den Belegen, Ort im Umkreis.', 'new', 'hybrid'],
     ['IT-Koordination', 'Muster Kliniken gGmbH', 78, 'Koordination passt, Branche ist neu.', 'kept', 'onsite'],
     ['Anwendungsbetreuung ERP', 'Demo Handel AG', 61, 'Teilweise passend: ERP-Erfahrung fehlt.', 'new', 'remote'],
     ['Leitung Schichtplanung', 'Probe Guss KG', 0, 'K.-o.-Begriff: Schichtdienst', 'new', 'onsite'],
+    ['Sachbearbeitung Digitalisierung', null, 72, 'Aufgaben passen, die Anzeige nennt nur eine Personalagentur.', 'new', 'hybrid'],
+    ['Teamassistenz Teilzeit', 'Platzhalter Bau GmbH', 38, 'Deutlich unter dem Mindestgehalt.', 'dismissed', 'onsite', 'salary'],
   ]) {
     const url = `https://jobs.example.com/${createHash('sha1').update(title).digest('hex').slice(0, 8)}`;
     store.insert('radar_finds', { profile_id: search.id, title, company_name, location: 'Musterstadt', remote, url,
       description: `${title} in Musterstadt. Unbefristet, 30 Tage Urlaub.`, sources: json([{ source: 'manual', source_ref: url, url, seen_at: ago(1) }]),
-      fingerprint: `${company_name}|${title}|musterstadt`.toLowerCase(), status, score, score_reason,
-      ko_hit: score ? null : score_reason, scored_at: ago(1) });
+      fingerprint: `${company_name ?? ''}|${title}|musterstadt`.toLowerCase(), status, score, score_reason,
+      ko_hit: score ? null : score_reason, scored_at: ago(1), dismiss_reason, score_details: DETAILS[title] && json({ ...DETAILS[title], requirements: [] }) });
   }
 
   // scout and initiativ
@@ -173,6 +186,14 @@ function fillModules(store, files, dataDir, { solar, logistik, testwerk, meeting
   store.insert('initiativ_targets', { company_id: testwerk.company.id, status: 'ready', reason: 'Sucht laut Webseite Unterstützung in der IT.',
     occasions: json([{ text: 'Umzug in neue Räume', url: 'https://testwerk.example.org/news' }]),
     sources: json(['https://testwerk.example.org']), application_id: null, notes: 'Anschreiben auf die Werkzeuge beziehen.' });
+  for (const [name, host, status, reason, occasion] of [
+    ['Kulisse Werkstatt GmbH', 'werkstatt.example.net', 'new', 'Kleiner Betrieb, baut gerade eine eigene IT auf.', null],
+    ['Platzhalter Medizintechnik AG', 'medizin.example.org', 'researching', 'Digitalisiert die Auftragsabwicklung.', 'Neue Halle im Bau'],
+  ]) {
+    const company = createRecord(store, 'companies', { name, website: `https://${host}` });
+    store.insert('initiativ_targets', { company_id: company.id, status, reason, application_id: null,
+      occasions: json(occasion ? [{ text: occasion, url: `https://${host}/news` }] : []), sources: json([`https://${host}`]) });
+  }
 
   // links: rows as if Shlink had answered; the connection has no key, so nothing is polled
   store.insert('links_shlink', { url: 'https://s.example.org' });
@@ -190,6 +211,11 @@ function fillModules(store, files, dataDir, { solar, logistik, testwerk, meeting
     notes: 'Laptop mit der Arbeitsprobe mitnehmen.',
     prep: '## Firma\nMuster Solar plant und wartet Solaranlagen.\n\n## Wahrscheinliche Fragen\n- Welchen Ablauf hast du zuletzt verbessert? Rechnungslauf: von zwei Tagen auf zwei Stunden.\n- Wie nimmst du ein Team mit? Ticketsystem für 40 Personen.\n\n## Eigene Fragen\n- Welche Abläufe kosten heute die meiste Zeit?\n\n## Checkliste\n- Zeugnisse, Anfahrt, Arbeitsprobe' });
   store.insert('gespraeche_meetings', { task_id: meetings[1].id, application_id: meetings[1].application_id, mode: 'phone' });
+  // a past interview: "Wie lief es?" in the tab Termine
+  const before = createRecord(store, 'tasks', { application_id: meetings[1].application_id, title: 'Erstgespräch', kind: 'appointment', due_at: `${ago(4).slice(0, 10)}T14:00` });
+  store.insert('gespraeche_meetings', { task_id: before.id, application_id: meetings[1].application_id, mode: 'video', people: 'Jona Beispiel' });
+  // salary and start date for the cheat sheet
+  store.insert('settings', { key: 'radar.wishes', value: json({ salary_target: 54000, available_from: day(70), notice_period: '3 Monate' }) });
 
   // dav: an address without a password, so nothing is sent
   store.insert('dav_settings', { url: 'https://nas.example.org:5001/caldav/erika/' });

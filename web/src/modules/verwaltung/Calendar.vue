@@ -1,15 +1,20 @@
 <script setup>
-import { ref, computed, watch, nextTick } from 'vue';
+import { ref, computed, watch, onUnmounted } from 'vue';
 import { api } from '../../api.js';
-import { t, fmt, lang } from '../../i18n.js';
+import { t, lang } from '../../i18n.js';
+import { pane, openPane, closePane } from '../../pane.js';
 import ListState from '../../ListState.vue';
 import Segmented from '../../Segmented.vue';
-import Picker from '../../Picker.vue';
+import CheatSheet from '../gespraeche/CheatSheet.vue';
+import AppsHead from './AppsHead.vue';
+import CalendarEntry from './CalendarEntry.vue';
+import CalendarNew from './CalendarNew.vue';
 
 const PER_DAY = 3;
 const HOUR = 44; // px in the week view
-const KIND = { appointment: 'g-talk', task: 'g-work', followup: 'k-follow' };
-const label = (kind) => t(kind === 'followup' ? 'followUp' : kind);
+const props = defineProps({ gespraecheEnabled: Boolean });
+const KIND = { appointment: 'g-talk', task: 'g-done', followup: 'g-work', deadline: 'g-warn' }; // colour and word, never colour alone
+const label = (kind) => t(`bw_k_${kind}`);
 
 // all dates are local YYYY-MM-DD strings
 const iso = (d) => d.toLocaleDateString('sv');
@@ -51,11 +56,13 @@ function step(delta) {
 
 const items = ref(null);
 const error = ref('');
+const none = ref(false); // nothing at all in the calendar, in any month: the empty state instead of an empty grid
 async function load() {
   const [from, to] = range.value;
   try {
     const list = await api(`/verwaltung/calendar?from=${from}&to=${to}`);
     if (from !== range.value[0] || to !== range.value[1]) return;
+    none.value = !list.length && !(await api('/verwaltung/calendar?from=1900-01-01&to=2999-12-31')).length;
     error.value = '';
     items.value = list.map((x) => {
       const at = zoned(x.date) ? new Date(x.date) : null;
@@ -77,7 +84,7 @@ const byDay = computed(() => {
   return map;
 });
 const of = (day) => byDay.value[day] ?? [];
-const agenda = computed(() => (items.value ? days.value.filter((d) => d.startsWith(month.value) && of(d).length) : null));
+const agenda = computed(() => (items.value ? days.value.filter((d) => d.startsWith(month.value) && d >= today && of(d).length) : null));
 
 // week view: all-day entries on top, timed ones (one hour each) on the timeline, side by side when they overlap
 const minutes = (time) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
@@ -98,54 +105,38 @@ function timed(day) {
   return placed.map((p) => ({ ...p, style: { top: `${p.top}px`, left: `${(p.lane / ends.length) * 100}%`, width: `${100 / ends.length}%`, height: `${HOUR}px` } }));
 }
 
-// the one dialog: an entry, all entries of a day, or a new one
-const dialog = ref(null);
-const open = ref(null); // { entry } | { list: day } | { add: day }
-const busy = ref(false);
-const failure = ref('');
-const target = ref('');
-const form = ref({});
+const entryPanes = [CalendarEntry, CalendarNew];
+onUnmounted(() => { if (entryPanes.includes(pane.value?.component)) closePane(); });
 const applications = ref([]);
-async function show(what) {
-  open.value = what;
-  failure.value = '';
-  await nextTick();
-  if (!dialog.value.open) dialog.value.showModal();
-}
-const close = () => dialog.value.close();
-function card(entry) {
-  target.value = entry.day;
-  show({ entry });
-}
-async function add(day, time = '') {
-  form.value = { kind: time ? 'appointment' : 'task', title: '', day, time, application_id: '' };
-  show({ add: day });
-  if (applications.value.length) return;
-  try {
-    applications.value = (await api('/applications')).map((a) => ({ value: a.id, label: a.company_name ?? '?', sub: a.job_title ?? '' }));
-  } catch (e) { failure.value = e.text; }
+const busy = ref(false);
+/** The entry's panel: beside the calendar, which gets narrower (a sheet from below on a phone). */
+const card = (entry) => openPane(CalendarEntry, { title: entry.text, push: true, entry, kindLabel: label(entry.type), kindClass: KIND[entry.type], gespraecheEnabled: props.gespraecheEnabled, onMove: move, onDone: done });
+async function add(day = '', time = '') {
+  if (!applications.value.length) {
+    try {
+      applications.value = (await api('/applications')).filter((a) => !['accepted', 'rejected', 'discarded'].includes(a.status))
+        .map((a) => ({ id: a.id, name: a.company_name ?? '?', job: a.job_title ?? '' }));
+    } catch (e) { error.value = e.text; return; }
+  }
+  openPane(CalendarNew, { title: t('bw_newEvent'), push: true, day, time, applications: applications.value, onSaved: load });
 }
 async function write(path, method, body) {
-  if (busy.value) return;
+  if (busy.value) return false;
   busy.value = true;
-  failure.value = error.value = '';
+  error.value = '';
   try {
     await api(path, { method, body });
-    if (dialog.value.open) close();
     await load();
+    return true;
   } catch (e) {
-    if (dialog.value.open) failure.value = e.text;
-    else error.value = e.text;
+    error.value = e.text;
+    return false;
   } finally { busy.value = false; }
 }
-const create = () => write('/tasks', 'POST', {
-  title: form.value.title.trim(), kind: form.value.kind, due_at: form.value.time ? `${form.value.day}T${form.value.time}` : form.value.day,
-  ...(form.value.application_id && { application_id: form.value.application_id }),
-});
 const done = (x) => write(`/tasks/${x.id}`, 'PATCH', { done: true });
 /** Another day, same time of day. */
 function move(x, day) {
-  if (!day || day === x.day) return;
+  if (!day || day === x.day) return false;
   if (x.type === 'followup') return write(`/applications/${x.id}`, 'PATCH', { follow_up_at: day });
   const due = zoned(x.date) ? `${day}T${x.time}` : day + x.date.slice(10); // local time, as create() stores it
   return write(`/tasks/${x.id}`, 'PATCH', { due_at: due });
@@ -161,11 +152,14 @@ function drop(day) {
 }
 
 const classes = (x) => ['cal-item', KIND[x.type], { done: x.done }];
+const cheat = (x) => openPane(CheatSheet, { title: t('cheatSheet'), taskId: x.id });
 const spoken = (x) => `${label(x.type)}: ${x.time} ${x.text}${x.done ? ` (${t('done')})` : ''}`;
+const hasCheat = (x) => props.gespraecheEnabled && x.type === 'appointment';
 function jump(day) {
   if (!of(day).length) return add(day);
   document.getElementById(`day-${day}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
+const showDay = (day) => { anchor.value = day; view.value = phone ? 'agenda' : 'week'; }; // "+3 more": that day, with room
 function atTime(event, day) {
   const hour = hours.value[0] + Math.floor(event.offsetY / HOUR);
   add(day, `${String(hour).padStart(2, '0')}:00`);
@@ -173,97 +167,70 @@ function atTime(event, day) {
 </script>
 
 <template>
-  <h1>{{ t('calendar') }}</h1>
-  <div class="cal-bar">
-    <button type="button" :aria-label="t('calPrev')" @click="step(-1)">‹</button>
-    <button type="button" @click="anchor = today">{{ t('today') }}</button>
-    <button type="button" :aria-label="t('calNext')" @click="step(1)">›</button>
-    <b aria-live="polite">{{ title }}</b>
-    <Segmented v-model="view" :label="t('calView')" :options="views" bare />
-    <button type="button" class="p" @click="add(view === 'month' && month !== today.slice(0, 7) ? `${month}-01` : anchor)">+ {{ t('calNew') }}</button>
+  <AppsHead page="calendar"><button type="button" class="p" @click="add()">{{ t('bw_newEvent') }}</button></AppsHead>
+  <div v-if="error && !items" class="card errc" role="alert">
+    <h2>{{ t('bw_calErrTitle') }}</h2><p class="mut">{{ t('bw_calErrText') }}</p>
+    <button type="button" @click="load">{{ t('bw_retry') }}</button>
   </div>
-  <p class="cal-legend"><span v-for="(cls, kind) in KIND" :key="kind" :class="cls"><i class="dot"></i>{{ label(kind) }}</span></p>
-  <p v-if="error" role="alert">{{ error }}</p>
-  <p v-if="!items && !error" class="mut" role="status">{{ t('loading') }}</p>
-
-  <div v-if="view === 'month'" class="cal-month">
-    <span v-for="d in days.slice(0, 7)" :key="d" class="cal-head">{{ say(d, { weekday: 'short' }) }}</span>
-    <div v-for="d in days" :key="d" class="cal-day" :class="{ out: !d.startsWith(month), now: d === today }" @click.self="add(d)" @dragover.prevent @drop.prevent="drop(d)">
-      <button type="button" class="cal-num" :aria-label="`${long(d)}: ${t('calNew')}`" :aria-current="d === today ? 'date' : undefined" @click="add(d)">{{ Number(d.slice(8)) }}</button>
-      <button v-for="x in of(d).slice(0, PER_DAY)" :key="x.type + x.id" type="button" :class="classes(x)" draggable="true" :aria-label="spoken(x)" :title="x.text"
-        @click="card(x)" @dragstart="drag($event, x)">{{ x.time }} {{ x.text }}</button>
-      <button v-if="of(d).length > PER_DAY" type="button" class="cal-more" @click="show({ list: d })">+{{ of(d).length - PER_DAY }} {{ t('calMore') }}</button>
-    </div>
+  <div v-else-if="none" class="card nothing">
+    <h2>{{ t('bw_calEmptyTitle') }}</h2><p class="mut">{{ t('bw_calEmptyText') }}</p>
+    <button type="button" @click="add()">{{ t('bw_newEvent') }}</button>
   </div>
-
-  <div v-else-if="view === 'week'" class="scroll">
-    <div class="cal-week">
-      <span></span>
-      <button v-for="d in days" :key="d" type="button" class="cal-head" :class="{ now: d === today }" :aria-label="`${long(d)}: ${t('calNew')}`" @click="add(d)">{{ say(d, { weekday: 'short', day: 'numeric' }) }}</button>
-      <small class="mut">{{ t('calAllDay') }}</small>
-      <div v-for="d in days" :key="d" class="cal-allday" @click.self="add(d)" @dragover.prevent @drop.prevent="drop(d)">
-        <button v-for="x in of(d).filter((e) => !e.time)" :key="x.type + x.id" type="button" :class="classes(x)" draggable="true" :aria-label="spoken(x)" :title="x.text"
-          @click="card(x)" @dragstart="drag($event, x)">{{ x.text }}</button>
-      </div>
-      <div class="cal-hours" aria-hidden="true"><span v-for="h in hours" :key="h" :style="{ height: `${HOUR}px` }">{{ h }}:00</span></div>
-      <div v-for="d in days" :key="d" class="cal-col" :style="{ height: `${hours.length * HOUR}px`, backgroundSize: `100% ${HOUR}px` }"
-        @click.self="atTime($event, d)" @dragover.prevent @drop.prevent="drop(d)">
-        <button v-for="p in timed(d)" :key="p.x.type + p.x.id" type="button" :class="classes(p.x)" :style="p.style" draggable="true" :aria-label="spoken(p.x)" :title="p.x.text"
-          @click="card(p.x)" @dragstart="drag($event, p.x)">{{ p.x.time }} {{ p.x.text }}</button>
-      </div>
-    </div>
-  </div>
-
   <template v-else>
-    <div class="cal-strip">
-      <span v-for="d in days.slice(0, 7)" :key="d" class="cal-head">{{ say(d, { weekday: 'short' }).slice(0, 2) }}</span>
-      <button v-for="d in days" :key="d" type="button" :class="{ out: !d.startsWith(month), now: d === today, has: of(d).length }" :aria-label="long(d)" @click="jump(d)">{{ Number(d.slice(8)) }}</button>
+    <div class="cal-bar">
+      <button type="button" :aria-label="t('calPrev')" @click="step(-1)">‹</button>
+      <button type="button" @click="anchor = today">{{ t('today') }}</button>
+      <button type="button" :aria-label="t('calNext')" @click="step(1)">›</button>
+      <b aria-live="polite">{{ title }}</b>
+      <Segmented v-model="view" :label="t('calView')" :options="views" bare />
     </div>
-    <div class="card">
-      <ListState :list="agenda" :text="t('calEmpty')" :failed="!!error"><button type="button" @click="add(anchor)">+ {{ t('calNew') }}</button></ListState>
-      <section v-for="d in agenda" :id="`day-${d}`" :key="d" class="cal-agenda">
-        <h3 :class="{ now: d === today }">{{ long(d) }}</h3>
-        <button v-for="x in of(d)" :key="x.type + x.id" type="button" :class="classes(x)" :aria-label="spoken(x)" @click="card(x)">{{ x.time }} {{ x.text }}</button>
-      </section>
-    </div>
-  </template>
+    <p class="cal-legend" role="group" :aria-label="t('bw_legend')"><span v-for="(cls, kind) in KIND" :key="kind" :class="cls"><i class="dot"></i>{{ label(kind) }}</span></p>
+    <p v-if="error" class="errm" role="alert">{{ error }}</p>
+    <p v-if="!items && !error" class="mut" role="status">{{ t('loading') }}</p>
 
-  <dialog ref="dialog" class="card" :aria-label="t('calendar')" @close="open = null" @click.self="close">
-    <template v-if="open?.entry">
-      <p><span class="pill" :class="KIND[open.entry.type]">{{ label(open.entry.type) }}</span> <span v-if="open.entry.done" class="tag">{{ t('done') }}</span></p>
-      <h3>{{ open.entry.text }}</h3>
-      <p v-if="open.entry.company_name">{{ [open.entry.company_name, open.entry.job_title].filter(Boolean).join(' · ') }}</p>
-      <p class="mut">{{ fmt(open.entry.day) }} {{ open.entry.time }}</p>
-      <form class="inline" @submit.prevent="move(open.entry, target)">
-        <label>{{ t('calMoveTo') }} <input v-model="target" type="date" required /></label>
-        <button :disabled="busy || target === open.entry.day">{{ t('calMove') }}</button>
-      </form>
-    </template>
-    <template v-else-if="open?.list">
-      <h3>{{ long(open.list) }}</h3>
-      <div class="cal-agenda">
-        <button v-for="x in of(open.list)" :key="x.type + x.id" type="button" :class="classes(x)" :aria-label="spoken(x)" @click="card(x)">{{ x.time }} {{ x.text }}</button>
+    <div v-if="view === 'month'" class="cal-month">
+      <span v-for="d in days.slice(0, 7)" :key="d" class="cal-head">{{ say(d, { weekday: 'short' }) }}</span>
+      <div v-for="d in days" :key="d" class="cal-day" :class="{ out: !d.startsWith(month), now: d === today }" @click.self="add(d)" @dragover.prevent @drop.prevent="drop(d)">
+        <button type="button" class="cal-num" :aria-label="`${long(d)}: ${t('bw_newEvent')}`" :aria-current="d === today ? 'date' : undefined" @click="add(d)">{{ Number(d.slice(8)) }}</button>
+        <button v-for="x in of(d).slice(0, PER_DAY)" :key="x.type + x.id" type="button" :class="classes(x)" draggable="true" :aria-label="spoken(x)" :title="x.text"
+          @click="card(x)" @dragstart="drag($event, x)"><b>{{ label(x.type) }}</b> {{ x.time }} {{ x.text }}</button>
+        <button v-if="of(d).length > PER_DAY" type="button" class="cal-more" @click="showDay(d)">+{{ of(d).length - PER_DAY }} {{ t('calMore') }}</button>
       </div>
-    </template>
-    <form v-else-if="open?.add" id="cal-new" @submit.prevent="create">
-      <h3>{{ t('calNew') }}</h3>
-      <Segmented v-model="form.kind" :label="t('kind')" :options="['task', 'appointment'].map((value) => ({ value, label: t(value) }))" />
-      <label>{{ t('title') }} <input v-model="form.title" required maxlength="500" autofocus /></label>
-      <div class="inline">
-        <label>{{ t('date') }} <input v-model="form.day" type="date" required /></label>
-        <label>{{ t('calTime') }} <input v-model="form.time" type="time" /></label>
-      </div>
-      <Picker v-model="form.application_id" :label="t('calApplication')" :options="[{ value: '', label: t('calNone') }, ...applications]" />
-    </form>
-    <p v-if="failure" role="alert">{{ failure }}</p>
-    <div class="inline">
-      <button v-if="open?.add" class="p" form="cal-new" :disabled="busy">{{ t('add') }}</button>
-      <template v-if="open?.entry">
-        <button v-if="open.entry.type === 'task' && !open.entry.done" type="button" class="p" :disabled="busy" @click="done(open.entry)">{{ t('calDone') }}</button>
-        <a v-if="open.entry.application_id" class="btn" :href="`#/application/${open.entry.application_id}`">{{ t('calToApplication') }}</a>
-      </template>
-      <button v-else-if="open?.list" type="button" @click="add(open.list)">+ {{ t('calNew') }}</button>
-      <button type="button" @click="close">{{ t('cancel') }}</button>
     </div>
-  </dialog>
+
+    <div v-else-if="view === 'week'" class="scroll">
+      <div class="cal-week">
+        <span></span>
+        <button v-for="d in days" :key="d" type="button" class="cal-head" :class="{ now: d === today }" :aria-label="`${long(d)}: ${t('bw_newEvent')}`" @click="add(d)">{{ say(d, { weekday: 'short', day: 'numeric' }) }}</button>
+        <small class="mut">{{ t('calAllDay') }}</small>
+        <div v-for="d in days" :key="d" class="cal-allday" @click.self="add(d)" @dragover.prevent @drop.prevent="drop(d)">
+          <button v-for="x in of(d).filter((e) => !e.time)" :key="x.type + x.id" type="button" :class="classes(x)" draggable="true" :aria-label="spoken(x)" :title="x.text"
+            @click="card(x)" @dragstart="drag($event, x)"><b>{{ label(x.type) }}</b> {{ x.text }}</button>
+        </div>
+        <div class="cal-hours" aria-hidden="true"><span v-for="h in hours" :key="h" :style="{ height: `${HOUR}px` }">{{ h }}:00</span></div>
+        <div v-for="d in days" :key="d" class="cal-col" :style="{ height: `${hours.length * HOUR}px`, backgroundSize: `100% ${HOUR}px` }"
+          @click.self="atTime($event, d)" @dragover.prevent @drop.prevent="drop(d)">
+          <button v-for="p in timed(d)" :key="p.x.type + p.x.id" type="button" :class="classes(p.x)" :style="p.style" draggable="true" :aria-label="spoken(p.x)" :title="p.x.text"
+            @click="card(p.x)" @dragstart="drag($event, p.x)"><b>{{ label(p.x.type) }}</b> {{ p.x.time }} {{ p.x.text }}</button>
+        </div>
+      </div>
+    </div>
+
+    <template v-else>
+      <div class="cal-strip">
+        <span v-for="d in days.slice(0, 7)" :key="d" class="cal-head">{{ say(d, { weekday: 'short' }).slice(0, 2) }}</span>
+        <button v-for="d in days" :key="d" type="button" :class="{ out: !d.startsWith(month), now: d === today, has: of(d).length }" :aria-label="long(d)" @click="jump(d)">{{ Number(d.slice(8)) }}</button>
+      </div>
+      <div class="card">
+        <ListState :list="agenda" :text="t('bw_nothingSoon')" :failed="!!error" />
+        <section v-for="d in agenda" :id="`day-${d}`" :key="d" class="cal-agenda">
+          <h3 :class="{ now: d === today }">{{ long(d) }}<template v-if="d === today"> · {{ t('bw_inToday') }}</template></h3>
+          <div v-for="x in of(d)" :key="x.type + x.id" class="cal-row">
+            <button type="button" :class="classes(x)" :aria-label="spoken(x)" @click="card(x)"><b>{{ label(x.type) }}</b> {{ x.time }} {{ x.text }}</button>
+            <button v-if="hasCheat(x)" type="button" @click="cheat(x)">{{ t('cheatSheet') }}</button>
+          </div>
+        </section>
+      </div>
+    </template>
+  </template>
 </template>

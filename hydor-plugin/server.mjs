@@ -52,7 +52,7 @@ const ENTITIES = {
     required: { company_id: id },
     fields: {
       job_id: id.nullable().optional(),
-      status: z.enum(STATUSES).optional().describe('Pipeline status. "sent" only records that a human already sent it.'),
+      status: z.enum(STATUSES).optional().describe('Pipeline status. "sent" is set only by the person in the app.'),
       follow_up_at: date.describe('Wiedervorlage: the day to follow up, YYYY-MM-DD (null clears it)'),
       source: text, applied_at: date.describe('The day a human sent it, YYYY-MM-DD'), notes: text,
     },

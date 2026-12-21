@@ -11,7 +11,7 @@ export const id = 'gespraeche';
 export function migrate(db) {
   // one link per appointment (the task id is the key); only the token's hash is kept
   db.exec('CREATE TABLE IF NOT EXISTS gespraeche_shares (task_id TEXT PRIMARY KEY, token_hash TEXT NOT NULL, expires_at INTEGER NOT NULL)');
-  createTable(db, 'gespraeche_meetings', ['task_id', 'application_id', 'mode', 'place', 'people', 'prep', 'prep_at', 'notes']);
+  createTable(db, 'gespraeche_meetings', ['task_id', 'application_id', 'mode', 'place', 'people', 'prep', 'prep_at', 'notes', 'result']); // result: what came of the interview ("Wie lief es?"); set = the result is recorded
 }
 
 const TOPICS = ['profile', 'culture', 'benefits', 'contacts', 'press', 'salary'];
@@ -38,7 +38,7 @@ export function routes(app, ctx) {
   // Every appointment with its extra fields, company and job; `where` is a fixed string from below.
   const meetings = (where, ...args) => db.prepare(`
     SELECT t.id AS task_id, t.title, t.due_at, t.done, t.application_id,
-      c.name AS company_name, j.title AS job_title, m.mode, m.place, m.people, m.notes, m.prep, m.prep_at
+      c.name AS company_name, j.title AS job_title, m.mode, m.place, m.people, m.notes, m.result, m.prep, m.prep_at
     FROM tasks t
     LEFT JOIN applications a ON a.id = t.application_id AND a.deleted_at IS NULL
     LEFT JOIN companies c ON c.id = a.company_id
@@ -77,7 +77,7 @@ export function routes(app, ctx) {
       tags, summary: 'How, where, who, notes and preparation of one appointment',
       body: {
         type: 'object', additionalProperties: false,
-        properties: { mode: { enum: [...Object.keys(MODES), null] }, place: text(2000), people: text(2000), notes: text(20000), prep: text(100000) },
+        properties: { mode: { enum: [...Object.keys(MODES), null] }, place: text(2000), people: text(2000), notes: text(20000), result: text(20000), prep: text(100000) },
       },
     },
   }, (request) => save(request.params.task_id, request.body));
@@ -121,10 +121,13 @@ export function routes(app, ctx) {
       ? TOPICS.flatMap((topic) => db.prepare(`SELECT topic, text, source_url FROM recherche_facts
           WHERE company_id = ? AND topic = ? AND status = 'accepted' AND deleted_at IS NULL ORDER BY created_at LIMIT 3`).all(company, topic))
       : [];
+    // salary and start date for "Gehalt und frei ab" (setting of module radar); nothing else of the wishes
+    const { salary_target, available_from, notice_period } = JSON.parse(store.list('settings', { key: 'radar.wishes' })[0]?.value ?? '{}');
     return {
       meeting: { due_at: m.due_at, mode: m.mode, people: m.people, place: m.place },
       job: { title: m.job_title, company: m.company_name },
       prep: m.prep, facts, notes: m.notes,
+      wishes: { salary_target, available_from, notice_period },
     };
   }
   app.get('/meetings/:task_id/cheatsheet', { schema: { tags, summary: 'Everything for the conversation on one sheet (no AI call)' } },

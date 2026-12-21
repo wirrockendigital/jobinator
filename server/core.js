@@ -26,11 +26,15 @@ export function coreRoutes(app, { db, store, modules }) {
         .all(...keys.map((k) => request.query[k]));
     });
     app.get(`${url}/:id`, { schema: { tags } }, (request) => read(request.params.id));
+    // Only a person marks an application as sent (rule of the owner): an API key gets 403.
+    const agentSent = (request) => table === 'applications' && request.body?.status === 'sent' && request.auth !== 'session';
     app.post(url, { schema: { tags, body: object(fields, required) } }, (request, reply) => {
+      if (agentSent(request)) return reply.code(403).send({ error: 'human_only' });
       reply.code(201);
       return read(createRecord(store, table, request.body).id);
     });
-    app.patch(`${url}/:id`, { schema: { tags, body: object(fields) } }, (request) => {
+    app.patch(`${url}/:id`, { schema: { tags, body: object(fields) } }, (request, reply) => {
+      if (agentSent(request)) return reply.code(403).send({ error: 'human_only' });
       updateRecord(store, table, request.params.id, request.body);
       return read(request.params.id);
     });
