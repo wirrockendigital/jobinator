@@ -33,7 +33,7 @@ async function addRow(key) {
   document.querySelector(`[data-list="${key}"] li:last-child input`)?.focus();
 }
 const dropRow = (key, i) => { d.value[key].splice(i, 1); typed(); };
-const cv = computed({ get: () => p.value.visibility.usp === 'cv', set: (on) => { p.value.visibility.usp = on ? 'cv' : 'ai'; saveArea('usp', '', 0); } });
+const visibility = computed({ get: () => p.value.visibility.usp, set: (value) => { p.value.visibility.usp = value; saveArea('usp', '', 0); } });
 </script>
 
 <template>
@@ -45,7 +45,9 @@ const cv = computed({ get: () => p.value.visibility.usp === 'cv', set: (on) => {
       <Field v-if="editing.kern" v-slot="x" :label="t('sv_kern')"><textarea :id="x.id" v-model="p.usp" rows="3" @input="typed" /></Field>
       <p v-else-if="p.usp" class="kern">{{ p.usp }}</p>
       <p v-else class="mut">{{ t('sv_none') }}</p>
-      <label class="swrow"><input v-model="cv" type="checkbox" role="switch" /><span><b>{{ t('sv_kernCv') }}</b><span class="mut">{{ t('sv_kernCvD') }}</span></span></label>
+      <Field v-slot="x" :label="t('sv_uspVisibility')"><select :id="x.id" v-model="visibility">
+        <option value="cv">{{ t('sv_uspVisible') }}</option><option value="ai">{{ t('sv_uspAi') }}</option><option value="private">{{ t('sv_uspPrivate') }}</option>
+      </select></Field>
     </section>
 
     <section v-for="[key, title, add, sub] in LISTS" :key="key" class="sec">

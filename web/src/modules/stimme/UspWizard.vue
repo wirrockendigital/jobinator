@@ -1,27 +1,30 @@
 <script setup>
 // The guided way to "Was dich ausmacht": five steps. Answers are kept on this device ("Später weitermachen"); the AI only proposes (nothing is saved
 // before "Kernsatz übernehmen"). Without an AI the answers stay and the person writes the core statement.
-import { computed, onMounted, reactive, ref, watch } from 'vue';
+import { computed, onMounted, reactive, ref } from 'vue';
 import { api } from '../../api.js';
 import { t } from '../../i18n.js';
 import { openPane } from '../../pane.js';
 import { edit, me } from './me.js';
-import { keep, sv } from './voice.js';
+import { guideDraft, keep, sv } from './voice.js';
 import ImportDoc from './ImportDoc.vue';
 import PickList from './PickList.vue';
 import Wizard from './Wizard.vue';
 
-const KEY = 'jb.uspGuide';
 const d = edit.profile.usp_doc;
-const saved = JSON.parse(localStorage.getItem(KEY) ?? 'null');
 // the answers: ticked texts, the text of step 2, the example (project id and keywords), what to bring today; the step is kept too
-const ans = reactive(saved ?? { step: 1, perspectives: [...d.perspectives], principles: [...d.principles], questions_text: d.questions.join('\n'), project: '', keywords: '', today: d.today });
-watch(ans, () => localStorage.setItem(KEY, JSON.stringify(ans)), { deep: true });
+const { draft: ans, clear } = guideDraft('jb.uspGuide', { step: 1, perspectives: [...d.perspectives], principles: [...d.principles], questions_text: d.questions.join('\n'), project: '', keywords: '', today: d.today,
+  core: { cores: null, summary: '', short: '', questions: [], pick: 0, own: false, text: '', key: '' } });
 
 const busy = ref(false);
 const error = ref('');
 const prop = reactive({ perspectives: null, principles: null, perspectivesError: '', principlesError: '' }); // null: not asked or waiting
-const core = reactive({ cores: null, summary: '', short: '', questions: [], error: '', busy: false, pick: 0, own: false, text: '' });
+const core = ans.core;
+const coreBusy = ref(false);
+const coreError = ref('');
+const projects = computed(() => me.projects.filter((x) => !x.hidden && !me.stations.some((s) => s.id === x.station_id && s.hidden)));
+const answers = () => ({ perspectives: ans.perspectives, principles: ans.principles, questions_text: ans.questions_text,
+  project_id: projects.value.some((x) => x.id === ans.project) ? ans.project : '', example: ans.keywords.trim(), today: ans.today });
 
 const ask = async (key, path, done) => {
   prop[`${key}Error`] = '';
@@ -32,24 +35,26 @@ const askPerspectives = () => ask('perspectives', 'perspectives', (r) => r.persp
 const askPrinciples = () => ask('principles', 'principles', (r) => r.principles.map((text) => ({ text })));
 
 async function askCore() {
-  Object.assign(core, { cores: null, error: '', busy: true, pick: 0 });
+  Object.assign(core, { cores: null, pick: 0, key: JSON.stringify(answers()) });
+  coreError.value = '';
+  coreBusy.value = true;
   try {
-    const r = await api('/stimme/assist/core', { method: 'POST', body: { answers: { perspectives: ans.perspectives, principles: ans.principles, questions_text: ans.questions_text, example: example(), today: ans.today } } });
+    const r = await api('/stimme/assist/core', { method: 'POST', body: { answers: answers() } });
     Object.assign(core, { cores: r.cores, summary: r.summary, short: r.short, questions: r.questions, own: false });
   } catch (e) {
-    core.error = e.text;
+    coreError.value = e.text;
+  } finally {
+    coreBusy.value = false;
   }
-  core.busy = false;
 }
-const example = () => [me.projects.find((x) => x.id === ans.project)?.title, ans.keywords.trim()].filter(Boolean).join(': ');
 
 // each step asks what it needs once, when it is reached
 function enter() {
   if (ans.step === 1 && !prop.perspectives) askPerspectives();
   if (ans.step === 2 && !prop.principles) askPrinciples();
-  if (ans.step === 5) askCore();
+  if (ans.step === 5 && (!core.own && (!core.cores || core.key !== JSON.stringify(answers())))) askCore();
 }
-onMounted(enter);
+onMounted(() => { sv.force.usp = true; enter(); });
 const go = (n) => { error.value = ''; ans.step = n; enter(); };
 
 const chosen = computed(() => (core.own ? core.text : core.cores?.[core.pick]?.text ?? '').trim());
@@ -60,9 +65,10 @@ async function take() {
   const lines = ans.questions_text.split('\n').map((x) => x.trim()).filter(Boolean);
   try {
     // a core from the AI brings summary, short form and questions; written by hand, what is there stays and the typed questions count
-    await keep('usp', { usp: chosen.value, usp_doc: { perspectives: ans.perspectives, principles: ans.principles, questions: core.cores ? core.questions : lines, today: ans.today.trim(),
-      summary: core.cores ? core.summary : d.summary, short: core.cores ? core.short : d.short } }, [t('sv_ch_core'), t('sv_ch_answers')]);
-    localStorage.removeItem(KEY);
+    const generated = core.cores && !core.own;
+    await keep('usp', { usp: chosen.value, usp_doc: { perspectives: ans.perspectives, principles: ans.principles, questions: generated ? core.questions : lines, today: ans.today.trim(),
+      summary: generated ? core.summary : d.summary, short: generated ? core.short : d.short } }, [t('sv_ch_core'), t('sv_ch_answers')]);
+    clear();
     sv.force.usp = false;
   } catch (e) {
     error.value = `${t('sv_w5Fail')}: ${e.text}`;
@@ -89,8 +95,8 @@ const kind = t('me_sec_ausmacht');
   </Wizard>
 
   <Wizard v-else-if="ans.step === 3" :kind="kind" :step="3" :of="5" :title="t('sv_w3H')" :why="t('sv_w3P')" @back="go(2)" @next="go(4)">
-    <div v-if="me.projects.length" class="field"><label for="sv-p">{{ t('sv_w3Project') }}</label>
-      <select id="sv-p" v-model="ans.project"><option value="">{{ t('sv_w3None') }}</option><option v-for="x in me.projects" :key="x.id" :value="x.id">{{ x.title }}</option></select></div>
+    <div v-if="projects.length" class="field"><label for="sv-p">{{ t('sv_w3Project') }}</label>
+      <select id="sv-p" v-model="ans.project"><option value="">{{ t('sv_w3None') }}</option><option v-for="x in projects" :key="x.id" :value="x.id">{{ x.title }}</option></select></div>
     <div class="field"><label for="sv-k">{{ t('sv_w3Keys') }}</label><textarea id="sv-k" v-model="ans.keywords" rows="4" /></div>
   </Wizard>
 
@@ -98,11 +104,11 @@ const kind = t('me_sec_ausmacht');
     <div class="field"><label for="sv-t">{{ t('sv_today') }}</label><textarea id="sv-t" v-model="ans.today" rows="5" /></div>
   </Wizard>
 
-  <Wizard v-else :kind="kind" :step="5" :of="5" :title="t('sv_w5H')" :why="core.error ? '' : t('sv_w5P')" :next="t('sv_w5Take')" :busy="busy || core.busy" :error="error" @back="go(4)" @next="take">
-    <p v-if="core.busy" class="mut" role="status">{{ t('sv_waiting') }}</p>
-    <div v-else-if="core.error && !core.own" class="errbox" role="alert">
+  <Wizard v-else :kind="kind" :step="5" :of="5" :title="t('sv_w5H')" :why="coreError ? '' : t('sv_w5P')" :next="t('sv_w5Take')" :busy="busy || coreBusy" :error="error" @back="go(4)" @next="take">
+    <p v-if="coreBusy" class="mut" role="status">{{ t('sv_waiting') }}</p>
+    <div v-else-if="coreError && !core.own" class="errbox" role="alert">
       <b>{{ t('sv_w5FailH') }}</b>
-      <p>{{ core.error }} {{ t('sv_w5FailP') }}</p>
+      <p>{{ coreError }} {{ t('sv_w5FailP') }}</p>
       <div class="acts"><button type="button" @click="askCore">{{ t('sv_retry') }}</button><button type="button" class="link" @click="core.own = true">{{ t('sv_w5SelfOnly') }}</button></div>
     </div>
     <template v-else-if="core.cores && !core.own">
@@ -112,6 +118,6 @@ const kind = t('me_sec_ausmacht');
       </label>
       <p class="mut sm"><button type="button" class="link" @click="askCore">{{ t('sv_w5Own') }}</button> · <button type="button" class="link" @click="core.own = true">{{ t('sv_w5Self') }}</button></p>
     </template>
-    <div v-if="core.own" class="field"><label for="sv-own">{{ t('sv_ownText') }}</label><textarea id="sv-own" v-model="core.text" rows="3" /><button v-if="!core.error" type="button" class="link" @click="core.own = false">{{ t('sv_back') }}</button></div>
+    <div v-if="core.own" class="field"><label for="sv-own">{{ t('sv_ownText') }}</label><textarea id="sv-own" v-model="core.text" rows="3" /><button v-if="core.cores" type="button" class="link" @click="core.own = false">{{ t('sv_back') }}</button></div>
   </Wizard>
 </template>

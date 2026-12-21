@@ -74,27 +74,52 @@ export function takeOver(store) {
     const row = store.list('stimme_profile')[0];
     if (!row) return;
     const patch = {};
-    if (row.voice == null && (row.style || row.taboo)) {
-      patch.voice = JSON.stringify({ ...VOICE, tone_line: row.style ?? '', never: (row.taboo ?? '').split(/[,\n]/).map((s) => s.trim()).filter(Boolean) });
+    const { visibility } = getProfile(store);
+    const style = visibility.style === 'private' ? '' : row.style;
+    const taboo = visibility.taboo === 'private' ? '' : row.taboo;
+    if (row.voice == null && (style || taboo)) {
+      patch.voice = JSON.stringify({ ...VOICE, tone_line: style ?? '', never: (taboo ?? '').split(/[,\n]/).map((s) => s.trim()).filter(Boolean) });
     }
     const station = stations(store).find((s) => !s.hidden);
-    if (row.cv_facts?.trim() && station && getProfile(store).visibility.cv_facts !== 'private') {
+    if (row.cv_facts?.trim() && station && visibility.cv_facts === 'cv') {
       const facts = `Aus „Lebenslauf in Stichpunkten“: ${row.cv_facts.trim()}`;
       store.update('stimme_stations', station.id, { description: [station.description?.trim(), facts].filter(Boolean).join('\n\n') });
       patch.cv_facts = '';
     }
     const roles = JSON.parse(row.roles ?? '[]');
-    if (roles.length) {
-      const names = new Set(store.list('radar_profiles').map((p) => p.name));
+    if (roles.length && visibility.roles !== 'private') {
+      const profiles = store.list('radar_profiles');
       // as radar's POST /profiles, but inactive: a role was a way to write, not a search
       for (const r of roles) {
-        if (!names.has(r.name.trim())) store.insert('radar_profiles', { name: r.name.trim(), message: r.focus, active: false, remote: 'any' });
-        names.add(r.name.trim());
+        const base = r.name.trim();
+        if (profiles.some((p) => p.name === base && (p.message ?? '') === (r.focus ?? ''))) continue;
+        let name = base;
+        for (let i = 2; profiles.some((p) => p.name === name); i++) name = `${base.slice(0, 170)} (${i})`;
+        profiles.push(store.insert('radar_profiles', { name, message: r.focus, active: false, remote: 'any' }));
       }
       patch.roles = '[]';
     }
     if (Object.keys(patch).length) store.update('stimme_profile', row.id, patch);
   });
+}
+
+/** Also remove known values copied into a free-text field, even when they have no label there. */
+export function profileRedactor(store) {
+  const p = getProfile(store);
+  const privateUsp = p.visibility.usp === 'private' ? [p.usp, ...Object.values(p.usp_doc).flat()] : [];
+  const dates = [p.birth_date, ...p.children.map((c) => c.birth_date), p.married_since].filter(Boolean).flatMap((date) => {
+    const [year, month, day] = date.split('-');
+    return day ? [date, `${day}.${month}.${year}`, `${Number(day)}.${Number(month)}.${year}`, `${day}/${month}/${year}`, `${month}/${day}/${year}`] : [date];
+  });
+  const values = [p.street, p.email, p.phone, p.mobile, p.birth_place, ...dates, ...privateUsp]
+    .map((x) => x?.trim()).filter((x) => x?.length >= 4).sort((a, b) => b.length - a.length);
+  const escaped = values.map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+'));
+  const known = escaped.length ? new RegExp(`(?<![\\p{L}\\p{N}])(?:${escaped.join('|')})(?![\\p{L}\\p{N}])`, 'giu') : null;
+  const postal = /^\d{4,5}$/u.test(p.postal_code) ? new RegExp(`\\b${p.postal_code}\\b`, 'g') : null;
+  return (text) => {
+    const masked = redact(known ? String(text).replace(known, '[entfernt]') : text);
+    return postal ? masked.replace(postal, '[entfernt]') : masked;
+  };
 }
 
 /** Until schema 7 street and ZIP were one text ("Weg 3\n12345" or "c/o X, Weg 3, 12345 Ort"): split it while the new fields were never saved. */
@@ -130,7 +155,8 @@ export function profileForAi(store) {
   const jobs = stations(store).filter(shown);
   // a project of a hidden station is hidden with it (it would otherwise turn up as a project without a station)
   const projects = store.list('stimme_projects').filter((x) => visibleEntry(store, x.id));
-  if (!p.name && !p.headline && !p.cv_facts && !p.usp && !hasUspDoc && !proofs.length && !jobs.length) return '';
+  if (!p.name && !p.headline && !p.cv_facts && !p.usp && !hasUspDoc && !proofs.length && !jobs.length && !projects.length) return '';
+  const safe = profileRedactor(store);
   const lines = (title, value) => (value ? [`## ${title}`, value, ''] : []);
   const bullets = (title, list) => (list.length ? [title, ...list.map((x) => `- ${x}`)] : []);
   const stand = [p.usp && `Core statement: ${p.usp}`, ...bullets('Perspectives (rare in combination):', u.perspectives), ...bullets('Principles:', u.principles),
@@ -145,25 +171,26 @@ export function profileForAi(store) {
     v.closing && `Closing sentence of a cover letter (added after the main text automatically; never write it yourself): "${v.closing}"`,
     p.salutation && `Salutation without a name: ${p.salutation}`, v.salutation_named && `Salutation with a name (pattern): ${v.salutation_named}`,
     p.signoff && `Sign-off: ${p.signoff}`].filter(Boolean).join('\n');
-  const project = (x) => `  - Project: ${[x.title, x.role, x.team_size && `team of ${x.team_size}`, x.tech && `tech: ${x.tech}`, x.result && `result: ${x.result}`, x.description].filter(Boolean).join('; ')}`;
-  const station = (s) => [`- ${s.start} to ${s.end || 'today'} (${s.kind}): ${[s.role, s.company, s.place].filter(Boolean).join(', ')}`,
-    ...[['Description', s.description], ['Tasks', s.tasks], ['Achievements', s.achievements], ['Skills', s.skills]].filter(([, v]) => v).map(([k, v]) => `  ${k}: ${v}`),
+  const project = (x) => `  - Project: ${safe([x.title, x.role, x.team_size && `team of ${x.team_size}`, x.tech && `tech: ${x.tech}`, x.result && `result: ${x.result}`, x.description].filter(Boolean).join('; '))}`;
+  // A location supplied specifically as a workplace is a career fact, even if it is also the place of birth.
+  const station = (s) => [`- ${s.start} to ${s.end || 'today'} (${s.kind}): ${[s.role && safe(s.role), s.company && safe(s.company), s.place && (s.place === all.birth_place ? redact(s.place) : safe(s.place))].filter(Boolean).join(', ')}`,
+    ...[['Description', s.description], ['Tasks', s.tasks], ['Achievements', s.achievements], ['Skills', s.skills]].filter(([, v]) => v).map(([k, v]) => `  ${k}: ${safe(v)}`),
     ...projects.filter((x) => x.station_id === s.id).map(project)].join('\n');
   // only the status and the number: no names, years or dates
   const family = [p.marital_status && `Marital status: ${p.marital_status}`, p.children.length && `Children: ${p.children.length}`].filter(Boolean).join('\n');
-  return redact([
+  return [
     'Only claim about the person what is stated in this profile or the evidence below. Never invent facts.',
     '',
-    ...lines('Name', p.name),
-    ...lines('Headline', p.headline),
+    ...lines('Name', safe(p.name)),
+    ...lines('Headline', safe(p.headline)),
     ...lines('Career stations', jobs.map(station).join('\n')),
     ...lines('Projects without a station', projects.filter((x) => !jobs.some((s) => s.id === x.station_id)).map(project).join('\n')),
     ...lines('Family', family),
-    ...lines('Further CV facts', p.cv_facts),
-    ...lines('What makes this person stand out', stand),
-    ...lines('Evidence', proofs.map((e) => `- ${e.statement} (source: ${e.source || 'none given'})`).join('\n')),
-    ...lines('Writing voice (binding rules)', voice),
-  ].join('\n').trim());
+    ...lines('Further CV facts', safe(p.cv_facts)),
+    ...lines('What makes this person stand out', safe(stand)),
+    ...lines('Evidence', proofs.map((e) => `- ${safe(e.statement)} (source: ${safe(e.source || 'none given')})`).join('\n')),
+    ...lines('Writing voice (binding rules)', safe(voice)),
+  ].join('\n').trim();
 }
 const TONE = { sachlich: 'factual', ausgewogen: 'balanced', persoenlich: 'personal' };
 const LENGTH = { knapp: 'short', mittel: 'medium', ausfuehrlich: 'detailed' };
@@ -328,6 +355,8 @@ export function routes(app, ctx) {
   const object = (properties, required = []) => ({ type: 'object', additionalProperties: false, properties, ...(required.length && { required }) });
   const str = (maxLength = 20000) => ({ type: 'string', maxLength });
   const texts = (maxItems, maxLength = 500) => ({ type: 'array', maxItems, items: { type: 'string', minLength: 1, maxLength } });
+  const kind = { type: 'string', enum: ['usp', 'voice'] };
+  const version = object({ kind, changes: texts(50, 1000) }, ['kind', 'changes']);
   if (ctx.primary()) takeOver(store); // a paired device gets the result from its hub
 
   app.get('/profile', { schema }, () => getProfile(store));
@@ -336,6 +365,7 @@ export function routes(app, ctx) {
     schema: {
       tags,
       body: object({
+        version,
         ...Object.fromEntries(PROFILE.map((f) => [f, str()])),
         birth_date: { type: 'string', anyOf: [{ const: '' }, { format: 'date' }] },
         married_since: { type: 'string', anyOf: [{ const: '' }, { format: 'date' }] },
@@ -353,26 +383,27 @@ export function routes(app, ctx) {
         }),
       }),
     },
-  }, (request) => {
+  }, (request) => store.tx(() => {
     // the choices are stored in full, also those not sent, so a later change of a default never changes a saved profile
     // an old one-text address is written split, so a save that sends only some of its fields keeps the others
     // visibility, usp_doc and voice are merged like single fields: sending one part keeps the others
     const old = getProfile(store);
-    const body = { ...splitAddress(store.list('stimme_profile')[0]), ...request.body, visibility: { ...old.visibility, ...request.body.visibility } };
+    const { version, ...fields } = request.body;
+    const body = { ...splitAddress(store.list('stimme_profile')[0]), ...fields, visibility: { ...old.visibility, ...fields.visibility } };
     if (request.body.usp_doc) body.usp_doc = { ...old.usp_doc, ...request.body.usp_doc };
     if (request.body.voice) body.voice = { ...old.voice, ...request.body.voice, rules: { ...old.voice.rules, ...request.body.voice.rules } };
     writeProfile(store, Object.fromEntries(Object.entries(body).map(([f, v]) => [f, f in JSON_FIELDS ? JSON.stringify(v) : v])));
+    if (version) addVersion(store, version.kind, version.changes);
     return getProfile(store);
-  });
+  }));
 
   app.post('/check', { schema: { tags, summary: 'Check a text against the writing voice: never-phrases and, for a cover letter, the closing sentence',
     body: object({ text: str(100000), cover: { type: 'boolean' } }, ['text']) } }, (request) => checkText(store, request.body.text, request.body));
 
   // --- versions of "Was dich ausmacht" and "Schreibstimme"
-  const kind = { type: 'string', enum: ['usp', 'voice'] };
   app.get('/versions', { schema: { tags, querystring: object({ kind }) } }, (request) =>
     store.list('stimme_versions', request.query.kind ? { kind: request.query.kind } : {}).reverse().map(versionView));
-  app.post('/versions', { schema: { tags, summary: 'Keep the current state of usp or voice as a new version', body: object({ kind, changes: texts(50, 1000) }, ['kind', 'changes']) } },
+  app.post('/versions', { schema: { tags, summary: 'Keep the current state of usp or voice as a new version', body: version } },
     (request, reply) => reply.code(201).send(versionView(addVersion(store, request.body.kind, request.body.changes))));
 
   // --- own texts to learn the style from (never part of an application)
@@ -382,21 +413,21 @@ export function routes(app, ctx) {
     return textView(store.insert('stimme_texts', { title, source, text: text.trim(), words: text.trim().split(/\s+/).length }));
   };
   const title = { type: 'string', minLength: 1, maxLength: 300 };
-  app.get('/texts', { schema }, () => store.list('stimme_texts').map(textView));
-  app.post('/texts', { schema: { tags, body: object({ title, text: { type: 'string', minLength: 1, maxLength: 200000 } }, ['title', 'text']) } },
+  app.get('/texts', { ...human, schema }, () => store.list('stimme_texts').map(textView));
+  app.post('/texts', { ...human, schema: { tags, body: object({ title, text: { type: 'string', minLength: 1, maxLength: 200000 } }, ['title', 'text']) } },
     (request, reply) => reply.code(201).send(addText(request.body.title, 'pasted', request.body.text)));
-  app.post('/texts/file', { bodyLimit: 20 * 1024 * 1024, schema: { tags, summary: 'Add a PDF or DOCX (raw body): only its text is kept, not the file', querystring: object({ title }, ['title']) } },
+  app.post('/texts/file', { ...human, bodyLimit: 20 * 1024 * 1024, schema: { tags, summary: 'Add a PDF or DOCX (raw body): only its text is kept, not the file', querystring: object({ title }, ['title']) } },
     async (request, reply) => reply.code(201).send(addText(request.query.title, 'file', await fileText(request.body))));
-  assistRoutes(app, ctx, { getProfile, profileForAi, checkText, stations, evidence, visibleEntry, fileText, closingOf, object, str, tags, TONE, LENGTH, RULES });
-  app.delete('/texts/:id', { schema }, (request, reply) => {
+  assistRoutes(app, ctx, { getProfile, profileForAi, profileRedactor, checkText, stations, evidence, visibleEntry, fileText, closingOf, object, str, tags, TONE, LENGTH, RULES, human });
+  app.delete('/texts/:id', { ...human, schema }, (request, reply) => {
     if (!store.remove('stimme_texts', request.params.id)) throw httpError(404, 'not found');
     return reply.code(204).send();
   });
 
   // --- questions learned from edited drafts
-  app.get('/learn', { schema: { tags, querystring: object({ status: { type: 'string', enum: ['open', 'rule', 'here'] } }) } }, (request) =>
+  app.get('/learn', { ...human, schema: { tags, querystring: object({ status: { type: 'string', enum: ['open', 'rule', 'here'] } }) } }, (request) =>
     store.list('stimme_learn', request.query.status ? { status: request.query.status } : {}));
-  app.post('/learn/:id/resolve', { schema: { tags, summary: "'rule': take it into the voice (new version); 'here': only for that document",
+  app.post('/learn/:id/resolve', { ...human, schema: { tags, summary: "'rule': take it into the voice (new version); 'here': only for that document",
     body: object({ as: { type: 'string', enum: ['rule', 'here'] } }, ['as']) } }, (request) => store.tx(() => {
     const item = store.get('stimme_learn', request.params.id);
     if (!item) throw httpError(404, 'not found');
@@ -413,7 +444,7 @@ export function routes(app, ctx) {
     return store.update('stimme_learn', item.id, { status: request.body.as });
   }));
 
-  cvRoutes(app, ctx, { getProfile, tags, object, str });
+  cvRoutes(app, ctx, { getProfile, profileRedactor, visibleEntry, tags, object, str });
 
   app.get('/cert-note/pdf', { ...human, schema: { tags, summary: 'The explanation for missing certificates as PDF. Humans only.' } }, async (request, reply) => {
     if (!certNote(store).text.trim()) throw httpError(409, 'no text yet');

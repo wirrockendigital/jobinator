@@ -28,7 +28,7 @@ test('takeover of the old fields: style, taboo, cv_facts, roles; a second run ch
   assert.deepEqual([p.cv_facts, p.roles], ['', []]);
   assert.equal(store.get('stimme_stations', newest.id).description, 'Abläufe im Lager.\n\nAus „Lebenslauf in Stichpunkten“: - Staplerschein');
   const profiles = store.list('radar_profiles').map((x) => [x.name, x.message]);
-  assert.deepEqual(profiles, [['Prozesse', 'schon da'], ['Einkauf', 'Lieferanten bündeln']]);
+  assert.deepEqual(profiles, [['Prozesse', 'schon da'], ['Prozesse (2)', 'Abläufe'], ['Einkauf', 'Lieferanten bündeln']]);
 
   const count = () => store.list('stimme_profile').concat(store.list('stimme_stations'), store.list('radar_profiles')).map((r) => r.updated_at).join();
   const before = count();
@@ -125,9 +125,24 @@ test('own texts, versions and learned rules', async (t) => {
 test('takeover keeps private legacy facts private', async (t) => {
   const { dataDir } = await signedIn(t);
   const store = storeOf(t, dataDir);
-  store.insert('stimme_profile', { name: 'Erika Beispiel', cv_facts: 'Vertraulicher Lebenslauf', visibility: JSON.stringify({ cv_facts: 'private' }) });
+  store.insert('stimme_profile', { name: 'Erika Beispiel', cv_facts: 'Vertraulicher Lebenslauf', style: 'Geheimer Ton', taboo: 'Geheimes Wort',
+    roles: JSON.stringify([{ name: 'Geheime Rolle', focus: 'Geheimer Fokus' }]), visibility: JSON.stringify({ cv_facts: 'private', style: 'private', taboo: 'private', roles: 'private' }) });
   store.insert('stimme_stations', { kind: 'job', role: 'Sachbearbeitung' });
   takeOver(store);
   assert.equal(store.list('stimme_profile')[0].cv_facts, 'Vertraulicher Lebenslauf');
-  assert.doesNotMatch(profileForAi(store), /Vertraulicher Lebenslauf/);
+  assert.doesNotMatch(profileForAi(store), /Vertraulicher Lebenslauf|Geheimer Ton|Geheimes Wort/);
+  assert.deepEqual(store.list('radar_profiles'), []);
+});
+
+test('only sessions can submit own texts for analysis and resolve learned rules', async (t) => {
+  const { call, dataDir } = await signedIn(t);
+  const rule = addLearn(storeOf(t, dataDir), { kind: 'never', yes: 'Top Leistung' });
+  const { key } = (await call('POST', '/api/v1/keys', { name: 'Fiktiver Agent' })).body;
+  const headers = { authorization: `Bearer ${key}` };
+  assert.equal((await call('GET', `${API}/profile`, undefined, headers)).status, 200);
+  assert.equal((await call('POST', `${API}/texts`, { title: 'Brief', text: 'Beste Grüße.' }, headers)).status, 403);
+  assert.equal((await call('GET', `${API}/texts`, undefined, headers)).status, 403);
+  assert.equal((await call('POST', `${API}/assist/style`, undefined, headers)).status, 403);
+  assert.equal((await call('POST', `${API}/learn/${rule.id}/resolve`, { as: 'rule' }, headers)).status, 403);
+  assert.deepEqual((await call('GET', `${API}/profile`)).body.voice.never, []);
 });

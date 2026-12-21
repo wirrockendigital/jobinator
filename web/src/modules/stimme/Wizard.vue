@@ -20,7 +20,7 @@ defineEmits(['back', 'next']);
       <slot />
       <p v-if="error" class="errm" role="alert"><span aria-hidden="true">⚠</span> {{ error }}</p>
       <div class="wf">
-        <button v-if="step > 1" type="button" class="link" @click="$emit('back')">{{ t('sv_back') }}</button><span v-else />
+        <button v-if="step > 1" type="button" class="link" :disabled="busy" @click="$emit('back')">{{ t('sv_back') }}</button><span v-else />
         <span class="r"><slot name="extra" /><a class="link" href="#/me">{{ t('sv_later') }}</a><button type="button" class="p" :disabled="busy" @click="$emit('next')">{{ next || t('sv_next') }}</button></span>
       </div>
     </div>

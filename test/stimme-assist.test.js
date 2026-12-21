@@ -138,3 +138,18 @@ test('AI prompts redact contact and birth data in free profile fields and assist
   await call('POST', `${API}/core`, { answers: { today: 'Schreib an fiktiv@example.org' } });
   for (const { prompt } of ai.requests) assert.doesNotMatch(prompt, /fiktiv@example\.org|03\.04\.1990/);
 });
+
+test('redacts multiline structured answers, alternate contact formats and copied private profile text', async (t) => {
+  const ai = fakeAi({ 'core statements': { cores: [1, 2, 3].map((n) => ({ text: `Satz ${n}` })) },
+    'existing document': { usp: 'Ich mache Abläufe verständlich.' } });
+  const { call } = await signedIn(t, { ai });
+  await CV(call);
+  const { body: hidden } = await call('POST', '/api/v1/stimme/projects', { title: 'Internes Projekt Fink', hidden: 1 });
+  await call('PUT', '/api/v1/stimme/profile', { birth_date: '1993-10-12', birth_place: 'Finkenmoor',
+    usp_doc: { principles: ['Nur intern genannter Grundsatz'] }, visibility: { usp: 'private' } });
+  const block = 'Am Birkenhang 3\n12345 Beispielstadt\nTelefon: (030) 555 0012\nDörte@beispiel.invalid\nDOB: 12/10/1993\n1993-10-12 in Finkenmoor\n12.10.1993';
+  assert.equal((await call('POST', `${API}/core`, { answers: { example: block, principles: ['Nur intern genannter Grundsatz'], project_id: hidden.id, today: 'Abläufe verbessern' } })).status, 200);
+  assert.equal((await call('POST', `${API}/import`, { text: block })).status, 200);
+  for (const { prompt } of ai.requests) assert.doesNotMatch(prompt, /Birkenhang|Beispielstadt|555 0012|Dörte|12\/10\/1993|1993-10-12|Finkenmoor|12\.10\.1993|Nur intern|Projekt Fink/);
+  assert.match(ai.requests[0].prompt, /Abläufe verbessern/);
+});

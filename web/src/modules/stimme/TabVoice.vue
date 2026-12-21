@@ -10,6 +10,7 @@ import ListState from '../../ListState.vue';
 import Segmented from '../../Segmented.vue';
 import { edit, me, ruleCount } from './me.js';
 import { apply, describe, saveArea, sv, textsLoad } from './voice.js';
+import { settle } from './autosave.js';
 import Field from './Field.vue';
 import Proposal from './Proposal.vue';
 import TextPanel from './TextPanel.vue';
@@ -39,9 +40,12 @@ const dropStep = (i) => { v.value.structure.splice(i, 1); ruled(t('sv_ch_structu
 // open questions: "Als Regel" takes it into the voice (the server makes the version), "Nur dort" only closes the question
 const learnText = (l) => (l.kind === 'never' ? `„${l.yes}“ ${t('sv_learnNever')}` : `${t('sv_learnPrefer')} „${l.yes}“ ${t('sv_learnInstead')} „${l.no}“`);
 const learnError = ref('');
+const resolving = ref(false);
 async function resolve(l, as) {
   learnError.value = '';
+  resolving.value = true;
   try {
+    if (as === 'rule') await settle('sv-voice');
     await api(`/stimme/learn/${l.id}/resolve`, { method: 'POST', body: { as } });
     me.learn = me.learn.filter((x) => x.id !== l.id);
     if (as === 'rule') {
@@ -51,6 +55,8 @@ async function resolve(l, as) {
     }
   } catch (e) {
     learnError.value = e.text;
+  } finally {
+    resolving.value = false;
   }
 }
 
@@ -72,21 +78,25 @@ const takeAll = () => style.value.items.filter((s) => !s.done).forEach(take);
 const suggestion = (s) => describe(s);
 
 const deleteText = async (x) => {
-  await api(`/stimme/texts/${x.id}`, { method: 'DELETE' }).catch(() => {});
-  textsLoad();
+  textError.value = '';
+  try {
+    await api(`/stimme/texts/${x.id}`, { method: 'DELETE' });
+    await textsLoad();
+  } catch (e) { textError.value = e.text; }
 };
+const textError = ref('');
 onMounted(textsLoad);
 </script>
 
 <template>
-  <div class="doc">
+  <div class="doc" :inert="resolving" :aria-busy="resolving">
     <section v-if="me.learn.length" class="kiv" aria-labelledby="sv-learn">
       <div id="sv-learn" class="kh">✦ {{ t('sv_learnH') }}</div>
       <p class="mut sm">{{ t('sv_learnP') }}</p>
       <p v-if="learnError" class="errm" role="alert">⚠ {{ learnError }}</p>
       <div v-for="l in me.learn" :key="l.id" class="kr">
         <span><b>{{ learnText(l) }}</b><span v-if="l.source" class="g">{{ l.source }}</span></span>
-        <span class="bb"><button type="button" @click="resolve(l, 'rule')">{{ t('sv_asRule') }}</button><button type="button" @click="resolve(l, 'here')">{{ t('sv_onlyHere') }}</button></span>
+        <span class="bb"><button type="button" :disabled="resolving" @click="resolve(l, 'rule')">{{ t('sv_asRule') }}</button><button type="button" :disabled="resolving" @click="resolve(l, 'here')">{{ t('sv_onlyHere') }}</button></span>
       </div>
     </section>
 
@@ -157,6 +167,7 @@ onMounted(textsLoad);
     <section class="sec">
       <h4><span>{{ t('sv_secTexts') }}</span></h4>
       <p class="secsub">{{ t('sv_textsD') }}</p>
+      <p v-if="textError" class="errm" role="alert">{{ textError }}</p>
       <ListState :list="sv.texts" :title="t('sv_textsEmptyH')" :text="t('sv_textsEmptyP')"><button type="button" class="p" @click="openPane(TextPanel, { title: t('sv_addText') })">{{ t('sv_addText') }}</button></ListState>
       <template v-if="sv.texts?.length">
         <div class="rows"><div v-for="x in sv.texts" :key="x.id" class="rw"><span>{{ x.title }} <span class="mut">· {{ x.words }} {{ t('sv_words') }} · {{ t(x.source === 'file' ? 'sv_fromFile' : 'sv_pasted') }}</span></span>

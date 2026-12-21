@@ -38,6 +38,8 @@ const clone = (x) => JSON.parse(JSON.stringify(x));
 
 export async function loadMe({ fresh = false } = {}) {
   me.error = '';
+  const editing = () => ['profile', 'sv-usp', 'sv-voice'].some(pending);
+  const wasEditing = editing();
   // a failed reload keeps what is shown
   const get = (path, key) => api(path).then((v) => (me[key] = v), (e) => (me.error = e.text));
   await Promise.all([
@@ -48,7 +50,7 @@ export async function loadMe({ fresh = false } = {}) {
     api('/stimme/cert-note').then((v) => ((me.certNote = v), (me.certError = '')), (e) => (me.certError = e.text)),
   ]);
   // the typed copy is only replaced when nothing of it waits to be saved (and never by a reload that a save caused)
-  if (me.profile && (!edit.profile || (fresh && !pending('profile')))) resetEdit();
+  if (me.profile && (!edit.profile || (fresh && !wasEditing && !editing()))) resetEdit();
   if (me.certNote && (!cert.draft || (fresh && !pending('cert')))) {
     const { title, subtitle, text } = me.certNote;
     cert.draft = { title, subtitle, text };
@@ -77,6 +79,7 @@ export function profileBody(draft, saved) {
   body.roles = body.roles.filter((r) => r.name.trim());
   // "Was dich ausmacht" and "Schreibstimme" save themselves (voice.js): a copy typed here must not overwrite them
   for (const f of ['usp', 'usp_doc', 'voice', 'salutation', 'signoff']) delete body[f];
+  delete body.visibility.usp;
   return { body, errors };
 }
 
@@ -154,7 +157,10 @@ export function summary(id) {
 /** The rules of the voice that a text can be held to (the count shown on the row). */
 export const ruleCount = (v) => Object.values(v.rules).filter(Boolean).length + v.never.length + v.prefer.length + (v.opening ? 1 : 0) + (v.closing ? 1 : 0);
 /** The voice was set up once: a version exists, or something of it is filled in. */
-export const voiceSetUp = () => { const v = me.profile?.voice; return !!v && (me.versions.some((x) => x.kind === 'voice') || !!(v.opening || v.closing || v.never.length)); };
+export const voiceSetUp = () => {
+  const v = me.profile?.voice;
+  return !!v && (me.versions.some((x) => x.kind === 'voice') || !!(v.tone_line || v.opening || v.closing || v.never.length || v.prefer.length || v.salutation_named));
+};
 
 /** How many open applications (before "sent") already have documents that were filled with the old data. */
 export async function staleDrafts() {

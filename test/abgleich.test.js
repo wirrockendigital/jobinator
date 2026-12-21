@@ -157,6 +157,32 @@ test('more rows than one request holds', async (t) => {
   assert.equal(hub.store.list('companies').length, 750);
 });
 
+test('schema 10 syncs the structured profile, versions, own texts and learning decisions', async (t) => {
+  const { hub, device, pair, sync } = await two(t);
+  const api = '/api/v1/stimme';
+  const changed = await hub.call('PUT', `${api}/profile`, { name: 'Rika Finkenstern', usp: 'Ich mache Abläufe übersichtlich.',
+    usp_doc: { principles: ['Erst zuhören.'] }, visibility: { usp: 'private' }, voice: { rules: { no_retell: false } },
+    version: { kind: 'usp', changes: ['Kernsatz und Grundsatz'] } });
+  assert.equal(changed.status, 200);
+  const rule = hub.store.insert('stimme_learn', { kind: 'never', yes: 'Bestleistung', no: '', status: 'open' });
+  assert.equal((await pair()).status, 200);
+  assert.deepEqual((await device.call('GET', `${api}/profile`)).body, changed.body);
+  assert.deepEqual((await device.call('GET', `${api}/versions?kind=usp`)).body[0].changes, ['Kernsatz und Grundsatz']);
+
+  const text = await device.call('POST', `${api}/texts`, { title: 'Brief an Finkenwerk', text: 'Der Ablauf ist jetzt einfacher.' });
+  assert.equal(text.status, 201);
+  assert.equal((await device.call('POST', `${api}/learn/${rule.id}/resolve`, { as: 'rule' })).status, 200);
+  assert.equal((await sync()).last_error, null);
+  assert.equal(hub.store.get('stimme_texts', text.body.id).text, 'Der Ablauf ist jetzt einfacher.');
+  assert.equal(hub.store.get('stimme_learn', rule.id).status, 'rule');
+  assert.deepEqual((await hub.call('GET', `${api}/profile`)).body.voice.never, ['Bestleistung']);
+  assert.equal((await hub.call('GET', `${api}/versions?kind=voice`)).body.length, 1);
+  assert.equal((await hub.call('GET', `${api}/profile`)).body.visibility.usp, 'private');
+  await device.call('DELETE', `${api}/texts/${text.body.id}`);
+  assert.equal((await sync()).last_error, null);
+  assert.equal(hub.store.get('stimme_texts', text.body.id), undefined);
+});
+
 test('conflicts: the newer version wins, the other one can be restored, also a file', async (t) => {
   const { hub, device, pair, sync } = await two(t);
   const solar = await company(hub, 'Muster Solar GmbH');

@@ -24,7 +24,8 @@ async function run(key) {
   Object.assign(job, { running: true, fail: '' });
   refresh();
   try {
-    await mine();
+    job.inFlight = Promise.resolve().then(mine);
+    await job.inFlight;
     if (job.docs) saver.done++;
     job.running = false;
     if (job.fn === mine && !job.timer) jobs.delete(key); // nothing newer waits
@@ -51,6 +52,14 @@ export const keyFor = (kind, id) => `${kind}-${id ?? `new${++fresh}`}`;
 /** A deleted thing must not be saved afterwards. */
 export const cancel = (key) => { clearTimeout(jobs.get(key)?.timer); jobs.delete(key); refresh(); };
 export const pending = (key) => jobs.has(key);
+export async function settle(key) {
+  while (pending(key)) {
+    const job = jobs.get(key);
+    if (job.running) await job.inFlight.catch(() => {});
+    else await run(key);
+    if (jobs.get(key)?.fail) throw { text: jobs.get(key).fail };
+  }
+}
 export const retry = () => [...jobs.keys()].filter((k) => jobs.get(k).fail).forEach(run);
 export const flush = () => [...jobs.keys()].filter((k) => jobs.get(k).timer).forEach(run);
 

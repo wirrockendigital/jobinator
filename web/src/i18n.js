@@ -1142,7 +1142,7 @@ proofsHint: ['Die KI darf nur behaupten, was im Profil oder hier steht.', 'The A
   sv_newRule: ['neue Regel prüfen', 'new rule to check'], sv_newRules: ['neue Regeln prüfen', 'new rules to check'], sv_rules: ['Regeln', 'rules'],
   sv_change: ['Ändern', 'Edit'], sv_done: ['Fertig', 'Done'], sv_none: ['Noch nichts eingetragen.', 'Nothing entered yet.'],
   sv_sharpen: ['Mit Fragen schärfen', 'Sharpen with questions'], sv_import: ['Vorhandenes Dokument einlesen', 'Read an existing document'], sv_skip: ['Ohne Assistenten selbst ausfüllen', 'Fill in by hand, without the guide'],
-  sv_kern: ['Kernsatz', 'Core statement'], sv_kernCv: ['Im Lebenslauf als Kurzprofil zeigen', 'Show as short profile in the CV'], sv_kernCvD: ['Steht dann oben unter deinem Namen.', 'Then it stands at the top under your name.'],
+  sv_kern: ['Kernsatz', 'Core statement'],
   sv_perspectives: ['Was dich unterscheidet', 'What sets you apart'], sv_perspectivesD: ['Blickwinkel, die zusammen selten sind.', 'Perspectives that are rare together.'],
   sv_principles: ['Deine Grundsätze', 'Your principles'], sv_questions: ['Deine Prüffragen', 'Your check questions'], sv_questionsD: ['Was du dich bei jeder Idee fragst. Taugt fürs Vorstellungsgespräch.', 'What you ask yourself about every idea. Good for the interview.'],
   sv_today: ['Was du heute einbringen willst', 'What you want to bring today'], sv_summary: ['Kurzfassung', 'Short version'], sv_short: ['In einem Satz', 'In one sentence'],
@@ -1213,6 +1213,10 @@ proofsHint: ['Die KI darf nur behaupten, was im Profil oder hier steht.', 'The A
   sv_v3H: ['Anrede, Gruß und Schlusssatz', 'Salutation, sign-off and closing sentence'], sv_v3P: ['Das steht in jedem Anschreiben. Den Schlusssatz setzt Jobinator immer genau so.', 'This stands in every cover letter. Jobinator always sets the closing sentence exactly like this.'],
   sv_v4H: ['Diese Regeln schlägt Jobinator vor', 'Jobinator suggests these rules'], sv_v4P: ['Nimm einzeln, was zu dir passt. Danach ist deine Schreibstimme eingerichtet und du kannst alles auf der Seite noch ändern.', 'Take what suits you, one by one. After that your writing voice is set up and you can still change everything on the page.'],
   sv_v4Finish: ['Schreibstimme anlegen', 'Set up writing voice'], sv_v4None: ['Keine Vorschläge. Du kannst die Schreibstimme trotzdem anlegen und auf der Seite ergänzen.', 'No suggestions. You can still set up the writing voice and add to it on the page.'], sv_v4Fail: ['Das Anlegen hat nicht geklappt', 'Setting up did not work'],
+  sv_defaultClosing: ['Über ein persönliches Gespräch würde ich mich sehr freuen.', 'I would welcome the opportunity to meet in person.'],
+  sv_voiceGuide: ['Mit Fragen einstellen', 'Set up with questions'],
+  sv_uspVisibility: ['Sichtbarkeit', 'Visibility'], sv_uspVisible: ['Im Lebenslauf und für die KI', 'In the CV and for AI'],
+  sv_uspAi: ['Nur für die KI', 'For AI only'], sv_uspPrivate: ['Privat', 'Private'],
   
   // import of an existing document
   sv_impTitle: ['Vorhandenes Dokument einlesen', 'Read an existing document'], sv_impP: ['Hast du schon ein Dokument über das, was dich ausmacht, oder darüber, wie du schreibst? Jobinator sortiert es in die Abschnitte. Du entscheidest bei jedem, ob er übernommen wird.', 'Do you already have a document about what sets you apart or how you write? Jobinator sorts it into the sections. You decide for each one whether it is taken.'],

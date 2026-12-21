@@ -1,14 +1,22 @@
 // Shared by "Was dich ausmacht" and "Schreibstimme": saving of the two areas, the versions they keep, and the state of both guides.
-import { reactive } from 'vue';
+import { reactive, watch } from 'vue';
 import { api } from '../../api.js';
 import { t } from '../../i18n.js';
 import { edit, me } from './me.js';
-import { autosave } from './autosave.js';
+import { autosave, settle } from './autosave.js';
 
 /** force: the guide was asked for again; skip: the person chose to fill in by hand (for this visit). */
 export const sv = reactive({ force: { usp: false, voice: false }, skip: { usp: false, voice: false }, texts: null });
 const clone = (x) => JSON.parse(JSON.stringify(x));
 const filled = (list) => list.map((x) => x.trim()).filter(Boolean);
+
+export function guideDraft(key, defaults) {
+  let saved;
+  try { saved = JSON.parse(localStorage.getItem(key)); } catch { /* start with the defaults */ }
+  const draft = reactive({ ...defaults, ...saved });
+  const stop = watch(draft, () => localStorage.setItem(key, JSON.stringify(draft)), { deep: true, flush: 'sync' });
+  return { draft, clear: () => { stop(); localStorage.removeItem(key); } };
+}
 
 /** What goes to the server for one area. Empty rows are left out (the server refuses empty texts). */
 function part(kind) {
@@ -25,21 +33,20 @@ const waiting = { usp: [], voice: [] }; // sentences for the next version, in th
 /** Save an area 800 ms after the last edit (`wait` 0: at once). `change`: the sentence of a new version that follows this save; none: no version. */
 export function saveArea(kind, change = '', wait = 800) {
   if (change) waiting[kind].push(change);
+  const body = clone(part(kind));
   autosave(`sv-${kind}`, async () => {
-    me.profile = await api('/stimme/profile', { method: 'PUT', body: part(kind) });
     const list = [...waiting[kind]];
-    if (list.length) {
-      await api('/stimme/versions', { method: 'POST', body: { kind, changes: list } });
-      waiting[kind].splice(0, list.length);
-    }
+    const version = list.length ? { kind, changes: list.slice(0, 50) } : undefined;
+    me.profile = await api('/stimme/profile', { method: 'PUT', body: { ...body, version } });
+    waiting[kind].splice(0, list.length);
   }, { section: kind === 'usp' ? 'ausmacht' : 'stimme', wait });
 }
 
 /** Save an area now with a new version (the guides, a taken proposal). The typed copy follows what the server kept. */
 export async function keep(kind, body, changes) {
-  me.profile = await api('/stimme/profile', { method: 'PUT', body });
+  await settle(`sv-${kind}`);
+  me.profile = await api('/stimme/profile', { method: 'PUT', body: { ...body, version: { kind, changes } } });
   for (const f of Object.keys(body)) edit.profile[f] = clone(me.profile[f]);
-  await api('/stimme/versions', { method: 'POST', body: { kind, changes } });
 }
 
 export const textsLoad = () => api('/stimme/texts').then((x) => (sv.texts = x), () => (sv.texts ??= []));
@@ -59,8 +66,7 @@ export function describe(s) {
     default: return { title: t('sv_sugOpening'), old: v.opening, neu: s.value };
   }
 }
-export function apply(s) {
-  const v = edit.profile.voice;
+export function apply(s, v = edit.profile.voice) {
   switch (s.type) {
     case 'tone': v.tone = s.value; return `${t('sv_ch_toneIs')}: ${toneLabel(s.value)}`;
     case 'length': v.length = s.value; return `${t('sv_ch_lengthIs')}: ${t(`sv_length_${s.value}`)}`;

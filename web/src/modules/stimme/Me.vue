@@ -33,8 +33,8 @@ const empty = computed(() => !me.profile?.name && !me.profile?.email && !me.stat
 const tab = ref('e'); // on a narrow screen: e = settings, p = sample
 const guide = computed(() => {
   const p = edit.profile;
-  if (page === 'ausmacht' && !sv.skip.usp && (sv.force.usp || !(p.usp.trim() || Object.values(p.usp_doc).some((x) => (Array.isArray(x) ? x.length : x))))) return UspWizard;
-  if (page === 'stimme' && !sv.skip.voice && (sv.force.voice || !voiceSetUp())) return VoiceWizard;
+  if (page === 'ausmacht' && !sv.skip.usp && (sv.force.usp || localStorage.getItem('jb.uspGuide') || !(p.usp.trim() || Object.values(p.usp_doc).some((x) => (Array.isArray(x) ? x.length : x))))) return UspWizard;
+  if (page === 'stimme' && !sv.skip.voice && (sv.force.voice || localStorage.getItem('jb.voiceGuide') || !voiceSetUp())) return VoiceWizard;
   return null;
 });
 const sand = computed(() => page === 'nachweise' && !!(cert.proposal || cert.draft?.text));
@@ -75,6 +75,7 @@ onUnmounted(() => {
     <div class="sphead">
       <h1>{{ page ? t(`me_sec_${page}`) : t('nav_me') }}</h1>
       <div v-if="ready" class="mestate">
+        <button v-if="page === 'stimme' && !guide" type="button" class="p" @click="sv.skip.voice = false; sv.force.voice = true">{{ t('sv_voiceGuide') }}</button>
         <button v-if="!page && !empty" type="button" class="wideonly" @click="importer.open()">{{ t('me_import') }}</button>
         <a v-if="page === 'stil'" class="btn wideonly" href="#/templates">{{ t('uploadTemplate') }}</a>
         <template v-if="page === 'lebenslauf'">

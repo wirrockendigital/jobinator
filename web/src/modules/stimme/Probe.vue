@@ -19,7 +19,6 @@ const options = computed(() => [
   ...open.value.map((a) => ({ value: `a:${a.id}`, label: [a.job_title, a.company_name].filter(Boolean).join(' · ') || a.id })),
   ...jobs.value.filter((j) => !me.applications.some((a) => a.job_id === j.id)).map((j) => ({ value: `j:${j.id}`, label: j.title })),
 ]);
-if (!options.value.some((o) => o.value === target.value)) target.value = '';
 watch(target, (v) => localStorage.setItem('jb.probeFor', v));
 
 const paragraphs = computed(() => {
@@ -32,9 +31,12 @@ const problems = computed(() => (probe.value?.check.problems ?? []).map((p) => (
 
 async function load() {
   try {
-    probe.value = await api('/stimme/assist/probe');
+    const saved = await api('/stimme/assist/probe');
+    if (state.value === 'busy') return;
+    probe.value = saved;
     state.value = 'ok';
   } catch (e) {
+    if (state.value === 'busy') return;
     if (e.status === 404) (probe.value = null), (state.value = 'none');
     else if (state.value === 'load') (error.value = e.text), (state.value = 'err');
   }
@@ -54,7 +56,13 @@ async function write() {
 // a save changes what the sample was written from: one look after the last save
 let timer = 0;
 watch(() => saver.done, () => { clearTimeout(timer); timer = setTimeout(() => state.value === 'ok' && load(), 1500); });
-onMounted(() => { load(); api('/jobs').then((x) => (jobs.value = x), () => {}); });
+onMounted(() => {
+  load();
+  api('/jobs').then((x) => {
+    jobs.value = x;
+    if (!options.value.some((o) => o.value === target.value)) target.value = '';
+  }, () => {});
+});
 onUnmounted(() => clearTimeout(timer));
 </script>
 
@@ -80,7 +88,7 @@ onUnmounted(() => clearTimeout(timer));
       <template v-else>
         <div class="letter">
           <p v-for="(p, i) in paragraphs" :key="i">
-            <template v-for="(s, k) in p" :key="k"><template v-if="k"> </template>
+            <template v-for="(s, k) in p" :key="k">
               <template v-if="s.source"><mark class="mk" :title="t(`sv_leg_${s.source}`)">{{ s.text }}</mark><sup class="n" aria-hidden="true">{{ NUMBER[s.source] }}</sup></template><template v-else>{{ s.text }}</template>
             </template>
           </p>
