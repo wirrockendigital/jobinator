@@ -9,7 +9,8 @@ export const ROWS = [
   { group: 'you', rows: [
     ['person', 'M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2M12 3a4 4 0 100 8 4 4 0 000-8'],
     ['wuensche', 'M12 3a9 9 0 100 18 9 9 0 000-18M12 8a4 4 0 100 8 4 4 0 000-8'],
-    ['stimme', 'M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z'],
+    ['ausmacht', 'M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z'],
+    ['stimme', 'M21 12a8 8 0 01-11.6 7.1L4 20l1-4.6A8 8 0 1121 12M8 11h8M8 14h5'],
   ] },
   { group: 'cv', rows: [
     ['lebenslauf', 'M5 5h14a2 2 0 012 2v12a2 2 0 01-2 2H5a2 2 0 01-2-2V7a2 2 0 012-2M3 10h18M8 3v4M16 3v4'],
@@ -24,7 +25,7 @@ export const ROWS = [
 // fields that share the visibility of their section; the voluntary ones have a section of their own
 export const PERSON = ['name', 'headline', 'street', 'postal_code', 'city', 'phone', 'mobile', 'email', 'links'];
 export const VOLUNTARY = ['birth_date', 'birth_place', 'marital_status', 'married_since', 'children'];
-export const me = reactive({ loaded: false, profile: null, stations: [], projects: [], findings: [], wishes: null, templates: [], attachments: [], evidence: [], applications: [], certNote: null, certError: '', error: '' });
+export const me = reactive({ loaded: false, profile: null, stations: [], projects: [], findings: [], wishes: null, templates: [], attachments: [], evidence: [], applications: [], versions: [], learn: [], certNote: null, certError: '', error: '' });
 export const edit = reactive({ profile: null, errors: {} }); // errors: field → text, those fields are not saved
 // the explanation for missing certificates: the typed copy, the AI's proposal, and whether its fields are open while still empty
 export const cert = reactive({ draft: null, proposal: '', writing: false });
@@ -37,17 +38,19 @@ const clone = (x) => JSON.parse(JSON.stringify(x));
 
 export async function loadMe({ fresh = false } = {}) {
   me.error = '';
+  const editing = () => ['profile', 'sv-usp', 'sv-voice'].some(pending);
+  const wasEditing = editing();
   // a failed reload keeps what is shown
   const get = (path, key) => api(path).then((v) => (me[key] = v), (e) => (me.error = e.text));
   await Promise.all([
     get('/stimme/profile', 'profile'), get('/stimme/stations', 'stations'), get('/stimme/projects', 'projects'),
     api('/stimme/check').then((v) => (me.findings = v.findings), () => (me.findings = [])),
     get('/radar/wishes', 'wishes'), get('/studio/templates', 'templates'), get('/studio/attachments', 'attachments'),
-    get('/stimme/evidence', 'evidence'), get('/applications', 'applications'),
+    get('/stimme/evidence', 'evidence'), get('/applications', 'applications'), get('/stimme/versions', 'versions'), get('/stimme/learn?status=open', 'learn'),
     api('/stimme/cert-note').then((v) => ((me.certNote = v), (me.certError = '')), (e) => (me.certError = e.text)),
   ]);
   // the typed copy is only replaced when nothing of it waits to be saved (and never by a reload that a save caused)
-  if (me.profile && (!edit.profile || (fresh && !pending('profile')))) resetEdit();
+  if (me.profile && (!edit.profile || (fresh && !wasEditing && !editing()))) resetEdit();
   if (me.certNote && (!cert.draft || (fresh && !pending('cert')))) {
     const { title, subtitle, text } = me.certNote;
     cert.draft = { title, subtitle, text };
@@ -74,6 +77,9 @@ export function profileBody(draft, saved) {
   body.links = Object.keys(errors).some((k) => k.startsWith('link')) ? saved.links : draft.links.filter((l) => l.url);
   body.children = body.children.filter((c) => c.name.trim());
   body.roles = body.roles.filter((r) => r.name.trim());
+  // "Was dich ausmacht" and "Schreibstimme" save themselves (voice.js): a copy typed here must not overwrite them
+  for (const f of ['usp', 'usp_doc', 'voice', 'salutation', 'signoff']) delete body[f];
+  delete body.visibility.usp;
   return { body, errors };
 }
 
@@ -135,9 +141,26 @@ export function summary(id) {
       const set = ['anschreiben', 'lebenslauf'].every((type) => me.templates.some((x) => x.doc_type === type && x.is_default));
       return set ? [t('me_styleSet')] : [`⚠ ${t('me_sum_missing')}`, true];
     }
-    default: return p.usp || p.style || p.cv_facts ? done : [empty];
+    case 'ausmacht': {
+      const v = me.versions.find((x) => x.kind === 'usp');
+      return v ? [`${t('sv_version')} ${v.number}`] : p.usp ? [t('set_setUp')] : [empty]; // a core statement from before the versions
+    }
+    case 'stimme': {
+      const n = me.learn.length;
+      if (n) return [`⚠ ${n} ${t(n === 1 ? 'sv_newRule' : 'sv_newRules')}`, true];
+      return voiceSetUp() ? [`${ruleCount(p.voice)} ${t('sv_rules')}`] : [t('sv_notSet')];
+    }
+    default: return [empty];
   }
 }
+
+/** The rules of the voice that a text can be held to (the count shown on the row). */
+export const ruleCount = (v) => Object.values(v.rules).filter(Boolean).length + v.never.length + v.prefer.length + (v.opening ? 1 : 0) + (v.closing ? 1 : 0);
+/** The voice was set up once: a version exists, or something of it is filled in. */
+export const voiceSetUp = () => {
+  const v = me.profile?.voice;
+  return !!v && (me.versions.some((x) => x.kind === 'voice') || !!(v.tone_line || v.opening || v.closing || v.never.length || v.prefer.length || v.salutation_named));
+};
 
 /** How many open applications (before "sent") already have documents that were filled with the old data. */
 export async function staleDrafts() {

@@ -34,7 +34,7 @@ test('profile and evidence round trip, logged; helpers for studio', async (t) =>
   const store = createStore(db);
   const text = profileForAi(store);
   assert.match(text, /Musterwerk GmbH betreut \(source: Arbeitszeugnis\)/);
-  assert.match(text, /Prozesse: Automatisierung/);
+  assert.doesNotMatch(text, /Role variants/, 'roles became job profiles');
   assert.doesNotMatch(text, /Musterweg|0000 123|1990/, 'contact and birth data stay local');
   const values = placeholders(store);
   assert.equal(values.Name, 'Erika Musterfrau');
