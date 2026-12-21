@@ -118,3 +118,4 @@ Vorbild heißt: Aufbau und Ablauf übernehmen, nicht Optik, Texte oder Marken. Q
 - Google-Konto, Sichtbarkeit: https://support.google.com/accounts/answer/6304920?hl=de
 - Freigegebener Entwurf (Ich, Einstellungen): mockups/ui-entwurf-v2.html; Vorstufe mit verworfenen Richtungen: mockups/ui-entwuerfe.html
 - Freigegebener Entwurf (Ich als Übersicht, Erklärung zu Arbeitszeugnissen, 19.12.2026): mockups/ui-entwurf-ich-uebersicht.html; ersetzt für „Ich“ den Aufbau aus v2
+- Freigegebener Entwurf (Was dich ausmacht und Schreibstimme, geführt, mit Probe rechts, 21.12.2026): mockups/ui-entwurf-schreibstimme.html
