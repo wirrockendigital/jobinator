@@ -8,7 +8,8 @@ const emit = defineEmits(['changed']);
 const items = ref([]);
 const error = ref('');
 const busy = ref(false);
-const load = async () => { items.value = await api('/scout/suggestions?status=new'); };
+// "kept" came from the old Merken button: still undecided, so it waits here too
+const load = async () => { items.value = (await Promise.all(['new', 'kept'].map((s) => api(`/scout/suggestions?status=${s}`)))).flat(); };
 onMounted(() => load().catch((e) => { error.value = e.text; }));
 async function act(item, action) {
   if (busy.value) return;
@@ -17,6 +18,7 @@ async function act(item, action) {
 }
 const take = (item) => act(item, () => api(`/scout/suggestions/${item.id}/take`, { method: 'POST' }));
 const dismiss = (item) => act(item, () => api(`/scout/suggestions/${item.id}`, { method: 'PATCH', body: { status: 'dismissed' } }));
+const host = (url) => { try { return new URL(url).hostname; } catch { return url; } };
 const word = (n) => t(n >= 85 ? 'hs_fit_a' : n >= 70 ? 'hs_fit_b' : n >= 55 ? 'hs_fit_c' : 'hs_fit_d');
 </script>
 
@@ -32,7 +34,7 @@ const word = (n) => t(n >= 85 ? 'hs_fit_a' : n >= 70 ? 'hs_fit_b' : n >= 55 ? 'h
         <div class="grow">
           <b>{{ item.name }}</b><span v-if="item.address" class="mut"> · {{ item.address }}</span>
           <span v-if="item.fit !== null" class="fit"><b>{{ item.fit }}</b> {{ word(item.fit) }}</span><br>
-          <span class="mut">{{ item.fit === null && item.reason === 'Bewertung fehlgeschlagen' ? t('scoutRatingFailed') : item.reason }}</span>
+          <span class="mut">{{ [item.fit === null && item.reason === 'Bewertung fehlgeschlagen' ? t('scoutRatingFailed') : item.reason, ...item.occasions.map((o) => o.text)].filter(Boolean).join(' · ') }}<template v-if="item.sources.length"> · {{ t('hs_o_src') }}: {{ item.sources.map(host).join(', ') }}</template></span>
         </div>
         <span class="btns">
           <button :disabled="busy" @click="dismiss(item)">{{ t('hs_o_reject') }}</button>
@@ -44,7 +46,7 @@ const word = (n) => t(n >= 85 ? 'hs_fit_a' : n >= 70 ? 'hs_fit_b' : n >= 55 ? 'h
 </template>
 
 <style scoped>
-.sec { margin-bottom: 24px; }
+.sec { margin-bottom: 24px; border-top: 0; padding: 0; }
 .sech { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px; }
 .list { padding: 0 14px; }
 .prow { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); }

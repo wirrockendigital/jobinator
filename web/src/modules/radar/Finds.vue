@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { api } from '../../api.js';
 import { t } from '../../i18n.js';
 import { openPane } from '../../pane.js';
@@ -29,7 +29,11 @@ async function run(action) {
   try { if (action) await action(); await load(); } catch (e) { error.value = e.text ?? t('radarError'); } finally { busy.value = false; }
 }
 const capture = () => openPane(FindCapture, { title: t('hs_c_title'), sheet: true, onSaved: async () => { tab.value = 'new'; await load(); } });
+// the capture panel may outlive this page (#/radar/add → #/radar mounts it anew): reload on any save
+const reload = () => load().catch(() => {});
+onUnmounted(() => removeEventListener('api:changed', reload));
 onMounted(() => {
+  addEventListener('api:changed', reload);
   run();
   if (props.arg === 'add') { capture(); location.hash = '#/radar'; } // leave #/radar/add so the capture button opens it again
 });
@@ -125,7 +129,7 @@ const open = (f) => { review.value = false; tab.value = f.status; selId.value = 
 .errc { border-color: var(--err); margin-bottom: 12px; }
 .errc h2 { margin: 0 0 4px; font-size: 18px; }
 .num { background: var(--soft); border-radius: 99px; padding: 0 .45rem; font-size: 12px; margin-left: 2px; }
-.tabs button.on { border-color: var(--fg); font-weight: 600; }
+.tabs button.on { border-color: var(--fg); color: var(--fg); font-weight: 600; }
 .split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 16px; align-items: start; }
 .flist { padding: 0; overflow: hidden; }
 .flist p { margin: 12px 14px; }

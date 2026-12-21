@@ -95,7 +95,6 @@ const WORDS = {
   showAll: ['Alle zeigen', 'Show all'], toList: ['Zur Liste', 'Go to the list'],
   noEvents: ['In diesem Monat steht nichts an. Wiedervorlagen und Termine legst du in einer Bewerbung an.', 'Nothing this month. Add follow-ups and appointments in an application.'],
   noEvidence: ['Noch nichts gesendet. Hier erscheint jede Bewerbung mit dem Datum „Beworben am“.', 'Nothing sent yet. Every application with an “applied on” date appears here.'],
- 
   noMails: ['Keine Mail ohne Bewerbung.', 'No unassigned mail.'], noThread: ['Noch keine Mail zu dieser Bewerbung. Ziehe unten eine .eml hinein.', 'No mail for this application yet. Drop an .eml below.'],
   noTemplates: ['Noch keine Vorlage.', 'No template yet.'], noAttachments: ['Noch keine Anlage, zum Beispiel Zeugnisse oder Zertifikate.', 'No attachment yet, such as references or certificates.'],
   chooseFiles: ['Dateien auswählen', 'Choose files'], noLinks: ['Noch kein Kurzlink. Lege oben den ersten an.', 'No short link yet. Create the first one above.'],
@@ -105,7 +104,7 @@ const WORDS = {
   mailSuggestion: ['Passt wahrscheinlich zu', 'Probably belongs to'], mailSearchApplication: ['Andere Bewerbung suchen (Firma, Stelle)', 'Find an application (company, job)'],
   importDone: ['{created} neu angelegt, {duplicates} schon vorhanden, {skipped} ohne Firma übersprungen.', '{created} created, {duplicates} already there, {skipped} skipped without a company.'],
   // today: work list and start list
-  allDone: ['Alles erledigt.', 'All done.'], startList: ['So geht es los', 'Getting started'], stepDone: ['erledigt', 'done'],
+  stepDone: ['erledigt', 'done'],
   setup_profile: ['Profil ausfüllen', 'Fill in your profile'], setup_mail: ['Mailkonto einrichten', 'Set up a mail account'], setup_first: ['Erste Bewerbung oder Suchprofil anlegen', 'Add a first application or search profile'],
   review: ['Prüfen', 'Review'], andMore: ['und {n} weitere', 'and {n} more'], moreEntry: ['weiterer Eintrag', 'more entry'], moreEntries: ['weitere Einträge', 'more entries'],
   // one application: timeline and next step
@@ -223,7 +222,7 @@ proofsHint: ['Die KI darf nur behaupten, was im Profil oder hier steht.', 'The A
   radarCompany: ['Firma', 'Company'], radarRescore: ['Neu bewerten', 'Score again'],
   radarSource_alert: ['Alarm-Mail', 'Job alert'], radarSource_career: ['Karriereseite', 'Career page'], radarSource_ba: ['Arbeitsagentur', 'Employment agency'], radarSource_browser: ['Link', 'Link'], radarSource_manual: ['von Hand', 'by hand'],
   radarError: ['Der Vorgang ist fehlgeschlagen.', 'The operation failed.'], radarActive: ['Aktiv', 'Active'], radarInactive: ['Inaktiv', 'Inactive'], radarRemoveConfirm: ['Suchprofil löschen?', 'Delete search profile?'],
-  initiativCreate: ['Zielfirma anlegen', 'Add target'], initiativContact: ['Ansprechperson', 'Contact person'], initiativNoContact: ['Keine ausgewählt', 'None selected'], initiativReady: ['Bereit', 'Ready'], initiativDrop: ['Verwerfen', 'Dismiss'], initiativApply: ['Bewerbung anlegen', 'Create application'], initiativError: ['Zielfirmen konnten nicht geladen oder gespeichert werden.', 'Could not load or save target companies.'],
+  initiativCreate: ['Zielfirma anlegen', 'Add target'], initiativContact: ['Ansprechperson', 'Contact person'], initiativNoContact: ['Keine ausgewählt', 'None selected'], initiativReady: ['Bereit', 'Ready'], initiativDrop: ['Verwerfen', 'Dismiss'], initiativApply: ['Bewerbung anlegen', 'Create application'],
   initiativ_new: ['Neu', 'New'], initiativ_researching: ['Recherche', 'Researching'], initiativ_ready: ['Bereit', 'Ready'], initiativ_applied: ['Beworben', 'Applied'], initiativ_dropped: ['Verworfen', 'Dismissed'],
   radarField_contract: ['Vertragsarten', 'Contract types'], radarField_excluded_companies: ['Ausgeschlossene Firmen', 'Excluded companies'], radarRemote: ['Arbeitsweise', 'Work arrangement'], radarRemote_any: ['Egal', 'Any'], radarRemote_onsite: ['Vor Ort', 'On site'], radarRemote_hybrid: ['Hybrid', 'Hybrid'], radarRemote_remote: ['Remote', 'Remote'], radarSalary: ['Mindestgehalt', 'Minimum salary'], radarWishes: ['Wünsche', 'Wishes'],
   scoutPlace: ['Ort', 'Place'], scoutOsmTags: ['OpenStreetMap-Kategorien', 'OpenStreetMap categories'],
@@ -234,8 +233,6 @@ proofsHint: ['Die KI darf nur behaupten, was im Profil oder hier steht.', 'The A
   scoutImport: ['Firmenliste importieren', 'Import company list'], scoutList: ['Firmenliste', 'Company list'],
   scoutListHelp: ['Pro Zeile Name;Website oder nur die Website einfügen. Die Firmen werden beim nächsten Suchlauf geprüft.', 'Paste Name;Website or just the website on each line. Companies are reviewed on the next run.'],
   scoutImported: ['Neue Firmen für den nächsten Suchlauf: {count}', 'New companies for the next run: {count}'],
-  scoutSearching: ['Firmensuche läuft …', 'Looking for companies …'],
-  scoutFit: ['Passung', 'Fit'], scoutOccasions: ['Mögliche Anlässe', 'Possible reasons to reach out'], scoutContacts: ['Ansprechpersonen', 'Contacts'], scoutSource: ['Quelle', 'Source'],
   scoutError: ['Der Vorgang ist fehlgeschlagen. Prüfe deine Eingaben.', 'The operation failed. Check your inputs.'],
   scoutBusy: ['Eine Suche oder Änderung läuft bereits.', 'A search or edit is already in progress.'], scoutAlreadyTaken: ['Der Vorschlag wurde bereits übernommen.', 'This suggestion has already been taken.'],
   scoutInitiativDisabled: ['Aktiviere zuerst das Modul Zielfirmen in den Einstellungen.', 'Enable the Target companies module in Settings first.'],
@@ -471,7 +468,6 @@ proofsHint: ['Die KI darf nur behaupten, was im Profil oder hier steht.', 'The A
   dismiss_skills: ['Passt fachlich nicht', 'Not a skills fit'], dismiss_distance: ['Zu weit weg', 'Too far away'], dismiss_salary: ['Gehalt', 'Salary'], dismiss_company: ['Firma', 'Company'], dismiss_other: ['Anderes', 'Other'],
   dismissWhy: ['Warum sortierst du aus?', 'Why are you setting it aside?'],
   radarLinkAdd: ['Stelle anlegen', 'Add job'],
- 
   week: ['Diese Woche', 'This week'], fullCalendar: ['Ganzer Kalender', 'Full calendar'], weekEmpty: ['In den nächsten 7 Tagen steht nichts an.', 'Nothing is due in the next 7 days.'],
   // 11b: Me
   me_import: ['Aus PDF oder LinkedIn einlesen', 'Read from PDF or LinkedIn'],
@@ -993,7 +989,7 @@ proofsHint: ['Die KI darf nur behaupten, was im Profil oder hier steht.', 'The A
   tpl_myTemplate: ['Meine Vorlage', 'My template'],
   // Heute · Stellen · Firmen (hs_)
   hs_createApp: ['Bewerbung anlegen', 'Create application'], hs_next: ['Als Nächstes', 'Up next'], hs_then: ['Danach', 'After that'], hs_state: ['Stand der Bewerbungen', 'Applications at a glance'],
-  hs_h_meetings: ['Gespräch {when} bei {name}', 'Interview {when} at {name}'], hs_h_one: ['{label}: {name}', '{label}: {name}'], hs_h_many: ['{n} × {label}', '{n} × {label}'],
+  hs_h_meetings: ['Gespräch {when} bei {name}', 'Interview {when} at {name}'], hs_h_review: ['Wie lief es bei {name}?', 'How did it go at {name}?'], hs_h_one: ['{label}: {name}', '{label}: {name}'], hs_h_many: ['{n} × {label}', '{n} × {label}'],
   hs_today: ['heute', 'today'], hs_tomorrow: ['morgen', 'tomorrow'],
   hs_b_meetings: ['Spickzettel öffnen', 'Open cheat sheet'], hs_b_review: ['Ergebnis festhalten', 'Record the outcome'], hs_b_finds: ['Stellen prüfen', 'Check jobs'], hs_b_suggestions: ['Vorschläge prüfen', 'Check suggestions'],
   hs_b_ready: ['Mappe senden', 'Send folder'], hs_b_drafts: ['Weiterschreiben', 'Keep writing'], hs_b_due: ['Öffnen', 'Open'], hs_b_followup: ['Nachfassen', 'Follow up'], hs_b_mail: ['Zuordnen', 'Assign'],
@@ -1007,12 +1003,13 @@ proofsHint: ['Die KI darf nur behaupten, was im Profil oder hier steht.', 'The A
   hs_setup_first: ['Eine Bewerbung oder ein Suchprofil, damit es losgehen kann.', 'An application or a search profile to get going.'],
   hs_retry: ['Erneut versuchen', 'Try again'], hs_todayErr: ['Heute konnte nicht geladen werden', 'Today could not be loaded'],
   hs_todayErrP: ['Die Verbindung zu deinem Jobinator ist unterbrochen. Deine Daten sind sicher.', 'The connection to your Jobinator is interrupted. Your data is safe.'],
-  hs_weekDays: ['Mehr im Kalender', 'More in the calendar'],
+  hs_nextAppt: ['Nächster Termin: {when}, {what}.', 'Next appointment: {when}, {what}.'],
   hs_f_lead: ['Gefundene Stellen: merken, aussortieren oder bewerben.', 'Jobs found: save, set aside or apply.'], hs_f_capture: ['Stelle erfassen', 'Add a job'], hs_f_portal: ['Im Portal suchen lassen', 'Search in a portal'],
   hs_f_review: ['Neue durchsehen', 'Go through new ones'], hs_f_list: ['Zur Liste', 'Back to the list'], hs_f_pick: ['Wähle links eine Stelle.', 'Pick a job on the left.'], hs_f_back: ['Zurück zur Liste', 'Back to the list'],
   hs_f_fit: ['von 100 · {word}', 'of 100 · {word}'], hs_fit_a: ['sehr gut', 'very good'], hs_fit_b: ['gut', 'good'], hs_fit_c: ['mittel', 'fair'], hs_fit_d: ['gering', 'low'], hs_fit_none: ['nicht bewertet', 'not rated'],
   hs_f_noCompany: ['Firma fehlt', 'Company missing'], hs_f_hook: ['Möglicher Haken:', 'Possible catch:'], hs_f_ad: ['Anzeige öffnen', 'Open the ad'], hs_f_fix: ['Firma nachtragen', 'Add the company'],
   hs_f_fixHint: ['Ohne Firma kannst du die Stelle merken, aber noch nicht bewerben.', 'Without a company you can save the job but not apply yet.'], hs_f_backNew: ['Zurück zu „Neu“', 'Back to “New”'],
+  hs_f_fixErr: ['Trag den Namen der Firma ein, dann kannst du bewerben.', 'Enter the company name, then you can apply.'],
   hs_f_dismissedWhy: ['Aussortiert: {reason}', 'Set aside: {reason}'], hs_f_tabEmpty: ['Hier ist nichts.', 'Nothing here.'],
   hs_f_emptyT: ['Erste Stellen finden', 'Find your first jobs'], hs_f_emptyP: ['Trag eine Karriereseite oder dein Jobmail-Postfach ein. Jobinator schaut dann regelmäßig nach und bewertet jede Stelle für dich.', 'Add a career page or your job-mail inbox. Jobinator then checks regularly and rates every job for you.'],
   hs_f_emptyBtn: ['Quellen einrichten', 'Set up sources'], hs_f_errT: ['Stellen konnten nicht geladen werden', 'Jobs could not be loaded'],
@@ -1027,13 +1024,13 @@ proofsHint: ['Die KI darf nur behaupten, was im Profil oder hier steht.', 'The A
   hs_p_url: ['Adresse der Suchseite', 'Address of the search page'], hs_p_start: ['Suche starten', 'Start search'],
   hs_o_title: ['Firmen', 'Companies'], hs_o_lead: ['Firmen, bei denen du dich auch ohne Stellenanzeige meldest.', 'Companies you contact even without a job ad.'], hs_o_add: ['Firma eintragen', 'Add a company'],
   hs_o_props: ['{n} neue Vorschläge vom Firmen-Check', '{n} new suggestions from the company check'], hs_o_prop1: ['1 neuer Vorschlag vom Firmen-Check', '1 new suggestion from the company check'],
-  hs_o_setup: ['Firmen-Check einstellen', 'Set up the company check'], hs_o_accept: ['Übernehmen', 'Take'], hs_o_reject: ['Verwerfen', 'Dismiss'],
+  hs_o_setup: ['Firmen-Check einstellen', 'Set up the company check'], hs_o_setupTail: ['und dir Firmen vorschlagen lassen.', 'and get companies suggested to you.'], hs_o_accept: ['Übernehmen', 'Take'], hs_o_reject: ['Verwerfen', 'Dismiss'],
   hs_o_emptyT: ['Erste Zielfirma eintragen', 'Add your first target company'], hs_o_emptyP: ['Trag eine Firma ein, bei der du dich gern melden würdest. Jobinator sammelt Anlässe und schreibt dir einen Entwurf.', 'Add a company you would like to contact. Jobinator collects reasons and writes you a draft.'],
   hs_o_tabEmpty: ['Keine Firma mit diesem Status.', 'No company with this status.'], hs_o_research: ['Recherchieren', 'Research'], hs_o_view: ['Ansehen', 'View'],
   hs_o_errT: ['Firmen konnten nicht geladen werden', 'Companies could not be loaded'], hs_o_errP: ['Jobinator erreicht seine Datenbank gerade nicht. Deine Einträge sind sicher.', 'Jobinator cannot reach its database right now. Your entries are safe.'],
   hs_o_why: ['Warum diese Firma?', 'Why this company?'], hs_o_whyHint: ['Jobinator nutzt das später für dein Anschreiben.', 'Jobinator uses this later for your cover letter.'], hs_o_name: ['Name', 'Name'], hs_o_site: ['Website', 'Website'],
   hs_o_newSub: ['Eine Firma, bei der du dich gern melden würdest.', 'A company you would like to contact.'], hs_o_occ: ['Anlässe', 'Reasons to reach out'], hs_o_noOcc: ['Noch kein Anlass gefunden.', 'No reason found yet.'],
-  hs_o_contact: ['Ansprechperson', 'Contact person'], hs_o_contactHint: ['Aus deinen Kontakten.', 'From your contacts.'], hs_o_notes: ['Notizen', 'Notes'], hs_o_src: ['Quelle', 'Source'],
+  hs_o_contact: ['Ansprechperson', 'Contact person'], hs_o_notes: ['Notizen', 'Notes'], hs_o_src: ['Quelle', 'Source'],
 };
 
 export const t = (key) => WORDS[key]?.[lang.value === 'de' ? 0 : 1] ?? key;

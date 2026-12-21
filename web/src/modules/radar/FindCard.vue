@@ -8,6 +8,8 @@ const emit = defineEmits(['keep', 'dismiss', 'take', 'revert', 'company', 'resco
 const reasons = ['skills', 'distance', 'salary', 'company', 'other'];
 const asking = ref(false);
 const draft = ref('');
+const needCompany = ref(false); // "Bewerben" without a company points at the field instead of being greyed out
+const take = () => (props.find.company_name ? emit('take') : (needCompany.value = true));
 const word = (n) => t(n >= 85 ? 'hs_fit_a' : n >= 70 ? 'hs_fit_b' : n >= 55 ? 'hs_fit_c' : 'hs_fit_d');
 const tone = (n) => (n === null ? 'm' : n >= 70 ? 'ok' : n >= 55 ? 'w' : 'm');
 const sources = computed(() => [...new Set(props.find.sources.map((x) => x.source))]);
@@ -42,16 +44,17 @@ function safeLink(value) {
         <button :disabled="busy" @click="emit('revert')">{{ t('hs_f_backNew') }}</button>
       </template>
       <template v-else>
-        <button class="dark" :disabled="busy || !find.company_name" @click="emit('take')">{{ review ? t('hs_r_ok') : t('radarTake') }}</button>
+        <button class="dark" :disabled="busy" @click="take">{{ review ? t('hs_r_ok') : t('radarTake') }}</button>
         <button v-if="find.status !== 'kept'" :disabled="busy" @click="emit('keep')">{{ t('radarKeep') }}</button>
         <button :disabled="busy" :aria-expanded="asking" @click="asking = !asking">{{ t('radarDismiss') }}</button>
       </template>
     </div>
     <p v-if="review" class="hint">{{ t('hs_r_hint') }}</p>
     <form v-if="!find.company_name && !find.application_id && find.status !== 'dismissed'" class="box" @submit.prevent="emit('company', draft)">
-      <label>{{ t('hs_f_fix') }}</label>
+      <label for="fc-company">{{ t('hs_f_fix') }}</label>
       <div class="hint">{{ t('hs_f_fixHint') }}</div>
-      <div class="inline"><input v-model.trim="draft" required maxlength="500" /><button :disabled="busy">{{ t('save') }}</button></div>
+      <p v-if="needCompany" id="fc-err" class="errm">{{ t('hs_f_fixErr') }}</p>
+      <div class="inline"><input id="fc-company" v-model.trim="draft" required maxlength="500" :aria-invalid="needCompany" :aria-describedby="needCompany ? 'fc-err' : undefined" /><button :disabled="busy">{{ t('save') }}</button></div>
     </form>
     <div v-if="asking" class="box" role="group" :aria-label="t('dismissWhy')">
       <b>{{ t('dismissWhy') }}</b>
@@ -77,5 +80,6 @@ p { margin: 0 0 8px; }
 button.dark { background: var(--fg); color: var(--bg); border-color: var(--fg); font-weight: 600; }
 .box { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin-top: 8px; }
 .box label { font-weight: 600; display: block; }
+.box input[aria-invalid=true] { border: 2px solid var(--err); }
 .inline { margin: 6px 0 0; }
 </style>

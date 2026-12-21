@@ -46,7 +46,10 @@ const apply = async (target) => {
     <p v-else-if="!lists" class="mut" role="status">{{ t('loading') }}</p>
     <template v-else>
       <Suggestions v-if="scoutEnabled" @changed="load()" />
-      <ListState v-if="!total" :list="[]" :title="t('hs_o_emptyT')" :text="t('hs_o_emptyP')"><button class="p" @click="create">{{ t('hs_o_add') }}</button></ListState>
+      <ListState v-if="!total" :list="[]" :title="t('hs_o_emptyT')" :text="t('hs_o_emptyP')">
+        <button @click="create">{{ t('hs_o_add') }}</button>
+        <p v-if="scoutEnabled" class="mut"><a class="link" href="#/scoutProfiles">{{ t('hs_o_setup') }}</a> {{ t('hs_o_setupTail') }}</p>
+      </ListState>
       <template v-else>
         <nav class="tabs" role="tablist" :aria-label="t('hs_o_title')">
           <button v-for="s in tabs" :key="s" role="tab" :class="{ on: status === s }" :aria-selected="status === s" @click="status = s">{{ t(`initiativ_${s}`) }} <span class="num">{{ lists[s].length }}</span></button>
@@ -74,7 +77,7 @@ const apply = async (target) => {
 .errc { border-color: var(--err); margin-bottom: 12px; }
 .errc h2 { margin: 0 0 4px; font-size: 18px; }
 .num { background: var(--soft); border-radius: 99px; padding: 0 .45rem; font-size: 12px; margin-left: 2px; }
-.tabs button.on { border-color: var(--fg); font-weight: 600; }
+.tabs button.on { border-color: var(--fg); color: var(--fg); font-weight: 600; }
 .list { padding: 0 14px; }
 .list p { margin: 12px 0; }
 .trow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 0; border-top: 1px solid var(--line); }

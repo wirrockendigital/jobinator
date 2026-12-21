@@ -46,6 +46,7 @@ const hero = computed(() => {
   const label = t(`row_${r.key}`);
   const i = r.items[0];
   const title = r.key === 'meetings' ? t('hs_h_meetings').replace('{when}', when(i.at)).replace('{name}', i.name)
+    : r.key === 'review' && r.count === 1 ? t('hs_h_review').replace('{name}', i.name)
     : r.count === 1 ? t('hs_h_one').replace('{label}', label).replace('{name}', i.name || '–') : t('hs_h_many').replace('{n}', r.count).replace('{label}', label);
   return { r, title, sub: r.count === 1 && r.key !== 'meetings' ? '' : names(r) };
 });
@@ -71,6 +72,7 @@ const days = computed(() => Array.from({ length: 7 }, (_, n) => {
 }));
 const entryLink = (e) => (e.application_id ? `#/application/${e.application_id}${e.type === 'appointment' ? '/termine' : ''}` : '#/calendar');
 const entryText = (e) => e.title || [e.company_name, t(e.type === 'followup' ? 'followUp' : e.type)].filter(Boolean).join(' · ');
+const nextAppt = computed(() => (week.value ?? []).find((e) => e.type === 'appointment' && !e.done && e.date.replace(' ', 'T') >= new Date().toLocaleString('sv').replace(' ', 'T').slice(0, 16)));
 
 const SETUP = { profile: '#/me', mail: '#/accounts' };
 const setupHidden = ref(localStorage.getItem('jobinator.setupHidden') === '1');
@@ -100,6 +102,7 @@ const groups = computed(() => STATUS_GROUPS.map((g) => ({ ...g, count: g.statuse
           <button class="link" @click="setupOpen = !setupOpen">{{ setupOpen ? t('hs_collapse') : t('hs_expand') }}</button>
           <button class="link" @click="hideSetup">{{ t('hs_hide') }}</button>
         </div>
+        <div class="bar" role="img" :aria-label="t('hs_setup').replace('{n}', data.setup.length - setupLeft).replace('{m}', data.setup.length)"><i :style="{ width: `${100 * (data.setup.length - setupLeft) / data.setup.length}%` }"></i></div>
         <template v-if="setupOpen">
           <div v-for="s in data.setup" :key="s.key" class="step" :class="{ done: s.done }">
             <span class="chk" aria-hidden="true">{{ s.done ? '✓' : '' }}</span>
@@ -118,9 +121,9 @@ const groups = computed(() => STATUS_GROUPS.map((g) => ({ ...g, count: g.statuse
             <p v-if="hero.sub" class="mut">{{ hero.sub }}</p>
             <button class="btn dark" @click="heroGo">{{ t(`hs_b_${hero.r.key}`) }}</button>
           </section>
-          <section v-else class="card done">
+          <section v-else class="card alldone">
             <h2>{{ total ? t('hs_allDone') : t('hs_nothing') }}</h2>
-            <p class="mut">{{ total ? t('hs_allDoneP') : t('hs_nothingP') }}</p>
+            <p class="mut">{{ total ? t('hs_allDoneP') : t('hs_nothingP') }}<template v-if="nextAppt"> {{ t('hs_nextAppt').replace('{when}', when(nextAppt.date)).replace('{what}', entryText(nextAppt)) }}</template></p>
           </section>
           <section v-if="data.rows.length > 1" class="sec">
             <h3>{{ t('hs_then') }}</h3>
@@ -128,7 +131,7 @@ const groups = computed(() => STATUS_GROUPS.map((g) => ({ ...g, count: g.statuse
               <div v-for="r in data.rows.slice(1)" :key="r.key" class="trow">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="ROWS[r.key][0]" /></svg>
                 <span class="grow"><b>{{ t(`row_${r.key}`) }}</b> <span class="tag">{{ r.count }}</span><br>
-                  <span class="mut"><template v-for="(i, n) in r.items" :key="n">{{ n ? ', ' : '' }}<a :href="ROWS[r.key][1](i)">{{ i.name || '–' }}</a></template><template v-if="r.count > r.items.length"> {{ t('andMore').replace('{n}', r.count - r.items.length) }}</template></span>
+                  <span class="mut"><template v-for="(i, n) in r.items" :key="n">{{ n ? ', ' : '' }}<a :href="ROWS[r.key][1](i)">{{ i.name || '–' }}</a></template><template v-if="r.count > r.items.length">{{ ` ${t('andMore').replace('{n}', r.count - r.items.length)}` }}</template></span>
                 </span>
                 <a class="btn" :href="ROWS[r.key][1](r.items[0])" :aria-label="`${t(`hs_b_${r.key}`)}: ${t(`row_${r.key}`)}`">{{ t(`hs_b_${r.key}`) }}</a>
               </div>
@@ -158,9 +161,10 @@ const groups = computed(() => STATUS_GROUPS.map((g) => ({ ...g, count: g.statuse
             <div class="card week">
               <p v-if="week && !week.length" class="mut">{{ t('weekEmpty') }}</p>
               <template v-else>
-                <div v-for="d in days.filter((x) => x.items.length)" :key="d.key" class="day">
-                  <b>{{ d.label }}<span v-if="d.today" class="mut"> · {{ t('hs_today') }}</span></b>
+                <div v-for="d in days" :key="d.key" class="day">
+                  <b>{{ d.label }}<template v-if="d.today"><br><span class="mut">{{ t('hs_today') }}</span></template></b>
                   <div>
+                    <span v-if="!d.items.length" class="mut">–</span>
                     <template v-for="(e, n) in d.items" :key="n">
                       <a :href="entryLink(e)" class="tag" :class="{ w: e.type === 'appointment' }">{{ e.date.length > 10 ? e.date.slice(11, 16) + ' ' : '' }}{{ entryText(e) }}</a>
                       <button v-if="e.type === 'appointment' && gespraecheEnabled" type="button" class="link" @click="openPane(CheatSheet, { title: t('cheatSheet'), taskId: e.id })">{{ t('cheatSheet') }}</button>
@@ -181,7 +185,7 @@ const groups = computed(() => STATUS_GROUPS.map((g) => ({ ...g, count: g.statuse
 .cols { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 24px; align-items: start; }
 @media (max-width: 900px) { .cols { grid-template-columns: minmax(0, 1fr); } }
 .card { margin-bottom: 12px; }
-.sec { margin-top: 24px; }
+.sec { margin-top: 24px; border-top: 0; padding: 0; }
 .sec h3 { margin-bottom: 8px; }
 .sec h3 a { font-size: 13px; font-weight: 400; margin-left: .5rem; }
 .hero { padding: 20px; }
@@ -190,8 +194,9 @@ const groups = computed(() => STATUS_GROUPS.map((g) => ({ ...g, count: g.statuse
 .hero p { margin: 0 0 12px; }
 .hero .btn { margin-top: 12px; }
 .btn.dark { background: var(--fg); color: var(--bg); border-color: var(--fg); font-weight: 600; padding: .55rem 1rem; }
-.done { text-align: center; padding: 28px 16px; }
-.done h2 { margin: 0 0 4px; font-size: 18px; }
+.alldone { text-align: center; padding: 28px 16px; }
+.alldone h2 { margin: 0 0 4px; font-size: 18px; }
+.step.done b { color: var(--mut); text-decoration: line-through; }
 .errc { border-color: var(--err); }
 .errc h2 { margin: 0 0 4px; font-size: 18px; }
 .list { padding: 4px 14px; }
@@ -204,14 +209,17 @@ const groups = computed(() => STATUS_GROUPS.map((g) => ({ ...g, count: g.statuse
 .setup { margin-bottom: 24px; }
 .setup .sh { display: flex; gap: 14px; align-items: center; margin-bottom: 8px; }
 .setup .sh b { flex: 1; }
-.step { display: flex; gap: 12px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); }
+.bar { height: 6px; border-radius: 99px; background: var(--soft); overflow: hidden; margin-bottom: 4px; }
+.bar i { display: block; height: 100%; background: var(--ok); }
+.step { white-space: normal; color: inherit; display: flex; gap: 12px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); }
 .chk { width: 20px; height: 20px; flex: none; border: 1.5px solid var(--mut); border-radius: 50%; display: grid; place-items: center; font-size: 12px; }
 .step.done .chk { background: var(--ok); border-color: var(--ok); color: var(--card); }
 .counts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
 @media (max-width: 700px) { .counts { grid-template-columns: 1fr 1fr; } }
-.week .day { padding: 6px 0; border-top: 1px solid var(--line); }
+.week .day { display: grid; grid-template-columns: 4.5em minmax(0, 1fr); gap: 8px; padding: 8px 0; border-top: 1px solid var(--line); }
+.week .day > b { font-size: 13px; }
 .week .day:first-child { border-top: 0; }
-.week .day > div { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; margin-top: 4px; }
+.week .day > div { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
 .week .tag { white-space: normal; overflow-wrap: anywhere; }
 .week p { margin: 0; }
 </style>
