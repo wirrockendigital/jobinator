@@ -131,3 +131,11 @@ test('calendar file: escaped, folded, humans only, off with the module', async (
   assert.equal((await raw('meetings.ics')).statusCode, 404);
   assert.equal((await raw('meetings')).statusCode, 404);
 });
+
+test('"Wie lief es?": the result of a past interview is stored and listed with the appointment', async (t) => {
+  const { call, application, appointment } = await setup(t);
+  const past = await appointment('2000-01-02T10:00');
+  assert.equal((await call('PUT', `/api/v1/gespraeche/meetings/${past.id}`, { result: 'Zweites Gespräch zugesagt' })).body.result, 'Zweites Gespräch zugesagt');
+  const [row] = await list(call, `?application_id=${application.id}`);
+  assert.equal(row.result, 'Zweites Gespräch zugesagt');
+});
