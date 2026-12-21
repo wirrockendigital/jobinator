@@ -20,7 +20,7 @@ globalThis.fakeApi = async (path, { method = 'GET', body } = {}) => {
   const answer = answers[`${method} ${path.split('?')[0]}`];
   return typeof answer === 'function' ? answer(body) : answer;
 };
-const { job, leave, pageSeq, show, check, noteChanged, applyNow } = await import('../web/src/modules/browser/job.js');
+const { job, leave, pageSeq, show, check, noteChanged, applyNow, take } = await import('../web/src/modules/browser/job.js');
 
 const later = () => { let release; const promise = new Promise((r) => { release = r; }); return { promise, release }; };
 const page = (n) => ({ url: `https://jobs.example.org/stelle/${n}`, title: `Stelle ${n}`, company_name: 'Beispiel GmbH', found: true });
@@ -135,4 +135,16 @@ test('a note of another page that cannot be saved does not stop "Bewerben" here'
   assert.deepEqual([calls, location.hash], [['POST /radar/finds/f2/take'], '#/application/a2/uebersicht']);
   await new Promise((r) => setTimeout(r, 900)); // A's note is still tried by its own timer
   assert.ok(calls.includes('PATCH /radar/finds/f-weg'));
+});
+
+test('"Übernehmen" still running when another page opens: no error on the new page', async () => {
+  reset();
+  await show(page('A'), pageSeq());
+  const made = later();
+  answers['POST /radar/finds'] = () => made.promise;
+  const taking = take();
+  leave(page('B').url);
+  made.release({ id: 'f-a' });
+  await taking;
+  assert.deepEqual([job.error, job.page], ['', null]);
 });

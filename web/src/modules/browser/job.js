@@ -66,6 +66,7 @@ export async function show(page, mine) {
   localStorage.setItem(RECENT, JSON.stringify([entry, ...recent().filter((e) => urlKey(e.url) !== urlKey(page.url))].slice(0, 10)));
 }
 async function lookup(page = job.page, mine = seq) {
+  if (!page) return; // the page was left meanwhile ("Übernehmen" still running)
   const q = new URLSearchParams(Object.entries({ url: page.url, title: page.title, company_name: page.company_name, location: page.location }).filter(([, v]) => v));
   const look = await api(`/radar/lookup?${q}`).catch(() => null);
   const apps = look?.company?.applications ? await api('/applications').catch(() => []) : [];
