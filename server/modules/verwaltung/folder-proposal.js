@@ -101,11 +101,11 @@ export async function proposeFromFolder(scan, { readFile }) {
     const folder = folderCompany(file);
     if (folder) return { path: file.path, company: folder, reason: 'folder' };
     const domain = senderDomain(file.text)?.split('.').slice(0, -1).join('');
-    const bySender = domain && [...companies.values()].find((c) => key(c.name).length >= 3 && domain.replace(/[^a-z0-9]/g, '').includes(key(c.name)));
+    const bySender = domain && [...companies.values()].find((c) => key(c.name).length >= 3 && domain.replace(/[^a-z0-9]/g, '') === key(c.name));
     if (bySender) return { path: file.path, company: bySender.name, reason: 'sender-domain' };
     const haystack = key(`${path.basename(file.path)} ${file.text}`);
-    const byName = [...companies.entries()].find(([k]) => k.length >= 3 && haystack.includes(k));
-    return byName ? { path: file.path, company: byName[1].name, reason: 'name' } : { path: file.path, company: null, reason: null };
+    const byName = [...companies.entries()].filter(([k]) => k.length >= 3 && haystack.includes(k)); // several hits: leave it to the person
+    return byName.length === 1 ? { path: file.path, company: byName[0][1].name, reason: 'name' } : { path: file.path, company: null, reason: null };
   });
 
   const attachments = ofKind(...ATTACHMENTS).map((file) => {
