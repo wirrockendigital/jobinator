@@ -6,6 +6,7 @@ import { simpleParser } from 'mailparser';
 import { CLOSED } from '../../entities.js';
 import { getSettings, httpError, updateRecord } from '../../records.js';
 import { accountPassword, mailOf } from './connect.js';
+import { suggestions } from './suggest.js';
 
 const EML = 'message/rfc822';
 const MAILS = 'postfach_mails';
@@ -283,6 +284,14 @@ export function readRoutes(app, ctx) {
 
   // undo an assignment: the mail is "not assigned" again (its history entry stays)
   app.post('/mails/:id/unassign', human, (request) => mailView(store.update(MAILS, getMail(request.params.id).id, { application_id: null, matched_by: null }), request.auth));
+
+  // Task suggestions from the mail's kind: proposals only, nothing is saved or done here.
+  app.get('/mails/:id/suggestions', human, (request) => {
+    const mail = getMail(request.params.id);
+    const application = mail.application_id && store.get('applications', mail.application_id);
+    const company = application && store.get('companies', application.company_id);
+    return suggestions(mail, company?.name ?? null);
+  });
 
   // Delete a received mail: it goes to the Trash folder on the mail server too (found by its Message-ID), then it leaves Jobinator (soft-deleted).
   // When the server cannot be reached the mail stays, so the two never disagree. A mail without account (a loaded .eml) only leaves Jobinator.
