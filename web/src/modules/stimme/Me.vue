@@ -52,7 +52,8 @@ function showPreview() {
   cvUi.open = true;
   localStorage.removeItem('jb.cvPreview');
 }
-const reload = () => loadMe();
+let timer;
+const reload = () => { clearTimeout(timer); timer = setTimeout(loadMe, 400); }; // a burst of saves reloads once
 const leaving = () => leave();
 const unload = (event) => { if (saver.state !== 'saved' || invalid()) (flush(), event.preventDefault()); };
 onMounted(() => {
@@ -63,6 +64,7 @@ onMounted(() => {
   loadMe({ fresh: true });
 });
 onUnmounted(() => {
+  clearTimeout(timer);
   removeEventListener('api:changed', reload);
   removeEventListener('beforeunload', unload);
   guard.checks.delete(leaving);

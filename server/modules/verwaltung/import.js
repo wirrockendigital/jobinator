@@ -20,7 +20,7 @@ const COLUMNS = [
   ['notes', /ergebnis|bemerkung|notiz|note/],
 ];
 
-const STATUS_WORDS = {
+export const STATUS_WORDS = {
   absage: 'rejected', zusage: 'accepted', offen: 'sent', verfolgen: 'sent', 'noch nicht': 'new',
   neu: 'new', interessant: 'interesting', 'in arbeit': 'in_progress', bereit: 'ready', gesendet: 'sent', antwort: 'reply',
   gespräch: 'interview', angebot: 'offer', verworfen: 'discarded', ...Object.fromEntries(STATUSES.map((s) => [s, s])),
@@ -87,7 +87,7 @@ export function parseCsv(buffer) {
 
 const isXlsx = (buffer) => buffer[0] === 0x50 && buffer[1] === 0x4b; // a zip file starts with "PK"
 
-function asDate(value) {
+export function asDate(value) {
   if (value instanceof Date) return value.toISOString().slice(0, 10);
   const m = String(value).match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})$/);
   const iso = m ? `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}` : String(value);
@@ -133,7 +133,7 @@ const example = (rows, i) => {
  * Imports a table (.xlsx or .csv). `map` {columnIndex: field} overrides the detected columns ('note' = into the notes, 'skip' = leave out).
  * With `dryRun` nothing is written; the result then also lists the columns and the first rows with what would happen to them.
  */
-export async function importFile(store, buffer, { map = {}, dryRun = false } = {}) {
+export async function importFile(store, buffer, { map = {}, dryRun = false, previewRows = PREVIEW_ROWS } = {}) {
   if (!buffer.length) throw httpError(400, 'empty body');
   const sheets = isXlsx(buffer) ? await readXlsxFile(buffer).catch(() => { throw httpError(400, 'not a readable table'); }) : parseCsv(buffer);
   const { columns, rows, first } = findTable(sheets);
@@ -153,7 +153,7 @@ export async function importFile(store, buffer, { map = {}, dryRun = false } = {
       while (cells.length && cells.at(-1) == null) cells.pop();
       if (!cells.length) return;
       const data = mapRow(columns, cells);
-      const show = (hint) => preview.length < PREVIEW_ROWS && preview.push({ company: data.company ?? '', title: data.title ?? '', applied: data.applied ?? '', status: data.status, hint });
+      const show = (hint) => preview.length < previewRows && preview.push({ company: data.company ?? '', title: data.title ?? '', applied: data.applied ?? '', status: data.status, hint });
       if (!data.company) return show('no_company'), result.skipped.push(first + index);
 
       // shortcut: the key is the row's content, so a row edited in the sheet imports as a new application.

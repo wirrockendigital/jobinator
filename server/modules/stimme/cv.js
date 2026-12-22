@@ -213,7 +213,7 @@ export function cvRoutes(app, { store, db, files, ai }, { getProfile, profileRed
     return reply.code(204).send();
   });
 
-  app.get('/check', { schema }, () => ({ findings: checkCv(stations(store), getProfile(store)) }));
+  app.get('/check', { schema }, () => ({ findings: checkCv(stations(store).filter((s) => !s.hidden), getProfile(store)) }));
 
   // --- AI helpers
   app.post('/import', { schema: { tags, summary: 'Read a CV (text or file) and propose person, stations and projects. Saves nothing.',

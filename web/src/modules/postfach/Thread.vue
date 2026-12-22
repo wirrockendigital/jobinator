@@ -44,7 +44,7 @@ function pick(event) {
     <ListState :list="mails" :text="t('noThread')" :failed="!!error" />
     <details v-for="mail in mails" :key="mail.id" class="mail">
       <summary>
-        <span class="tag">{{ t(mail.direction === 'out' ? 'mailOutgoing' : 'mailIncoming') }}</span>
+        <span class="tag">{{ mail.source === 'draft' ? t('dr_tag') : t(mail.direction === 'out' ? 'mailOutgoing' : 'mailIncoming') }}</span>
         <b>{{ mail.subject || t('mailNoSubject') }}</b>
         <span class="mut">{{ [mail.from, fmt(mail.date)].filter(Boolean).join(' · ') }}</span>
       </summary>

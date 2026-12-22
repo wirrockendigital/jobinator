@@ -52,7 +52,7 @@ const ENTITIES = {
     required: { company_id: id },
     fields: {
       job_id: id.nullable().optional(),
-      status: z.enum(STATUSES).optional().describe('Pipeline status. "sent" is set only by the person in the app.'),
+      status: z.enum(STATUSES).optional().describe('Pipeline status. "sent" only through mark_application_sent, after the person said so.'),
       follow_up_at: date.describe('Wiedervorlage: the day to follow up, YYYY-MM-DD (null clears it)'),
       source: text, applied_at: date.describe('The day a human sent it, YYYY-MM-DD'), notes: text,
     },
@@ -70,10 +70,10 @@ const ENTITIES = {
   task: {
     path: 'tasks', filters: { application_id: id.optional() }, required: { title: name },
     fields: {
-      application_id: id.nullable().optional(), kind: z.enum(['task', 'appointment']).optional(),
-      due_at: dateTime, done: z.boolean().optional(), notes: text,
+      application_id: id.nullable().optional(), kind: z.enum(['task', 'appointment', 'deadline']).optional().describe('deadline = a due date such as an application deadline'),
+      due_at: dateTime, done: z.boolean().optional(), notes: text, location: text.describe('Where an appointment takes place'),
     },
-    about: 'task or appointment, optionally for an application',
+    about: 'task, appointment or deadline, optionally for an application',
   },
 };
 
@@ -103,6 +103,9 @@ function createServer() {
       ({ id, ...patch }) => api('PATCH', `/api/v1/${e.path}/${id}`, patch));
   }
 
+  tool('mark_application_sent', 'Record that an application was ALREADY sent (back-filling). Call it only after the person has explicitly said so in this conversation; it sends nothing.',
+    { id, applied_at: date.describe('The day it was sent, YYYY-MM-DD') }, WRITE,
+    ({ id, applied_at }) => api('PATCH', `/api/v1/applications/${id}?user_confirmed=true`, { status: 'sent', ...(applied_at && { applied_at }) }));
   tool('list_history', 'The history (notes and status changes) of an application.', { application_id: id }, READ,
     (args) => api('GET', `/api/v1/events${query(args)}`));
   tool('add_history_event', `Add a note to an application's history (a call, a reply, what was agreed). ${HUMAN}`,

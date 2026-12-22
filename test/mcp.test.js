@@ -52,6 +52,8 @@ test('MCP server works against a running app and cannot send', async (t) => {
   const changed = await tool('get_application', { id: created.id });
   assert.equal(changed.status, 'interview');
   assert.equal(changed.follow_up_at, '2027-01-15');
+  await tool('mark_application_sent', { id: created.id, applied_at: '2026-12-01' });
+  assert.equal((await tool('get_application', { id: created.id })).status, 'sent');
   assert.deepEqual((await tool('list_follow_ups')).map((a) => a.id), [created.id]);
 
   const send = await client.callTool({ name: 'send_application', arguments: { id: created.id } });

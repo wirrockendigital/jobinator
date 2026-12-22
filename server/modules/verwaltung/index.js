@@ -2,7 +2,13 @@ import { createTable } from '../../db.js';
 import { CLOSED } from '../../entities.js';
 import { APPLICATION_SELECT } from '../../core.js';
 import { httpError, getSettings } from '../../records.js';
+import { readFile, realpath } from 'node:fs/promises';
+import path from 'node:path';
 import { importFile } from './import.js';
+import { scanFolder, KINDS } from './folder-scan.js';
+import { proposeFromFolder } from './folder-proposal.js';
+import { fenced } from '../stimme/cv.js';
+import { proposeSplit } from './pdf-split.js';
 import { todayRoutes } from './today.js';
 import { RANGES, since, stats, evidence, evidencePdf } from './report.js';
 
@@ -14,7 +20,7 @@ export function migrate(db) {
 
 const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
-export function routes(app, { db, store, modules }) {
+export function routes(app, { db, store, modules, ai }) {
   const schema = { tags: [id] };
   const open = CLOSED.map((s) => `'${s}'`).join(', ');
   const followUps = (until = '9999-12-31') =>
@@ -54,8 +60,16 @@ export function routes(app, { db, store, modules }) {
   app.get('/stats', { schema: { ...schema, querystring: range } }, (request) => stats(db, since(request.query.range)));
 
   for (const type of [XLSX, 'application/octet-stream', 'text/csv']) app.addContentTypeParser(type, { parseAs: 'buffer' }, (request, payload, done) => done(null, payload));
+  app.addContentTypeParser('application/pdf', { parseAs: 'buffer' }, (request, payload, done) => done(null, payload));
+  app.post('/pdf-split/propose', {
+    bodyLimit: 50 * 1024 * 1024,
+    schema: { ...schema, summary: 'Suggest document boundaries in a PDF without saving it.', consumes: ['application/pdf'] },
+  }, async (request) => {
+    if (!Buffer.isBuffer(request.body)) throw httpError(400, 'send the file as the request body');
+    return proposeSplit(request.body);
+  });
+
   app.post('/import', {
-    config: { sessionOnly: true }, // a sheet can hold "sent" rows: only a person imports
     bodyLimit: 10 * 1024 * 1024,
     schema: {
       ...schema,
@@ -68,5 +82,44 @@ export function routes(app, { db, store, modules }) {
     let map = {};
     try { map = JSON.parse(request.query.map || '{}'); } catch { throw httpError(400, 'invalid column mapping'); }
     return importFile(store, request.body, { map, dryRun: request.query.dry_run });
+  });
+  // Resolves a folder below JOBINATOR_IMPORT_ROOT; anything else is a 400.
+  const importFolder = async (wanted) => {
+    if (!process.env.JOBINATOR_IMPORT_ROOT) throw httpError(400, 'JOBINATOR_IMPORT_ROOT is not set');
+    let root; let folder;
+    try {
+      root = await realpath(process.env.JOBINATOR_IMPORT_ROOT);
+      folder = await realpath(path.resolve(root, wanted));
+    } catch { throw httpError(400, 'folder not found'); }
+    const rel = path.relative(root, folder);
+    if (rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) throw httpError(400, 'folder is outside the import root');
+    return folder;
+  };
+  const pathBody = { type: 'object', required: ['path'], additionalProperties: false, properties: { path: { type: 'string', minLength: 1, maxLength: 1000 } } };
+  // A proposal only: reads a folder under JOBINATOR_IMPORT_ROOT and says what kind each file is. Saves nothing.
+  app.post('/folder-scan', {
+    schema: { ...schema, summary: 'Read an application folder (below JOBINATOR_IMPORT_ROOT) and propose a kind for every file. Saves nothing.',
+      body: pathBody },
+  }, async (request) => {
+    const folder = await importFolder(request.body.path);
+    let asked = 0;
+    let broken = false; // no provider or a failing one: ask no more
+    const classify = async ({ path: file, hints, text }) => {
+      if (broken || asked++ >= 100) return null;
+      try {
+        const answer = await ai.complete({ personal: true, prompt: fenced('FILE', JSON.stringify({ path: file, ...hints, text: text.slice(0, 1500) })),
+          system: `Sort one file of a job application folder. Kinds: ${KINDS.join(', ')}. Answer only with JSON: {"kind":"…"}. Use "other" when unsure.` });
+        return JSON.parse(String(answer).match(/\{[\s\S]*\}/)[0]);
+      } catch { broken = true; return null; }
+    };
+    return scanFolder(folder, { classify });
+  });
+  // A proposal only: what importing a folder would create. Saves nothing.
+  app.post('/folder-proposal', {
+    schema: { ...schema, summary: 'Propose companies, applications, mails and attachments for an application folder (below JOBINATOR_IMPORT_ROOT). Saves nothing.', body: pathBody },
+  }, async (request) => {
+    const folder = await importFolder(request.body.path);
+    const scan = await scanFolder(folder);
+    return proposeFromFolder(scan, { readFile: (rel) => readFile(path.join(folder, rel)) });
   });
 }

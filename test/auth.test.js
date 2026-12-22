@@ -99,10 +99,13 @@ test('API keys: create, use, revoke; sending is for humans only', async (t) => {
   const company = (await call('POST', '/api/v1/companies', { name: 'Musterwerk GmbH' }, auth)).body;
   const application = (await call('POST', '/api/v1/applications', { company_id: company.id }, auth)).body;
   for (const [method, url, body] of [['POST', '/api/v1/applications', { company_id: company.id, status: 'sent' }],
-    ['PATCH', `/api/v1/applications/${application.id}`, { status: 'sent' }], ['POST', '/api/v1/verwaltung/import', undefined]]) {
+    ['PATCH', `/api/v1/applications/${application.id}`, { status: 'sent' }]]) {
     assert.deepEqual(await call(method, url, body, auth), { status: 403, body: { error: 'human_only' } }, `${method} ${url}`);
   }
   assert.equal((await call('PATCH', `/api/v1/applications/${application.id}`, { status: 'sent' })).status, 200, 'a person may');
+  assert.notEqual((await call('POST', '/api/v1/verwaltung/import?dry_run=true', undefined, auth)).status, 403, 'a key may import (the person confirms the preview)');
+  const confirmed = await call('PATCH', `/api/v1/applications/${application.id}?user_confirmed=true`, { status: 'sent' }, auth);
+  assert.equal(confirmed.status, 200, 'a key may mark it sent when the person said so');
   const sendUrl = `/api/v1/postfach/applications/${application.id}/send`;
   const byKey = await call('POST', sendUrl, undefined, auth);
   assert.deepEqual([byKey.status, byKey.body], [403, { error: 'human_only' }]);
